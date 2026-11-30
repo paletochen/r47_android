@@ -2351,6 +2351,33 @@ static int findItemOpcode(const char *cmd) {
 }
 
 /**
+ * See jni_bridge.h for the C47 whole-glyph prefix copy contract.
+ */
+size_t copyBoundedC47GlyphPrefix(const char *src, char *dest, size_t destSize) {
+  if(dest == NULL || destSize == 0u) {
+    return 0u;
+  }
+  if(src == NULL) {
+    dest[0] = '\0';
+    return 0u;
+  }
+  size_t len = 0u;
+  while(len + 1u < destSize && src[len] != '\0') {
+    const size_t glyphBytes = (((uint8_t)src[len] & 0x80u) != 0u) ? 2u : 1u;
+    if(len + glyphBytes >= destSize) {
+      break;
+    }
+    if(glyphBytes == 2u && src[len + 1u] == '\0') {
+      break;
+    }
+    len += glyphBytes;
+  }
+  memcpy(dest, src, len);
+  dest[len] = '\0';
+  return len;
+}
+
+/**
  * Converts readable UTF-8 text into C47 internal code points, clamping on whole 1-or-2-byte glyph boundaries within destSize - 1.
  */
 static size_t readableUtf8ToC47String(const char *src, char *dest, size_t destSize) {
@@ -2422,20 +2449,7 @@ static size_t readableUtf8ToC47String(const char *src, char *dest, size_t destSi
   char c47Tmp[1024];
   extern void utf8ToString(const uint8_t *utf8, char *str);
   utf8ToString((const uint8_t *)preBuf, c47Tmp);
-  size_t len = 0;
-  while(c47Tmp[len] != '\0') {
-    size_t glyphBytes = ((uint8_t)c47Tmp[len] & 0x80u) ? 2u : 1u;
-    if(glyphBytes == 2u && c47Tmp[len + 1] == '\0') {
-      break;
-    }
-    if(len + glyphBytes >= destSize) {
-      break;
-    }
-    len += glyphBytes;
-  }
-  memcpy(dest, c47Tmp, len);
-  dest[len] = '\0';
-  return len;
+  return copyBoundedC47GlyphPrefix(c47Tmp, dest, destSize);
 }
 
 static bool tryParseNumericOrLocalRegister(const char *s, bool allowBareDigits, uint8_t *outCode) {
@@ -2850,7 +2864,7 @@ static void stripProgramComment(char *s) {
       else if(*p == ';' || *p == '@' || (p[0] == '/' && p[1] == '/') ||
               (*p == '#' && (p == s || *(p - 1) == ' ' || *(p - 1) == '\t') &&
                (*(p + 1) == ' ' || *(p + 1) == '\t' || *(p + 1) == '\0' ||
-                !((*p + 1 >= '0' && *(p + 1) <= '9') || *(p + 1) == 'b' || *(p + 1) == 'B' || *(p + 1) == 'o' || *(p + 1) == 'O' || *(p + 1) == 'd' || *(p + 1) == 'D' || *(p + 1) == 'h' || *(p + 1) == 'H')))) {
+                !((*(p + 1) >= '0' && *(p + 1) <= '9') || *(p + 1) == 'b' || *(p + 1) == 'B' || *(p + 1) == 'o' || *(p + 1) == 'O' || *(p + 1) == 'd' || *(p + 1) == 'D' || *(p + 1) == 'h' || *(p + 1) == 'H')))) {
         *p = '\0';
         break;
       }
@@ -3545,6 +3559,212 @@ static bool parseStructuredCommandWithSubscript(const char *cmd, int *outOp, int
   return false;
 }
 
+/**
+ * Returns a byte length in [0, 64] for [p, tokEnd) that never splits a multi-byte UTF-8 sequence when formatting error messages.
+ */
+static int formatShortIntTokenLen(const char *p, const char *tokEnd) {
+  int len = ((tokEnd - p) > 64) ? 64 : (int)(tokEnd - p);
+  while(len > 0 && (p + len) < tokEnd && (((uint8_t)p[len] & 0xc0u) == 0x80u)) {
+    len--;
+  }
+  return len;
+}
+
+/**
+ * Parses a '#'-prefixed short-integer base suffix (b/o/d/h or pure decimal digits in 2..16) bounded strictly to [bptr, bptr + bLen).
+ */
+static bool parseHashShortIntBase(const char *bptr, size_t bLen, uint8_t *outBase) {
+  if(bLen == 1u) {
+    switch(bptr[0]) {
+      case 'b':
+      case 'B':
+        *outBase = 2;
+        return true;
+      case 'o':
+      case 'O':
+        *outBase = 8;
+        return true;
+      case 'd':
+      case 'D':
+        *outBase = 10;
+        return true;
+      case 'h':
+      case 'H':
+        *outBase = 16;
+        return true;
+      default:
+        break;
+    }
+  }
+  if(bLen == 0u) {
+    return false;
+  }
+  int bval = 0;
+  for(size_t bi = 0; bi < bLen; bi++) {
+    if(bptr[bi] < '0' || bptr[bi] > '9') {
+      return false;
+    }
+    // Cap accumulation once above base 16 to avoid signed int overflow and 32-bit wraparound (e.g. 2^32 + 16).
+    if(bval <= 16) {
+      bval = bval * 10 + (bptr[bi] - '0');
+    }
+  }
+  if(bval < 2 || bval > 16) {
+    return false;
+  }
+  *outBase = (uint8_t)bval;
+  return true;
+}
+
+/**
+ * Attempts to parse a short-integer literal with '#base' or trailing UTF-8/C47 subscript base (e.g. 1111#2, FF#16, 77#o, 0₁₆, FF₁₆).
+ * Sets *handled to true when the token is consumed (returning tokEnd on success, or NULL with errMsg populated on an invalid base, digit, or length).
+ */
+static const char *tryParseShortIntegerLiteral(const char *p, EncodedStep *outStep, char *errMsg, size_t errLen, bool *handled) {
+  *handled = false;
+  const char *tokEnd = p;
+  const char *hashPos = NULL;
+  while(*tokEnd && *tokEnd != ' ' && *tokEnd != '\t') {
+    if(*tokEnd == '#') {
+      hashPos = tokEnd;
+    }
+    tokEnd++;
+  }
+
+  const char *digitEnd = hashPos;
+  bool hasSubBase = false;
+  int subBaseVal = 0;
+  // Minimum subscripted token is 3 bytes: 1 ASCII digit plus 1 two-byte C47 subscript (UTF-8 subscripts need at least 4 bytes).
+  if(digitEnd == NULL && tokEnd >= p + 3) {
+    const char *scan = p;
+    const char *subStart = NULL;
+    int bAcc = 0;
+    while(scan < tokEnd) {
+      int subDigit = -1;
+      size_t subStep = 0;
+      if(scan + 2 < tokEnd && (uint8_t)scan[0] == 0xe2 && (uint8_t)scan[1] == 0x82 && (uint8_t)scan[2] >= 0x80 && (uint8_t)scan[2] <= 0x89) {
+        subDigit = (int)((uint8_t)scan[2] - 0x80u);
+        subStep = 3u;
+      } else if(scan + 1 < tokEnd && (uint8_t)scan[0] == 0xa0 && (uint8_t)scan[1] >= 0x80 && (uint8_t)scan[1] <= 0x89) {
+        subDigit = (int)((uint8_t)scan[1] - 0x80u);
+        subStep = 2u;
+      }
+      if(subDigit >= 0) {
+        if(subStart == NULL) {
+          subStart = scan;
+          bAcc = 0;
+        }
+        // Cap accumulation once above base 16 to avoid signed int overflow and 32-bit wraparound on long subscript digit runs.
+        if(bAcc <= 16) {
+          bAcc = bAcc * 10 + subDigit;
+        }
+        scan += subStep;
+      } else {
+        subStart = NULL;
+        bAcc = 0;
+        scan++;
+      }
+    }
+    if(subStart != NULL && subStart > p) {
+      const char *firstD = (*p == '+' || *p == '-') ? (p + 1) : p;
+      bool isSubItem = false;
+      // Preserve subscripted C47 catalogue items starting with A-F/a-f (such as c₁/CST_06 and c₂/CST_07) before treating a token as hex-leading.
+      if(firstD < subStart && !(*firstD >= '0' && *firstD <= '9')) {
+        char tokCopy[64];
+        size_t tLen = (size_t)(tokEnd - p);
+        if(tLen < sizeof(tokCopy)) {
+          memcpy(tokCopy, p, tLen);
+          tokCopy[tLen] = '\0';
+          isSubItem = (findItemOpcode(tokCopy) >= 0);
+        }
+      }
+      if(firstD < subStart && !isSubItem && isHexOrDecDigitByte((uint8_t)*firstD)) {
+        digitEnd = subStart;
+        hasSubBase = true;
+        subBaseVal = bAcc;
+      }
+    }
+  }
+
+  if(digitEnd == NULL || digitEnd <= p || (!hasSubBase && digitEnd + 1 >= tokEnd)) {
+    return NULL;
+  }
+
+  char digits[128];
+  size_t dlen = 0;
+  const char *s = p;
+  if(*s == '+' || *s == '-') {
+    if(*s == '-') {
+      digits[dlen++] = '-';
+    }
+    s++;
+  }
+  bool allHex = (s < digitEnd);
+  bool hasHexDigit = false;
+  bool overflowedDigits = false;
+  while(s < digitEnd) {
+    if(isHexOrDecDigitByte((uint8_t)*s)) {
+      hasHexDigit = true;
+      if(dlen < sizeof(digits) - 1) {
+        // Uppercase a-f because C47 decodeLiteral() only matches '0'..'9' and uppercase 'A'..'F'.
+        digits[dlen++] = (*s >= 'a' && *s <= 'f') ? (char)(*s - 'a' + 'A') : *s;
+      } else {
+        overflowedDigits = true;
+      }
+      s++;
+    } else if(s + 2 < digitEnd && (uint8_t)s[0] == 0xe2 && (uint8_t)s[1] == 0x80 && (uint8_t)s[2] >= 0x80 && (uint8_t)s[2] <= 0x8a) {
+      s += 3;
+    } else if(*s == '.' || *s == ',' || *s == '_') {
+      s++;
+    } else {
+      allHex = false;
+      break;
+    }
+  }
+  digits[dlen] = '\0';
+  if(!allHex || !hasHexDigit) {
+    return NULL;
+  }
+
+  *handled = true;
+  uint8_t base = 0;
+  bool validBase = false;
+  if(hasSubBase) {
+    if(subBaseVal >= 2 && subBaseVal <= 16) {
+      base = (uint8_t)subBaseVal;
+      validBase = true;
+    }
+  } else {
+    validBase = parseHashShortIntBase(digitEnd + 1, (size_t)(tokEnd - (digitEnd + 1)), &base);
+  }
+  if(!validBase) {
+    snprintf(errMsg, errLen, "Invalid short integer base in '%.*s' (must be 2 to 16)", formatShortIntTokenLen(p, tokEnd), p);
+    return NULL;
+  }
+  if(overflowedDigits) {
+    snprintf(errMsg, errLen, "Short integer literal exceeds maximum %u-byte digit length", (unsigned)(sizeof(digits) - 1u));
+    return NULL;
+  }
+
+  // Validate every digit against the resolved base to match C47 _putLiteral() digit rules.
+  for(size_t di = (digits[0] == '-') ? 1u : 0u; di < dlen; di++) {
+    char up = digits[di];
+    uint8_t dval = (uint8_t)((up <= '9') ? (up - '0') : (up - 'A' + 10));
+    if(dval >= base) {
+      snprintf(errMsg, errLen, "Digit '%c' invalid for base %u in '%.*s'", up, (unsigned)base, formatShortIntTokenLen(p, tokEnd), p);
+      return NULL;
+    }
+  }
+
+  outStep->bytes[0] = (uint8_t)ITM_LITERAL;
+  outStep->bytes[1] = (uint8_t)STRING_SHORT_INTEGER;
+  outStep->bytes[2] = base;
+  outStep->bytes[3] = (uint8_t)dlen;
+  memcpy(&outStep->bytes[4], digits, dlen);
+  outStep->size = (uint16_t)(4 + dlen);
+  return tokEnd;
+}
+
 static const char *parseInstructionToken(const char *p, EncodedStep *outStep, char *errMsg, size_t errLen) {
   while(*p == ' ' || *p == '\t') {
     p++;
@@ -3621,141 +3841,11 @@ static const char *parseInstructionToken(const char *p, EncodedStep *outStep, ch
     return p;
   }
 
-  // 3. Short integer with base (e.g. 1111#2, FF#16, 77#8, 0₁₆, 3₁₆)
-  const char *tokEnd = p;
-  const char *hashPos = NULL;
-  while(*tokEnd && *tokEnd != ' ' && *tokEnd != '\t') {
-    if(*tokEnd == '#') {
-      hashPos = tokEnd;
-    }
-    tokEnd++;
-  }
-  const char *digitEnd = hashPos;
-  uint8_t subBase = 0;
-  if(digitEnd == NULL && tokEnd > p + 3) {
-    // Check for trailing UTF-8 subscript digits ₀..₉ (E2 82 80..89) or C47 subscript digits (A0 80..89)
-    const char *scan = p;
-    const char *subStart = NULL;
-    int bAcc = 0;
-    while(scan < tokEnd) {
-      if(scan + 2 < tokEnd && (uint8_t)scan[0] == 0xe2 && (uint8_t)scan[1] == 0x82 && (uint8_t)scan[2] >= 0x80 && (uint8_t)scan[2] <= 0x89) {
-        if(subStart == NULL) {
-          subStart = scan;
-          bAcc = 0;
-        }
-        bAcc = bAcc * 10 + ((uint8_t)scan[2] - 0x80);
-        scan += 3;
-      }
-      else if(scan + 1 < tokEnd && (uint8_t)scan[0] == 0xa0 && (uint8_t)scan[1] >= 0x80 && (uint8_t)scan[1] <= 0x89) {
-        if(subStart == NULL) {
-          subStart = scan;
-          bAcc = 0;
-        }
-        bAcc = bAcc * 10 + ((uint8_t)scan[1] - 0x80);
-        scan += 2;
-      }
-      else {
-        subStart = NULL;
-        bAcc = 0;
-        scan++;
-      }
-    }
-    if(subStart != NULL && subStart > p && bAcc >= 2 && bAcc <= 16) {
-      const char *firstD = (*p == '+' || *p == '-') ? (p + 1) : p;
-      if(firstD < subStart && *firstD >= '0' && *firstD <= '9') {
-        digitEnd = subStart;
-        subBase = (uint8_t)bAcc;
-      }
-    }
-  }
-  if(digitEnd != NULL && digitEnd > p && (subBase != 0 || digitEnd + 1 < tokEnd)) {
-    bool validBase = (subBase != 0);
-    if(!validBase) {
-      const char *bptr = digitEnd + 1;
-      if((*bptr >= '0' && *bptr <= '9') || *bptr == 'b' || *bptr == 'B' ||
-         *bptr == 'o' || *bptr == 'O' || *bptr == 'd' || *bptr == 'D' ||
-         *bptr == 'h' || *bptr == 'H') {
-        validBase = true;
-      }
-    }
-    if(validBase) {
-      const char *s = p;
-      if(*s == '+' || *s == '-') {
-        s++;
-      }
-      bool allHex = (s < digitEnd);
-      while(s < digitEnd) {
-        if((*s >= '0' && *s <= '9') || (*s >= 'A' && *s <= 'F') || (*s >= 'a' && *s <= 'f')) {
-          s++;
-        }
-        else if((uint8_t)s[0] == 0xe2 && (uint8_t)s[1] == 0x80 && (uint8_t)s[2] >= 0x80 && (uint8_t)s[2] <= 0x8a) {
-          s += 3;
-        }
-        else if(*s == '.' || *s == ',' || *s == '_') {
-          s++;
-        }
-        else {
-          allHex = false;
-          break;
-        }
-      }
-      if(allHex) {
-        uint8_t base = subBase;
-        if(base == 0) {
-          if(strcasecmp(digitEnd + 1, "b") == 0) {
-            base = 2;
-          }
-          else if(strcasecmp(digitEnd + 1, "o") == 0) {
-            base = 8;
-          }
-          else if(strcasecmp(digitEnd + 1, "d") == 0) {
-            base = 10;
-          }
-          else if(strcasecmp(digitEnd + 1, "h") == 0) {
-            base = 16;
-          }
-          else {
-            int bval = atoi(digitEnd + 1);
-            base = (uint8_t)((bval >= 1 && bval <= 16) ? bval : 2);
-          }
-        }
-
-        char digits[128];
-        size_t dlen = 0;
-        s = p;
-        if(*s == '+' || *s == '-') {
-          if(*s == '-') {
-            digits[dlen++] = '-';
-          }
-          s++;
-        }
-        while(s < digitEnd && dlen < sizeof(digits) - 1) {
-          if((*s >= '0' && *s <= '9') || (*s >= 'A' && *s <= 'F') || (*s >= 'a' && *s <= 'f')) {
-            digits[dlen++] = *s;
-            s++;
-          }
-          else if((uint8_t)s[0] == 0xe2 && (uint8_t)s[1] == 0x80 && (uint8_t)s[2] >= 0x80 && (uint8_t)s[2] <= 0x8a) {
-            s += 3;
-          }
-          else {
-            s++;
-          }
-        }
-        digits[dlen] = '\0';
-        if(dlen == 0 || (dlen == 1 && digits[0] == '-')) {
-          digits[dlen++] = '0';
-          digits[dlen] = '\0';
-        }
-
-        outStep->bytes[0] = (uint8_t)ITM_LITERAL;
-        outStep->bytes[1] = (uint8_t)STRING_SHORT_INTEGER;
-        outStep->bytes[2] = base;
-        outStep->bytes[3] = (uint8_t)dlen;
-        memcpy(&outStep->bytes[4], digits, dlen);
-        outStep->size = (uint16_t)(4 + dlen);
-        return tokEnd;
-      }
-    }
+  // 3. Short integer with base (e.g. 1111#2, FF#16, 77#o, 0₁₆, FF₁₆); refuse invalid bases, digits, or overlong literals to match C47 _putLiteral()
+  bool handledShortInt = false;
+  const char *shortIntNext = tryParseShortIntegerLiteral(p, outStep, errMsg, errLen, &handledShortInt);
+  if(handledShortInt) {
+    return shortIntNext;
   }
 
   // 4. Real or Complex numeric literal: e.g. 4, -5, +1.2, 1e-3, 1.*10^3, 200.+120.i

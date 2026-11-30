@@ -601,6 +601,7 @@ int16_t fnItemShowValue(int16_t item) {
     case ITM_RNG:       result = exponentLimit;                                     break;
     case ITM_BASENR:    result = dispBase;                                          break;
     case ITM_SETSIG2:   result = (significantDigits == 0 ? 34 : significantDigits); break;
+    case ITM_XSDIGS:    result = (xSignificantDigits == 0 ? 1034 : xSignificantDigits); break;
     case ITM_SETFDIGS:  result = (fractionDigits == 0 ? 34 : fractionDigits);       break;
     case ITM_DSPCYCLE:  result = 32700 + displayFormat;                             break;
     case ITM_SCR:       result = (scrLock & 0x03) | (nextChar & 0x03);              break;
@@ -651,7 +652,7 @@ int16_t fnItemShowValue(int16_t item) {
 }
 
 
-char tmp[16];
+char tmp[29];  // figlabel() appends showText when the text before it and showText take 14 bytes or fewer, and writes each of its bytes as up to two: 28 bytes and the NUL
 void add_digitglyph_to_tmp2(char* tmp2, int16_t xx) {
   tmp2[0] = 0;
 

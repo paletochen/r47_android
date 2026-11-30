@@ -376,7 +376,6 @@ void fnStoreMax(uint16_t regist) {
 
 void fnStoreConfig(uint16_t regist) {
     //uint8_t  compatibility_u8 = 0;             //defaults to use when settings are removed
-  int16_t compatibility_int1  = 0;               //defaults to use when settings are removed
   bool_t compatibility_byte00 = false;           //defaults to use when settings are removed
   uint8_t compatibility_byte1 = 0;               //defaults to use when settings are removed
   bool_t compatibility_byte7  = false;           //defaults to use when settings are removed
@@ -440,7 +439,7 @@ void fnStoreConfig(uint16_t regist) {
   storeToDtConfigDescriptor(    compatibility_byte21);
   storeToDtConfigDescriptor(    compatibility_byte30);
   storeToDtConfigDescriptor(    compatibility_byte00);   //added
-  storeToDtConfigDescriptor(    compatibility_int1);    //added
+  storeToDtConfigDescriptor(    xSignificantDigits);
   storeToDtConfigDescriptor(Input_Default);
   storeToDtConfigDescriptor(dispBase);
   storeToDtConfigDescriptor(    compatibility_byte31);

@@ -2688,8 +2688,8 @@
 #define ITM_DISUNIFORML             2607
 #define ITM_DISUNIFORMU             2608
 #define ITM_DISUNIFORMI             2609
-#define ITM_2610                    2610
-#define ITM_2611                    2611
+#define ITM_GETXSDIGS               2610
+#define ITM_XSDIGS                  2611
 #define ITM_2612                    2612
 #define ITM_2613                    2613
 #define ITM_2614                    2614

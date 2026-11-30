@@ -19,6 +19,15 @@
 
 #define MAIN_ACTIVITY_CLASS "org/rpncalculators/r47/MainActivity"
 
+typedef enum {
+  ANDROID_DIR_STATE = 0,
+  ANDROID_DIR_PROGRAMS = 1,
+  ANDROID_DIR_SAVFILES = 2,
+  ANDROID_DIR_SCREENS = 3,
+  ANDROID_DIR_DATA = 4,
+  ANDROID_DIR_PRINT = 5
+} androidWorkDirCategory_t;
+
 extern JavaVM *g_jvm;
 extern jobject g_mainActivityObj;
 extern jmethodID g_requestFileId;
@@ -44,6 +53,12 @@ extern gboolean ui_is_active;
 extern uint32_t nextScreenRefresh;
 
 extern void set_android_base_path(const char *path);
+extern const char *get_android_base_path(void);
+/**
+ * Copies at most destSize - 1 bytes from non-overlapping C47 internal string src on whole 1-or-2-byte glyph boundaries, NUL-terminates dest, and returns the copied
+ * byte count. Returns 0 without writing when dest is NULL or destSize is 0; writes "" when src is NULL; omits any lone trailing high-bit byte.
+ */
+extern size_t copyBoundedC47GlyphPrefix(const char *src, char *dest, size_t destSize);
 extern void init_lcd_buffers(void);
 extern void setupUI(void);
 extern void lcd_clear_buf(void);

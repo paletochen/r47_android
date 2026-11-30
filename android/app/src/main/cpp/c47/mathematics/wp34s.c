@@ -1017,7 +1017,10 @@ void C47_WP34S_Cvt2RadSinCosTan(const real_t *an, angularMode_t angularMode, rea
 
 
 #if defined(OPTION_XFN_1000)
-//Used by normal C47 TRIG as well as XFN
+// The context digits select this 1071 engine at the shared dispatch, so they are kept at 1071 and the working width is taken from xfnWorkingDigits(), the XSDIGS setting.
+// Reached only at a 1071 digit context, which only XFN produces.
+// A non-XFN sin, cos or tan arrives at 75 digits or fewer and takes the 75 digit Taylor, so the XSDIGS width narrows XFN alone.
+// The long integer angle reduction is a WP34S_Mod elsewhere, not this Taylor.
 // Calculate sin, cos by Taylor series and tan by division, for 1071 contexts
 void C47_WP34S_SinCosTanTaylor_temp1071(const real_t *a, bool_t swap, real_t *sinOut, real_t *cosOut, real_t *tanOut, realContext_t *realContext) { // a in radian
 
@@ -1036,7 +1039,7 @@ void C47_WP34S_SinCosTanTaylor_temp1071(const real_t *a, bool_t swap, real_t *si
     goto freeWork;
   }
 
-  int32_t workDigits = (realContext->digits <= 1071) ? 1086 : realContext->digits;
+  int32_t workDigits = xfnWorkingDigits() + 15;  // XFN-only wide Taylor at the XSDIGS working width plus 15 guard digits; default 1034 keeps the 1086 of 1071
   realContext_t workCtx = rampedContext(realContext, workDigits);
   realContext_t termCtx = workCtx;
   int32_t halvings = 0;
@@ -1712,7 +1715,9 @@ static void C47do_WP34S_Atan_1071_helper(const real_t *x, real_t *angle, realCon
   int doubles = 0;
   int invert;
   int neg;
-  if(!doAtan( a, angle, a2, t, j, z, x, b, epsilon, last, true, 1040, &doubles, &invert, &neg, realContext)) {
+  realContext_t rc = *realContext;
+  rc.digits = xfnWorkingDigits();  // XFN-only wide arctan at the XSDIGS working width
+  if(!doAtan( a, angle, a2, t, j, z, x, b, epsilon, last, true, xfnTargetDigits() + 6, &doubles, &invert, &neg, &rc)) {   // convergence target, 1040 at the default 1034
     goto freeWork; //NaN
   }
 

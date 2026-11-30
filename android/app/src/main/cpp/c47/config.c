@@ -154,6 +154,7 @@ void configCommon(uint16_t idx) {
 #define FDIGS                 123    // config_fractionDigits
 #define AMORTP1               124
 #define AMORTP2               125
+#define XSDIGS                126    // config_xSignificantDigits
 
 
 #define xxx -10001
@@ -176,6 +177,7 @@ AllNumberOfDigits,                   xxx,        xxx,                           
 FixNumberOfDigits,                   xxx,        xxx,                            xxx,             xxx,                  3,                      xxx,             xxx,             xxx,
 RNG,                                 xxx,        6145,                           99,              6145,                 6145,                   6145,            xxx,             xxx,
 SDIGS,                               xxx,        0,                              16,              0,                    0,                      34,              xxx,             xxx,
+XSDIGS,                              xxx,        0,                              0,               0,                    0,                      0,               xxx,             xxx,
 FDIGS,                               xxx,        0,                              16,              31,                   0,                      34,              xxx,             xxx,
 HIDE,                                xxx,        0,                              0,               31,                   30,                     0,               xxx,             xxx,
 DSTACK,                              xxx,        4,                              1,               4,                    4,                      4,               xxx,             xxx,
@@ -347,6 +349,7 @@ void Sett(int16_t grp) {
         case FixNumberOfDigits    : fnDisplayFormatFix           (Settings[ptr*(_numberOfGrps+2) + 1 + grp]);      break; // FixNumberOfDigits
         case RNG                  : exponentLimit              =  Settings[ptr*(_numberOfGrps+2) + 1 + grp];       break; // RNG
         case SDIGS                : significantDigits          =  Settings[ptr*(_numberOfGrps+2) + 1 + grp];       break; // SDIGS
+        case XSDIGS               : xSignificantDigits         =  Settings[ptr*(_numberOfGrps+2) + 1 + grp];       break; // XSDIGS
         case FDIGS                : fractionDigits             =  Settings[ptr*(_numberOfGrps+2) + 1 + grp];       break; // FDIGS
         case HIDE                 : exponentHideLimit          =  Settings[ptr*(_numberOfGrps+2) + 1 + grp];       break; // HIDE
         case DSTACK               : displayStack               =  Settings[ptr*(_numberOfGrps+2) + 1 + grp];       break; // DSTACK
@@ -858,6 +861,15 @@ void fnGetWordSize(uint16_t unusedButMandatoryParameter) {
 
 
 
+// Bound a week rule day arriving from a file. Both days index nameOfWday_en[] when the rule is displayed, and a weekday is 1 (Monday) to 7 (Sunday).
+uint8_t boundWeekday(uint8_t day, uint8_t defaultDay) {
+  if(day < 1 || day > 7) {
+    return defaultDay;
+  }
+  return day;
+}
+
+
 // Bound a short integer word size arriving from a file. WSIZE's tamMinMax bounds the interactive path; the state file, backup.cfg and a config register supply it raw,
 // and every consumer shifts by it or by one less: config.c below, rotateBits.c:166, :223 and :313, mask.c:36. 0 already spells the widest word.
 uint8_t boundShortIntegerWordSize(uint8_t wordSize) {
@@ -882,6 +894,18 @@ void updateShortIntegerMasks(void) {
   shortIntegerSignBit = (uint64_t)1 << (shortIntegerWordSize - 1);
   //printf("shortIntegerMask  =   %08x-%08x\n", (unsigned int)(shortIntegerMask>>32), (unsigned int)(shortIntegerMask&0xffffffff));
   //printf("shortIntegerSignBit = %08x-%08x\n", (unsigned int)(shortIntegerSignBit>>32), (unsigned int)(shortIntegerSignBit&0xffffffff));
+}
+
+
+// The base of a short integer is 2 to 16, as in fnChangeBase and closeNIM. The digit conversions divide by the base and index baseDigits[] with the remainder.
+bool_t isShortIntegerBase(uint32_t base) {
+  return base >= 2 && base <= 16;
+}
+
+
+// Bound the base the integer entry continues with. 0 is no base: any other base makes the next number a short integer.
+uint32_t boundLastIntegerBase(uint32_t base) {
+  return isShortIntegerBase(base) ? base : 0;
 }
 
 
@@ -989,6 +1013,21 @@ void fnSetSignificantDigits(uint16_t S) {
    significantDigits = S;
    if(significantDigits == 0) {
      significantDigits = 34;
+   }
+ }
+
+
+
+void fnGetXSignificantDigits(uint16_t unusedButMandatoryParameter) {
+  fnIntInputLongint((int32_t)(xSignificantDigits == 0 ? 1034 : xSignificantDigits));
+}
+
+
+
+void fnSetXSignificantDigits(uint16_t S) {
+   xSignificantDigits = S;
+   if(xSignificantDigits == 0) {
+     xSignificantDigits = 1034;
    }
  }
 

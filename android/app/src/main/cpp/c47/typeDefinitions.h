@@ -370,7 +370,7 @@ typedef struct {
   bool_t         compatibility_byte21;              //Spare Byte           //
   bool_t         compatibility_byte30;
   bool_t         compatibility_byte00;               //Spare Byte          //
-  int16_t        compatibility_int1;               //Spare Word            //
+  uint16_t       xSignificantDigits;                                       //  XSDIGS
   uint8_t        Input_Default;                                            //  iLi/R, iR, iC, iLI
   bool_t         dispBase;                                                 //  dBASE
   bool_t         compatibility_byte31;

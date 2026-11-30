@@ -219,26 +219,36 @@ uint32_t getRegisterDataType(calcRegister_t regist) {
 
 
 
+static void clampShortIntegerRegister(calcRegister_t regist) {
+  if(getRegisterDataType(regist) == dtShortInteger) {
+    *(REGISTER_SHORT_INTEGER_DATA(regist)) &= shortIntegerMask;
+    #if defined(PC_BUILD) // backup.cfg
+      if(!isShortIntegerBase(getRegisterShortIntegerBase(regist))) {
+        displayCalcErrorMessage(ERROR_INVALID_INTEGER_INPUT, ERR_REGISTER_LINE);
+        #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+          sprintf(errorMessage, "base %" PRIu32 " refused for register %d, the base of the integer must be from 2 to 16!", getRegisterShortIntegerBase(regist), (int)regist);
+          moreInfoOnError("In function clampShortIntegerRegister:", errorMessage, NULL, NULL);
+        #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+        clearRegister(regist);
+      }
+    #endif // PC_BUILD
+  }
+}
+
+
 void clampShortIntegerRegistersToWordSize(void) {
   // Mask every short-integer register down to the current word size. Used after a restore so short integers written by an older build -
   // one that let a bit escape the word - or raw bytes reloaded without checking cannot keep out-of-range bits. Covers all register classes that can hold a
   // short integer: the whole global block (numbered, stack, stat, spare, saved-stack, temp) plus the allocated named variables and local registers.
+  // A register of a base outside 2 to 16 is cleared with the error: backup.cfg restores the raw header, restoreRegister() refuses the base before it is stored.
   for(calcRegister_t regist = FIRST_GLOBAL_REGISTER; regist <= LAST_GLOBAL_REGISTER; regist++) {
-    if(getRegisterDataType(regist) == dtShortInteger) {
-      *(REGISTER_SHORT_INTEGER_DATA(regist)) &= shortIntegerMask;
-    }
+    clampShortIntegerRegister(regist);
   }
   for(uint16_t i = 0; i < numberOfNamedVariables; i++) {
-    const calcRegister_t regist = FIRST_NAMED_VARIABLE + i;
-    if(getRegisterDataType(regist) == dtShortInteger) {
-      *(REGISTER_SHORT_INTEGER_DATA(regist)) &= shortIntegerMask;
-    }
+    clampShortIntegerRegister(FIRST_NAMED_VARIABLE + i);
   }
   for(uint8_t i = 0; i < currentNumberOfLocalRegisters; i++) {
-    const calcRegister_t regist = FIRST_LOCAL_REGISTER + i;
-    if(getRegisterDataType(regist) == dtShortInteger) {
-      *(REGISTER_SHORT_INTEGER_DATA(regist)) &= shortIntegerMask;
-    }
+    clampShortIntegerRegister(FIRST_LOCAL_REGISTER + i);
   }
 }
 

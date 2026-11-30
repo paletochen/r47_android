@@ -26,6 +26,9 @@ bool_t registerMultiplyAddToReal34(calcRegister_t regist, real34_t *result, real
 bool_t getAngleModeForRegister3r(calcRegister_t registerNo, angularMode_t *angleMode );
 void   processResultantLongReal(uint16_t registerNo, int function, int functionType, real_t *paramX, real_t *paramY, real_t *paramTemp, angularMode_t *angleMode, angularMode_t *tmpAngle);
 
+int32_t xfnTargetDigits(void);
+int32_t xfnWorkingDigits(void);
+
 void fnXXfn         (uint16_t function);
 void fnXXfn_ToDEG   (uint16_t registerNo);
 void fnXXfn_ToRAD   (uint16_t registerNo);

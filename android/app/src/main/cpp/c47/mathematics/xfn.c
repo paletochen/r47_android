@@ -203,10 +203,17 @@ void fnXShow(uint16_t unusedButMandatoryParameter) {
 }
 
 
-const bool_t use1071 = true;
-#define maxAllowedDigits  (use1071 ? 1000 : 68)
-#define maxContextDigits  (use1071 ? 1071 : 75)
+#define maxAllowedDigits  1000
+#define maxContextDigits  1071
 
+
+int32_t xfnTargetDigits(void) {
+  return (xSignificantDigits == 0 || xSignificantDigits > 1034) ? 1034 : xSignificantDigits;  // XSDIGS target, 0 means the default 1034, the same rule as the clip
+}
+
+int32_t xfnWorkingDigits(void) {
+  return xfnTargetDigits() + (maxContextDigits - 1034);  // the target plus the guard, so the default XSDIGS 1034 computes at 1071 as before
+}
 
 
 int32_t realGetDigits(const real_t *x) {
@@ -760,7 +767,7 @@ static void replaceSeparatorWithFigureSpace(char *displayString) {              
     real_t tmpR;
 
     realContext_t c = ctxtReal75;
-    c.digits = maxContextDigits;           // Automatic change over to 75 digits for DM42 hardware, and 1071 digits for DM42n and simulator
+    c.digits = maxContextDigits;
 
     //Test code to force a specific output to check
     // real_t aaaa;
@@ -771,11 +778,11 @@ static void replaceSeparatorWithFigureSpace(char *displayString) {              
     // realAdd  (paramX, &aaaa, paramX, &c);
     //****************
 
-//--------//--------//-- Clip to 1034 digits                               --//--------//--------//--------
+//--------//--------//-- Clip to XSDIGS significant digits (up to 1034 digits) --//--------//--------//--------
 
     realContext_t cc = ctxtReal75;
-    cc.digits = maxAllowedDigits + 34;
-    cc.round = DEC_ROUND_HALF_UP;
+    cc.digits = (xSignificantDigits == 0 || xSignificantDigits > 1034 ? 1034 : xSignificantDigits);  // XSDIGS significant digits, 0 means the default 1034
+    cc.round = DEC_ROUND_HALF_UP;  // the result is clipped to XSDIGS digits, fixed half up
     realPlus(paramX, paramX, &cc);
 
     #if defined(DEBUG_XFN)
@@ -924,7 +931,9 @@ static void replaceSeparatorWithFigureSpace(char *displayString) {              
     realSetZero(paramX);
 
     realContext_t c = ctxtReal75;
-    c.digits = maxContextDigits;           // Automatic change over to 75 digits for DM42 hardware, and 1071 digits for DM42n and simulator
+    c.digits = xfnWorkingDigits();  // the XSDIGS working width, so exp, log and the other decNumber ops stop at XSDIGS plus the guard
+    realContext_t cWide = ctxtReal75;
+    cWide.digits = maxContextDigits;  // routes trig and arctrig to the XFN 1071 engine; their precision comes from xfnWorkingDigits inside it
 
     angularMode_t angleMode = currentAngularMode;
     angularMode_t tmpAngle;
@@ -1055,24 +1064,24 @@ static void replaceSeparatorWithFigureSpace(char *displayString) {              
             REAL_T_PTR(bb, 1071);
             realSetZero(aa);
             realSetZero(bb);
-                 if(function == ITM_sin_XFN) { C47Cvt2RadSinCosTan1071(paramX, angleMode, paramX, NULL,   NULL,   &c); }
-            else if(function == ITM_cos_XFN) { C47Cvt2RadSinCosTan1071(paramX, angleMode, NULL,   paramX, NULL,   &c); }
-            else if(function == ITM_tan_XFN) { C47Cvt2RadSinCosTan1071(paramX, angleMode, aa,     bb,     paramX, &c); }
+                 if(function == ITM_sin_XFN) { C47Cvt2RadSinCosTan1071(paramX, angleMode, paramX, NULL,   NULL,   &cWide); }
+            else if(function == ITM_cos_XFN) { C47Cvt2RadSinCosTan1071(paramX, angleMode, NULL,   paramX, NULL,   &cWide); }
+            else if(function == ITM_tan_XFN) { C47Cvt2RadSinCosTan1071(paramX, angleMode, aa,     bb,     paramX, &cWide); }
             }
             break;
 
         case ITM_arcsin_XFN: {
-          C47_WP34S_Asin1071(paramX, paramX, &c);
+          C47_WP34S_Asin1071(paramX, paramX, &cWide);
           convertAngleFromTo(paramX, amRadian, currentAngularMode, &c);
           break;
         }
         case ITM_arccos_XFN: {
-          C47_WP34S_Acos1071(paramX, paramX, &c);
+          C47_WP34S_Acos1071(paramX, paramX, &cWide);
           convertAngleFromTo(paramX, amRadian, currentAngularMode, &c);
           break;
         }
         case ITM_arctan_XFN: {
-          C47_WP34S_Atan1071(paramX, paramX, &c);
+          C47_WP34S_Atan1071(paramX, paramX, &cWide);
           convertAngleFromTo(paramX, amRadian, currentAngularMode, &c);
           break;
         }
@@ -1173,7 +1182,7 @@ static void replaceSeparatorWithFigureSpace(char *displayString) {              
           break;
         }
         case ITM_atan2_XFN: {
-          C47_WP34S_Atan2_1071(paramY, paramX, paramX, &c);
+          C47_WP34S_Atan2_1071(paramY, paramX, paramX, &cWide);
           convertAngleFromTo(paramX, amRadian, currentAngularMode, &c);
           break;
         }

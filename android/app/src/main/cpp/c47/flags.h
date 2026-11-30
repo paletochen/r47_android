@@ -29,6 +29,7 @@
   bool_t getSystemFlag           (int32_t sf);
   bool_t didSystemFlagChange     (int32_t sf);
   void   setAllSystemFlagChanged (void);
+  void   restoreSystemFlags      (uint64_t sf0, uint64_t sf1);
   void   setSystemFlagChanged    (int32_t sf);
   void   flipSystemFlag          (unsigned int sf);
   void   forceSystemFlag         (unsigned int sf, int set);

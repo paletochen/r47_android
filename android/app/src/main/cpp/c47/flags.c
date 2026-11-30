@@ -332,6 +332,32 @@ void setAllSystemFlagChanged(void) {
 }
 
 
+/********************************************//**
+ * \brief Puts back system flags saved earlier, without the flag actions. The flags that differ are marked changed for the status bar, and the status bar
+ *        is cleared and drawn again when one of them moves the fields on it
+ *
+ * \param[in] sf0 uint64_t the saved systemFlags0
+ * \param[in] sf1 uint64_t the saved systemFlags1
+ * \return void
+ ***********************************************/
+void restoreSystemFlags(uint64_t sf0, uint64_t sf1) {
+  const uint64_t changed0 = systemFlags0 ^ sf0;
+  const uint64_t changed1 = systemFlags1 ^ sf1;
+  systemFlags0Changed |= changed0;
+  systemFlags1Changed |= changed1;
+  systemFlags0 = sf0;
+  systemFlags1 = sf1;
+  for(uint_fast16_t i = 0; i < nbrOfElements(clearStatusBarFlags); i++) {
+    const int32_t flag = clearStatusBarFlags[i] & 0x3fff;
+    if(((flag < 64 ? changed0 >> flag : changed1 >> (flag - 64)) & 1) != 0) {
+      reallyClearStatusBar(202);
+      screenUpdatingMode &= ~SCRUPD_MANUAL_STATUSBAR;
+      return;
+    }
+  }
+}
+
+
 
 void forceSystemFlag(unsigned int sf, int set) {
   if(set) {

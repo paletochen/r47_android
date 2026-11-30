@@ -59,7 +59,7 @@ TO_QSPI const char commonBugScreenMessages[NUMBER_OF_BUG_SCREEN_MESSAGES][SIZE_O
   ENTRY(e032, "This system flag is write protected") /*  32 */ \
   ENTRY(e033, "Output would exceed 508 characters") /*  33 */ \
   ENTRY(e034, "This does not work with an empty string") /*  34 */ \
-  ENTRY(e035, "No backup data found") /*  35 */ \
+  ENTRY(e035, "Cannot read file") /*  35 */ \
   ENTRY(e036, "Undefined source variable") /*  36 */ \
   ENTRY(e037, "This variable is write protected") /*  37 */ \
   ENTRY(e038, "No matrix indexed") /*  38 */ \

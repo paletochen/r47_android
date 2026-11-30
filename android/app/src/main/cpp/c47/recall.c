@@ -204,7 +204,6 @@ void fnRecallMax(uint16_t regist) {
 //}
 
 void fnRecallConfig(uint16_t regist) {
-    __attribute__((unused)) int16_t compatibility_int1;     //for use in spare slots below
     __attribute__((unused)) bool_t compatibility_byte00;    //for use in spare slots below
     __attribute__((unused)) uint8_t compatibility_byte1;    //for use in spare slots below
     __attribute__((unused)) bool_t compatibility_byte5 ;    //for use in spare slots below
@@ -272,7 +271,7 @@ void fnRecallConfig(uint16_t regist) {
     recallFromDtConfigDescriptor(    compatibility_byte21);
     recallFromDtConfigDescriptor(    compatibility_byte30);                       //fixed!
     recallFromDtConfigDescriptor(    compatibility_byte00);   //spare
-    recallFromDtConfigDescriptor(    compatibility_int1);     //spare
+    recallFromDtConfigDescriptor(    xSignificantDigits);
     recallFromDtConfigDescriptor(Input_Default);
     set_def_Input_Default();
     recallFromDtConfigDescriptor(dispBase);
@@ -342,6 +341,7 @@ void fnRecallConfig(uint16_t regist) {
     recallFromDtConfigDescriptor(exponentLimit);
     recallFromDtConfigDescriptor(exponentHideLimit);
     recallFromDtConfigDescriptor(lastIntegerBase);
+    lastIntegerBase = boundLastIntegerBase(lastIntegerBase);
     recallFromDtConfigDescriptor(compatibility_byte27);
     recallFromDtConfigDescriptor(timeDisplayFormatDigits);
   }

@@ -121,7 +121,34 @@ void     fnGetWordSize                (uint16_t unusedButMandatoryParameter);
  * \param[in] unusedButMandatoryParameter uint16_t
  ***********************************************/
 void     fnSetWordSize                (uint16_t WS);
+
+/********************************************//**
+ * \brief Tests the base of a short integer
+ *
+ * \param[in] base uint32_t Base
+ * \return bool_t          true for 2 to 16
+ ***********************************************/
+bool_t   isShortIntegerBase           (uint32_t base);
+
+/********************************************//**
+ * \brief Bounds the base of the integer entry supplied by a file
+ *
+ * \param[in] base uint32_t Base
+ * \return uint32_t        The base, 0 for no base outside 2 to 16
+ ***********************************************/
+uint32_t boundLastIntegerBase         (uint32_t base);
+
 void     updateShortIntegerMasks      (void);
+
+/********************************************//**
+ * \brief Bounds a day of the week rule supplied by a file
+ *
+ * \param[in] day        uint8_t Day, 1 (Monday) to 7 (Sunday)
+ * \param[in] defaultDay uint8_t Day returned for any other value
+ * \return uint8_t               The day, or defaultDay
+ ***********************************************/
+uint8_t  boundWeekday                 (uint8_t day, uint8_t defaultDay);
+
 uint8_t  boundShortIntegerWordSize    (uint8_t wordSize);
 
 /********************************************//**
@@ -153,6 +180,7 @@ uint32_t getFreeFlash                 (void);
  * \param[in] unusedButMandatoryParameter uint16_t
  ***********************************************/
 void     fnGetSignificantDigits       (uint16_t unusedButMandatoryParameter);
+void     fnGetXSignificantDigits      (uint16_t unusedButMandatoryParameter);
 void     fnGetFractionDigits          (uint16_t unusedButMandatoryParameter);
 
 /********************************************//**
@@ -163,6 +191,7 @@ void     fnGetFractionDigits          (uint16_t unusedButMandatoryParameter);
  ***********************************************/
 void     fnSetBaseNr                  (uint16_t S);
 void     fnSetSignificantDigits       (uint16_t S);
+void     fnSetXSignificantDigits      (uint16_t S);
 void     fnSetFractionDigits          (uint16_t S);
 
 /********************************************//**

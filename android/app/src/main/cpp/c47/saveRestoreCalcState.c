@@ -82,8 +82,8 @@ static TO_QSPI const menuRenumber_t menuRenumberTable[185] = {
   { 1257, 2987 },   // MNU_POISS              Poiss:
   { 1262, 2989 },   // MNU_T                  t:
   { 1267, 2991 },   // MNU_WEIBL              Weibl:
-  { 1272, 2976 },   // MNU_CHI2               
-  { 1277, 2988 },   // MNU_STDNORML           
+  { 1272, 2976 },   // MNU_CHI2
+  { 1277, 2988 },   // MNU_STDNORML
   { 1286, 2986 },   // MNU_PARETO             Pareto:
   { 1313, 3000 },   // MNU_ADV                ADV
   { 1314, 3013 },   // MNU_ANGLES             ANGLES
@@ -121,7 +121,7 @@ static TO_QSPI const menuRenumber_t menuRenumberTable[185] = {
   { 1347, 3120 },   // MNU_SIMQ               M_SIMQ
   { 1348, 3079 },   // MNU_M_EDIT             M_EDIT
   { 1349, 3090 },   // MNU_MyMenu             MyM
-  { 1350, 3089 },   // MNU_MyAlpha            
+  { 1350, 3089 },   // MNU_MyAlpha
   { 1351, 3039 },   // MNU_CONVM              Mass:
   { 1352, 3093 },   // MNU_ORTHOG             Orthog
   { 1353, 3094 },   // MNU_PARTS              REAL
@@ -145,17 +145,17 @@ static TO_QSPI const menuRenumber_t menuRenumberTable[185] = {
   { 1371, 3043 },   // MNU_CONVV              Volume:
   { 1372, 3142 },   // MNU_XFN                X.FN
   { 1373, 3044 },   // MNU_CONVX              Length:
-  { 1374, 3007 },   // MNU_ALPHAINTL          
-  { 1375, 3009 },   // MNU_ALPHAMATH          
-  { 1376, 3006 },   // MNU_ALPHAFN            
-  { 1377, 3004 },   // MNU_ALPHA_OMEGA        
-  { 1378, 3010 },   // MNU_ALPHAMISC          
+  { 1374, 3007 },   // MNU_ALPHAINTL
+  { 1375, 3009 },   // MNU_ALPHAMATH
+  { 1376, 3006 },   // MNU_ALPHAFN
+  { 1377, 3004 },   // MNU_ALPHA_OMEGA
+  { 1378, 3010 },   // MNU_ALPHAMISC
   { 1379, 3128 },   // MNU_SYSFL              SYS.FL
-  { 1380, 3116 },   // MNU_Sf                 
-  { 1381, 3118 },   // MNU_Sfdx               
-  { 1382, 3012 },   // MNU_ANGLECONV_43S      
-  { 1383, 3005 },   // MNU_alpha_omega        
-  { 1384, 3008 },   // MNU_ALPHAintl          
+  { 1380, 3116 },   // MNU_Sf
+  { 1381, 3118 },   // MNU_Sfdx
+  { 1382, 3012 },   // MNU_ANGLECONV_43S
+  { 1383, 3005 },   // MNU_alpha_omega
+  { 1384, 3008 },   // MNU_ALPHAintl
   { 1385, 2945 },   // MNU_TAM                Tam
   { 1386, 2947 },   // MNU_TAMCMP             TamCmp
   { 1387, 2961 },   // MNU_TAMSTO             TamSto
@@ -183,7 +183,7 @@ static TO_QSPI const menuRenumber_t menuRenumberTable[185] = {
   { 1907, 3102 },   // MNU_PLOT_STAT          PLSTAT
   { 1912, 2958 },   // MNU_TAMRCL             TamRcl
   { 1913, 2946 },   // MNU_TAMALPHA           TamAlpha
-  { 1920, 3014 },   // MNU_ASN_N              
+  { 1920, 3014 },   // MNU_ASN_N
   { 1921, 3070 },   // MNU_HOME               HOME
   { 1922, 3003 },   // MNU_ALPHA              ALPHA
   { 1923, 3016 },   // MNU_BASE               BASE
@@ -201,7 +201,7 @@ static TO_QSPI const menuRenumber_t menuRenumberTable[185] = {
   { 2080, 3113 },   // MNU_REGR               REGR
   { 2081, 3086 },   // MNU_MODEL              MODEL
   { 2102, 3132 },   // MNU_TRG_C47            TRG
-  { 2103, 3133 },   // MNU_TRG_C47_MORE       
+  { 2103, 3133 },   // MNU_TRG_C47_MORE
   { 2106, 3141 },   // MNU_VECT               VECTOR
   { 2107, 3103 },   // MNU_PLOTTING           PLOT
   { 2108, 2949 },   // MNU_TAMINDIRECT        TamIndirect
@@ -225,7 +225,7 @@ static TO_QSPI const menuRenumber_t menuRenumberTable[185] = {
   { 2244, 3144 },   // MNU_YESNO              YESNO
   { 2315, 3119 },   // MNU_SHOW               SHOW
   { 2374, 3068 },   // MNU_GRAPHS             Graphs
-  { 2375, 3117 },   // MNU_Sf_TOOL            
+  { 2375, 3117 },   // MNU_Sf_TOOL
   { 2376, 3123 },   // MNU_Solver_TOOL        ToolS
   { 2381, 3021 },   // MNU_CASHFL             CASHFL
   { 2382, 3011 },   // MNU_AMORT              AMORT
@@ -234,8 +234,8 @@ static TO_QSPI const menuRenumber_t menuRenumberTable[185] = {
   { 2406, 2953 },   // MNU_TAMMENU            TamMenu
   { 2407, 3082 },   // MNU_MENU               MENU
   { 2414, 3092 },   // MNU_NUMTHEORY          NumTh
-  { 2499, 3140 },   // MNU_VECCONV            
-  { 2552, 3001 },   // MNU_AIMCATALOG         
+  { 2499, 3140 },   // MNU_VECCONV
+  { 2552, 3001 },   // MNU_AIMCATALOG
   { 2596, 3143 },   // MNU_XXFCNS             XFCNS
   { 2597, 3087 },   // MNU_MULTSTK            MULTSTK
   { 2600, 2990 },   // MNU_UNIFORM            Uniform:
@@ -243,7 +243,7 @@ static TO_QSPI const menuRenumber_t menuRenumberTable[185] = {
   { 2625, 3050 },   // MNU_DEV                DEV
   { 2638, 2962 },   // MNU_TAMSTO_TVM         TamStoTvm
   { 2639, 2959 },   // MNU_TAMRCL_TVM         TamStoTvm
-  { 2681, 3107 },   // MNU_PRINTER            
+  { 2681, 3107 },   // MNU_PRINTER
   { 2711, 2957 },   // MNU_TAMNORM            TamNorm
   { 2736, 3017 },   // MNU_BASE2              BASE2
   { 2738, 2999 },   // MNU_42                 42
@@ -328,12 +328,39 @@ static char *tmpRegisterString = NULL;
 // When false, the backward compatible "re im" form is used. Set/cleared by doSaveDataFile() and doLoadDataFile()
 static bool_t dataFileMode = false;
 
+// True when a short integer of the file has a base outside 2 to 16: the entry is skipped. The error is displayed at the end of the load, because a new named variable
+// clears lastErrorCode.
+static bool_t shortIntegerRefused = false;
+
+#if (EXTRA_INFO_ON_CALC_ERROR == 1)
+  static uint32_t restoredLine;  // the line of the file the last restored byte is on
+  static char     restoredByte;  // the last restored byte
+#endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+
 void save(const void *buffer, uint32_t size) {
   ioFileWrite(buffer, size);
 }
 
 static uint32_t restore(void *buffer, uint32_t size) {
-  return ioFileRead(buffer, size);
+  const uint32_t restoredBytes = ioFileRead(buffer, size);
+
+  #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+    if(restoredBytes != 0) {
+      if(restoredByte == '\n') {
+        restoredLine++;
+      }
+      restoredByte = *(char *)buffer;
+    }
+  #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+  return restoredBytes;
+}
+
+static void startRestore(void) {
+  shortIntegerRefused = false;
+  #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+    restoredLine = 1;
+    restoredByte = 0;
+  #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
 }
 
 
@@ -1277,6 +1304,7 @@ void doSave(uint16_t saveType) {
         sprintf(tmpString, "shortIntegerWordSize\n%"       PRIu8  "\n",     shortIntegerWordSize);         save(tmpString, strlen(tmpString));
         sprintf(tmpString, "shortIntegerMode\n%"           PRIu8  "\n",     shortIntegerMode);             save(tmpString, strlen(tmpString));
         sprintf(tmpString, "significantDigits\n%"          PRIu8  "\n",     significantDigits);            save(tmpString, strlen(tmpString));
+        sprintf(tmpString, "xSignificantDigits\n%"         PRIu16 "\n",     xSignificantDigits);           save(tmpString, strlen(tmpString));
         sprintf(tmpString, "fractionDigits\n%"             PRIu8  "\n",     fractionDigits);               save(tmpString, strlen(tmpString));
         sprintf(tmpString, "currentAngularMode\n%"         PRIu8  "\n",     (uint8_t)currentAngularMode);  save(tmpString, strlen(tmpString));
         sprintf(tmpString, "gapItemLeft\n%"                PRIu16 "\n",     gapItemLeft);                  save(tmpString, strlen(tmpString));
@@ -1849,6 +1877,15 @@ int64_t stringToInt64(const char *str) {
       value = strchr(value, '#') ? strchr(value, '#') + 1 : next_word(value);    // accept "+255#16" or the old "+255 16"
       uint32_t base = toUint32(value);
 
+      if(!isShortIntegerBase(base)) {
+        shortIntegerRefused = true;
+        #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+          sprintf(errorMessage, "base %" PRIu32 " refused for register %d, the base of the integer must be from 2 to 16!", base, (int)regist);
+          sprintf(errorMessage + ERROR_MESSAGE_LENGTH/2, "line %" PRIu32 " of the file:", restoredLine);
+          moreInfoOnError("In function restoreRegister:", errorMessage + ERROR_MESSAGE_LENGTH/2, errorMessage, NULL);
+        #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+        return false;
+      }
       convertUInt64ToShortIntegerRegister(sign, val, base, regist);
     }
 
@@ -2138,6 +2175,10 @@ int64_t stringToInt64(const char *str) {
           break;
         }
         regist = stringToRegisterNumber(tmpString);
+        if(dataFileMode && (programRunStop != PGM_RUNNING) && (numberOfRegs == 1) && (regist == REGISTER_X)) {  // Lift  stack only when importing the X register alone
+          liftStack();
+          real34SetZero(REGISTER_REAL34_DATA(REGISTER_X));   // the value of X when the file has no entry for it, or a refused one
+        }
         read2Lines(aimBuffer, AIM_BUFFER_LENGTH, tmpString, TMP_STR_LENGTH); // Register data type & Register value
 
         if((regist >= 0 && regist <= LAST_GLOBAL_REGISTER) &&  // reject an out-of-range register number from a malformed state file
@@ -2459,7 +2500,7 @@ int64_t stringToInt64(const char *str) {
             str = skip_space(str);
             // 37*6 is the ceiling userKeyLabel is allocated to above, and the one setUserKeyArgument indexes to; the key comes from the file.
             if((*str != '\n') && (*str != 0) && key < 37/*keys*/ * 6/*states*/) {
-              utf8ToStringWithLength((uint8_t *)str, tmpString + TMP_STR_LENGTH / 2, sizeof(userMenuItems[0].argumentName));
+              utf8ToStringWithLength((uint8_t *)str, tmpString + TMP_STR_LENGTH / 2, MAX_LABEL_NAME_LENGTH + 1);
               setUserKeyArgument(key, tmpString + TMP_STR_LENGTH / 2);
             }
           }
@@ -2896,6 +2937,7 @@ int64_t stringToInt64(const char *str) {
           else if(strcmp(aimBuffer, "shortIntegerWordSize"        ) == 0) { shortIntegerWordSize    = boundShortIntegerWordSize(toUint8(tmpString)); }
           else if(strcmp(aimBuffer, "shortIntegerMode"            ) == 0) { shortIntegerMode        = toUint8(tmpString); }
           else if(strcmp(aimBuffer, "significantDigits"           ) == 0) { significantDigits       = toUint8(tmpString); }
+          else if(strcmp(aimBuffer, "xSignificantDigits"          ) == 0) { xSignificantDigits      = toUint16(tmpString); }
           else if(strcmp(aimBuffer, "fractionDigits"              ) == 0) { fractionDigits          = toUint8(tmpString); }
           else if(strcmp(aimBuffer, "currentAngularMode"          ) == 0) { currentAngularMode      = toUint8(tmpString); }
           else if(strcmp(aimBuffer, "groupingGap"                 ) == 0) { //backwards compatible loading old config files
@@ -3069,15 +3111,15 @@ int64_t stringToInt64(const char *str) {
           else if(strcmp(aimBuffer, "DM_Cycling"                  ) == 0) { DM_Cycling            = toUint8(tmpString); }
           else if(strcmp(aimBuffer, "LongPressM"                  ) == 0) { LongPressM            = convert001090400T001090500(toUint8(tmpString), RBX_M14); } //10000003
           else if(strcmp(aimBuffer, "LongPressF"                  ) == 0) { LongPressF            = convert001090400T001090500(toUint8(tmpString), RBX_F14); } //10000003
-          else if(strcmp(aimBuffer, "lastIntegerBase"             ) == 0) { lastIntegerBase       = toUint8(tmpString); }                                      //10000004
+          else if(strcmp(aimBuffer, "lastIntegerBase"             ) == 0) { lastIntegerBase       = boundLastIntegerBase(toUint8(tmpString)); }                //10000004
           else if(strcmp(aimBuffer, "amortP1"                     ) == 0) { amortP1               = toUint16(tmpString);}
           else if(strcmp(aimBuffer, "amortP2"                     ) == 0) { amortP2               = toUint16(tmpString);}
           else if(strcmp(aimBuffer, "lrChosen"                    ) == 0) { lrChosen              = toUint16(tmpString);}
           else if(strcmp(aimBuffer, "roundedTicks"                ) == 0) { roundedTicks          = toUint8(tmpString) != 0; }
           else if(strcmp(aimBuffer, "PLOT_AXIS"                   ) == 0) { PLOT_AXIS             = toUint8(tmpString) != 0; }
           else if(strcmp(aimBuffer, "PLOT_ZMY"                    ) == 0) { PLOT_ZMY              = toUint8(tmpString); }
-          else if(strcmp(aimBuffer, "firstDayOfWeek"              ) == 0) { firstDayOfWeek        = toUint8(tmpString); }
-          else if(strcmp(aimBuffer, "firstWeekOfYearDay"          ) == 0) { firstWeekOfYearDay    = toUint8(tmpString); }
+          else if(strcmp(aimBuffer, "firstDayOfWeek"              ) == 0) { firstDayOfWeek        = boundWeekday(toUint8(tmpString), 1); }
+          else if(strcmp(aimBuffer, "firstWeekOfYearDay"          ) == 0) { firstWeekOfYearDay    = boundWeekday(toUint8(tmpString), 4); }
           else if(strcmp(aimBuffer, "retainedPageFirstItem"       ) == 0) {
             str = tmpString;
             for(int n = 0; n < NUMBER_OF_RETAINED_PAGE_MENUS; n++) {                                     // a line with fewer values than retainedPageMenu[] gives 0, the first page, for the others
@@ -3191,6 +3233,7 @@ static void doLoadDataFile(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d
   hourGlassIconEnabled = true;
   showHideHourGlass();
 
+  startRestore();
   dataFileMode = true;                                                           // accept compact complex form and free-form matrix whitespace while reading this file
 
   // Line 1 must be "DATA_FILE_REVISION" and line 2 must be exactly "0"
@@ -3210,8 +3253,6 @@ static void doLoadDataFile(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d
     ioFileClose();
     return;
   }
-
-  liftStack();
 
   // A data file without a version line pair is treated as written by the current version; the C47/R47_data_file_00 branch in restoreOneSection
   // overrides this when the pair is present, so version-gated content (the Conf register descriptor) is judged on the writing firmware's version.
@@ -3233,6 +3274,9 @@ static void doLoadDataFile(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d
 
   dataFileMode = false;
   ioFileClose();
+  if(shortIntegerRefused) {
+    displayCalcErrorMessage(ERROR_INVALID_INTEGER_INPUT, ERR_REGISTER_LINE);
+  }
   temporaryInformation = (lastErrorCode == ERROR_NONE ? TI_DATA_LOADED : TI_NO_INFO);
 
   screenUpdatingMode = SCRUPD_AUTO;
@@ -3287,6 +3331,7 @@ void doLoad(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d, uint16_t load
     }
   }
 
+  startRestore();
   forClearLoops(); // a state file carries no running FOR structure
 
   if(loadMode == LM_ALL) {
@@ -3403,6 +3448,9 @@ void doLoad(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d, uint16_t load
   previousErrorCode = lastErrorCode;
   if(ramFull) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+  }
+  else if(shortIntegerRefused) {
+    displayCalcErrorMessage(ERROR_INVALID_INTEGER_INPUT, ERR_REGISTER_LINE);
   }
 
   // The PROGRAMS section is applied in place, so a file claiming a label name longer than MAX_LABEL_NAME_LENGTH leaves nothing to roll back to.

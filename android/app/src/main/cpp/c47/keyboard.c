@@ -515,7 +515,7 @@ static void executeFunction(const char *data, int16_t item_);
       keyActionProcessed = true;
     }
 
-    else if(indexOfItems[item].func == addItemToBuffer) {
+    else if(item > 0 && indexOfItems[item].func == addItemToBuffer) {
       addItemToBuffer(item);
                     #if defined(PAIMDEBUG)
                       printf("---#A %d\n", keyActionProcessed);
@@ -1071,8 +1071,7 @@ endReturnTrue:
 
           else if((tam.mode || getItemFunc(item) != addItemToBuffer)               //skip if not label name (TAM) AND a bufferized letter
                    && calcMode == CM_PEM && !catalog &&        //allow only in case of PEM, and a CAT
-                   (tam.mode == TM_FLAGR || tam.mode == TM_FLAGW) &&
-                   !(tam.mode && tam.function == ITM_DELP)) { // TODO: is that correct   //don't allow DELP
+                   (tam.mode == TM_FLAGR || tam.mode == TM_FLAGW)) { // TODO: is that correct
             //printf("tam.function=%d indexOfItems[tam.function].cat=%s  item=%d indexOfItems[item].cat=%s (indexOfItems[item].param & 0xff)=%d \n",tam.function, indexOfItems[tam.function].itemCatalogName, item, indexOfItems[item].itemCatalogName , (indexOfItems[item].param & 0xff));
             if((tam.mode == TM_FLAGR || tam.mode == TM_FLAGW) && (item != ITM_INDIRECTION) && !tam.indirect) {
               tam.value = (indexOfItems[item].param & 0xff);
@@ -1082,8 +1081,7 @@ endReturnTrue:
           }
 
           else if((tam.mode || getItemFunc(item) != addItemToBuffer)               //skip if not label name (TAM) AND a bufferized letter
-                   && calcMode == CM_PEM && catalog && catalog != CATALOG_MVAR &&        //allow only in case of PEM, and a CAT
-                   !(tam.mode && tam.function == ITM_DELP)) { // TODO: is that correct   //don't allow DELP
+                   && calcMode == CM_PEM && catalog && catalog != CATALOG_MVAR) {  //allow only in case of PEM, and a CAT // TODO: is that correct
 
             fnKeyInCatalog = 1;
             if(indexOfItems[item].func == fnGetSystemFlag && (tam.mode == TM_FLAGR || tam.mode == TM_FLAGW) && !tam.indirect) {

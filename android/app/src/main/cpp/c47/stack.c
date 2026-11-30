@@ -381,8 +381,7 @@ void undo(void) {
     fnSigmaAddRem(SIGMA_PLUS);
   }
 
-  systemFlags0 = savedSystemFlags0;
-  systemFlags1 = savedSystemFlags1;
+  restoreSystemFlags(savedSystemFlags0, savedSystemFlags1);
 
   for(calcRegister_t regist=getStackTop(); regist>=REGISTER_X; regist--) {
     copySourceRegisterToDestRegister(SAVED_REGISTER_X - REGISTER_X + regist, regist);

@@ -15,6 +15,8 @@
 #include <stdatomic.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 
 // Environment emulation for Android build on PC host
 #ifndef ANDROID_BUILD
@@ -370,7 +372,17 @@ bool_t reallocateRegister(calcRegister_t regist, uint32_t dataType, uint16_t dat
   return true;
 }
 
+typedef struct {
+  bool_t active;
+  uint32_t dataType;
+  void *ptr;
+} mockRegisterXOverride_t;
+static mockRegisterXOverride_t mock_x_override = {false, dtReal34, NULL};
+
 uint32_t getRegisterDataType(calcRegister_t regist) {
+  if(mock_x_override.active && regist == REGISTER_X) {
+    return mock_x_override.dataType;
+  }
   if(mock_matrix_pool_active) {
     return globalRegister[regist].dataType;
   }
@@ -378,25 +390,54 @@ uint32_t getRegisterDataType(calcRegister_t regist) {
 }
 uint32_t getRegisterTag(calcRegister_t regist) { (void)regist; return 0; }
 const char* getDataTypeName(uint16_t dt, bool_t a, bool_t b) { (void)dt; (void)a; (void)b; return "Real"; }
-void stringToUtf8(const char *str, uint8_t *utf8) {
-    if (!utf8 || !str) return;
-    const char *s = str;
-    char *d = (char *)utf8;
-    while (*s) {
-        if ((unsigned char)s[0] == 0xa2 && (unsigned char)s[1] == 0x21) {
-            *d++ = (char)0xe2;
-            *d++ = (char)0x88;
-            *d++ = (char)0xa1;
-            s += 2;
-        } else {
-            *d++ = *s++;
-        }
+static int mock_string_to_utf8_call_count = 0;
+// Intentionally mirrors src/c47/charString.c stringGlyphLength (unbounded str += 2 on high-bit bytes) so lone-high-bit guards in hal/io.c stay falsifiable.
+int32_t stringGlyphLength(const char *str) {
+  int32_t len = 0;
+  while(*str != 0) {
+    if(*str & 0x80) {
+      str += 2;
+      len++;
+    } else {
+      str++;
+      len++;
     }
-    *d = '\0';
+  }
+  return len;
+}
+void codePointToUtf8(uint32_t codePoint, uint8_t *utf8);
+void stringToUtf8(const char *str, uint8_t *utf8) {
+  mock_string_to_utf8_call_count++;
+  if(utf8 == NULL || str == NULL) {
+    return;
+  }
+  int32_t len = stringGlyphLength(str);
+  if(len == 0) {
+    *utf8 = 0;
+    return;
+  }
+  for(int32_t i = 0; i < len; i++) {
+    if(*str & 0x80) {
+      codePointToUtf8(((uint8_t)*str & 0x7Fu) * 256u + (uint8_t)str[1], utf8);
+      str += 2;
+      while(*utf8) {
+        utf8++;
+      }
+    } else {
+      *utf8 = (uint8_t)*str;
+      utf8++;
+      str++;
+      *utf8 = 0;
+    }
+  }
 }
 void longIntegerRegisterToDisplayString(calcRegister_t regist, char *displayString, int32_t strLg, int16_t maxWidth, int16_t maxExp, bool_t allowLARGELI) { (void)regist; (void)maxWidth; (void)maxExp; (void)allowLARGELI; if (displayString && strLg > 0) displayString[0] = '\0'; }
 static real34_t mock_reg_data[4];
+static uint8_t mock_x_string_storage[sizeof(strLgIntHeader_t) + MAX_STRING_BYTE_LENGTH + 16];
 void* getRegisterDataPointer(calcRegister_t regist) {
+  if(mock_x_override.active && regist == REGISTER_X) {
+    return mock_x_override.ptr;
+  }
   if(mock_matrix_pool_active) {
     uint32_t slot = globalRegister[regist].pointerToRegisterData;
     if(slot > 0u && slot < 8u) {
@@ -411,9 +452,34 @@ void shortIntegerToDisplayString(calcRegister_t regist, char *displayString, boo
 void timeToDisplayString(calcRegister_t regist, char *displayString, bool_t ignoreTDisp) { (void)regist; (void)ignoreTDisp; if (displayString) strcpy(displayString, "2026:10:11"); }
 void dateToDisplayString(calcRegister_t regist, char *displayString) { (void)regist; if (displayString) strcpy(displayString, "2026-10-11"); }
 
+// Host stub modelling sample multi-byte C47 glyph expansion (including 3-byte UTF-8 STD_ELLIPSIS) with charString.c stringGlyphLength 2-byte stepping.
 void stringToASCII(const char *in, char *out) {
-    if (!in || !out) return;
-    strcpy(out, in);
+  if(!in || !out) {
+    return;
+  }
+  const int32_t glyphs = stringGlyphLength(in);
+  const uint8_t *s = (const uint8_t *)in;
+  char *d = out;
+  for(int32_t i = 0; i < glyphs; i++) {
+    if((*s & 0x80u) != 0u) {
+      if(s[0] == (uint8_t)STD_MEASURED_ANGLE[0] && s[1] == (uint8_t)STD_MEASURED_ANGLE[1]) {
+        memcpy(d, "angle", 5u);
+        d += 5u;
+      } else if(s[0] == (uint8_t)STD_GAUSS_BLACK_L[0] && s[1] == (uint8_t)STD_GAUSS_BLACK_L[1]) {
+        memcpy(d, "GAUSS_BL_L ", 11u);
+        d += 11u;
+      } else if(s[0] == (uint8_t)STD_ELLIPSIS[0] && s[1] == (uint8_t)STD_ELLIPSIS[1]) {
+        memcpy(d, "\xe2\x80\xa6", 3u);
+        d += 3u;
+      } else {
+        *d++ = '_';
+      }
+      s += 2u;
+    } else {
+      *d++ = (char)*s++;
+    }
+  }
+  *d = '\0';
 }
 
 void utf8ToString(const uint8_t *utf8, char *str) {
@@ -592,10 +658,12 @@ static int tests_failed = 0;
 } while(0)
 
 // Mock Android SAF variables
+static int mock_request_file_call_count = 0;
 static int mock_last_isSave = -1;
 static char mock_last_defaultName[256] = {0};
 static int mock_last_category = -1;
 
+static int mock_direct_open_call_count = 0;
 static int mock_direct_last_category = -1;
 static char mock_direct_last_fileName[256] = {0};
 static char mock_direct_last_mode[32] = {0};
@@ -633,6 +701,7 @@ void doSave(uint16_t saveType) {
 }
 
 int requestAndroidFile(int isSave, const char *defaultName, int category) {
+    mock_request_file_call_count++;
     mock_last_isSave = isSave;
     if (defaultName) {
         strncpy(mock_last_defaultName, defaultName, sizeof(mock_last_defaultName) - 1);
@@ -645,6 +714,7 @@ int requestAndroidFile(int isSave, const char *defaultName, int category) {
 }
 
 int openDirectDocumentFd(int category, const char *fileName, const char *mode) {
+    mock_direct_open_call_count++;
     mock_direct_last_category = category;
     if (fileName) {
         strncpy(mock_direct_last_fileName, fileName, sizeof(mock_direct_last_fileName) - 1);
@@ -4135,6 +4205,1098 @@ static void test_program_long_literals_and_glyph_clamping(void) {
               "Trailing lone high-bit byte before NUL must be dropped rather than over-reading c47Str past NUL");
 }
 
+#define SHOI_LBL_HEADER_BYTES 7u  // ITM_LBL, STRING_LABEL_VARIABLE, 4, 'S', 'H', 'O', 'I'
+
+/**
+ * Returns true when s contains only well-formed UTF-8 byte sequences (no truncated trailing multi-byte sequence or bare continuation byte).
+ */
+static bool isValidUtf8String(const char *s) {
+  const uint8_t *p = (const uint8_t *)s;
+  while(*p != 0u) {
+    if(*p < 0x80u) {
+      p++;
+    } else if((*p & 0xe0u) == 0xc0u) {
+      if((p[1] & 0xc0u) != 0x80u) {
+        return false;
+      }
+      p += 2;
+    } else if((*p & 0xf0u) == 0xe0u) {
+      if((p[1] & 0xc0u) != 0x80u || (p[2] & 0xc0u) != 0x80u) {
+        return false;
+      }
+      p += 3;
+    } else if((*p & 0xf8u) == 0xf0u) {
+      if((p[1] & 0xc0u) != 0x80u || (p[2] & 0xc0u) != 0x80u || (p[3] & 0xc0u) != 0x80u) {
+        return false;
+      }
+      p += 4;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Matches a compiled STRING_SHORT_INTEGER step with the expected base and digits and advances *stepPtr to the following step on success.
+ */
+static bool matchShortIntLiteralStep(const uint8_t **stepPtr, uint8_t expectedBase, const char *expectedDigits) {
+  const uint8_t *step = *stepPtr;
+  const size_t expectedLen = strlen(expectedDigits);
+  const bool isShortInt = (step[0] == (uint8_t)ITM_LITERAL && step[1] == (uint8_t)STRING_SHORT_INTEGER);
+  if(!isShortInt || step[2] != expectedBase || step[3] != (uint8_t)expectedLen || memcmp(&step[4], expectedDigits, expectedLen) != 0) {
+    if(isShortInt) {
+      printf("  [DIAG] Expected short int base=%u digits='%s', got [base=%u len=%u '%.*s']\n",
+             (unsigned)expectedBase, expectedDigits, step[2], step[3], (int)step[3], (const char *)&step[4]);
+    } else {
+      printf("  [DIAG] Expected short int base=%u digits='%s', got non-short-int bytes [%02x %02x]\n",
+             (unsigned)expectedBase, expectedDigits, step[0], step[1]);
+    }
+    return false;
+  }
+  *stepPtr = step + 4u + expectedLen;
+  return true;
+}
+
+/**
+ * Matches a compiled 2-byte item opcode (op >= 128) and advances *stepPtr to the following step on success.
+ */
+static bool matchTwoByteOpStep(const uint8_t **stepPtr, uint16_t expectedOp) {
+  const uint8_t *step = *stepPtr;
+  if(step[0] != (uint8_t)((expectedOp >> 8) | 0x80u) || step[1] != (uint8_t)(expectedOp & 0xffu)) {
+    printf("  [DIAG] Expected 2-byte opcode %u (%02x %02x), got (%02x %02x)\n",
+           (unsigned)expectedOp, (unsigned)((expectedOp >> 8) | 0x80u), (unsigned)(expectedOp & 0xffu), step[0], step[1]);
+    return false;
+  }
+  *stepPtr = step + 2u;
+  return true;
+}
+
+/**
+ * Compiles a single-token listing and returns true when parseAndPasteProgram refuses it with an optional requiredSubstr match.
+ */
+static bool checkRejectedShortIntListing(uint8_t *progBuf, size_t bufSize, const char *token, const char *requiredSubstr, const char *caseDesc) {
+  char listing[512];
+  snprintf(listing, sizeof(listing), "LBL 'SHOI'\n%s\nEND\n", token);
+  resetPemLiteralBuffer(progBuf, bufSize);
+  char *err = runPasteInPem(listing);
+  bool rejected = false;
+  if(err == NULL) {
+    printf("  [DIAG] %s unexpectedly compiled token '%s' (first step byte after LBL: 0x%02x)\n", caseDesc, token, progBuf[SHOI_LBL_HEADER_BYTES]);
+  } else if(requiredSubstr != NULL && strstr(err, requiredSubstr) == NULL) {
+    printf("  [DIAG] %s token '%s' error '%s' did not contain '%s'\n", caseDesc, token, err, requiredSubstr);
+  } else {
+    rejected = true;
+  }
+  free(err);
+  return rejected;
+}
+
+/**
+ * Verifies accepted short-integer forms (numeric #2..#16, named #b/#o/#d/#h single/multi-token, signed/lowercase/grouped hex, and UTF-8/C47/RTF bases).
+ */
+static void verifyValidShortIntLiterals(uint8_t *shoiProgBuf, size_t progBufSize) {
+  char listingBuf[512];
+  const uint8_t *step = NULL;
+
+  // 1. Exhaustive valid numeric #2..#16 bases, plus leading-zero numeric bases without overflow.
+  for(uint8_t base = 2u; base <= 16u; base++) {
+    snprintf(listingBuf, sizeof(listingBuf), "LBL 'SHOI'\n10#%u\nEND\n", (unsigned)base);
+    TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize, listingBuf, "Valid numeric #base literal"),
+                "Numeric short-integer bases 2..16 must compile cleanly");
+    step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+    TEST_ASSERT(matchShortIntLiteralStep(&step, base, "10"), "Numeric #2..#16 literal must emit exact base and digits");
+    TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Numeric #2..#16 literal must end with ITM_END");
+  }
+
+  TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize, "LBL 'SHOI'\n10#02\n10#0000000000000000000016\nEND\n", "Leading-zero numeric bases"),
+              "Leading-zero numeric bases #02 and #000...16 must compile cleanly");
+  step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "10"), "10#02 must compile with base 2");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "10"), "10#000...16 must compile with base 16");
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Leading-zero numeric base program must end with ITM_END");
+
+  // 2. Named hash bases #b/#B/#o/#O/#d/#D/#h/#H on single-token and multi-token lines (spaces and tabs).
+  static const struct {
+    const char *token;
+    uint8_t base;
+    const char *digits;
+  } namedCases[] = {
+    {"1010#b", 2u, "1010"},
+    {"1010#B", 2u, "1010"},
+    {"77#o", 8u, "77"},
+    {"77#O", 8u, "77"},
+    {"42#d", 10u, "42"},
+    {"42#D", 10u, "42"},
+    {"FF#h", 16u, "FF"},
+    {"FF#H", 16u, "FF"}
+  };
+  for(size_t i = 0u; i < sizeof(namedCases) / sizeof(namedCases[0]); i++) {
+    snprintf(listingBuf, sizeof(listingBuf), "LBL 'SHOI'\n%s\nEND\n", namedCases[i].token);
+    TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize, listingBuf, namedCases[i].token),
+                "Single-token #b/#B/#o/#O/#d/#D/#h/#H literal must compile cleanly");
+    step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+    TEST_ASSERT(matchShortIntLiteralStep(&step, namedCases[i].base, namedCases[i].digits),
+                "Single-token named-base literal must emit exact base and digits");
+    TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Single-token named-base literal must end with ITM_END");
+  }
+
+  TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize, "LBL 'SHOI'\n77#o +\nEND\n", "Multi-token 77#o +"),
+              "Multi-token line '77#o +' must compile cleanly");
+  step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 8u, "77"), "Multi-token '77#o +' must encode 77 base 8");
+  TEST_ASSERT(step[0] == (uint8_t)ITM_ADD, "Multi-token '77#o +' must follow with ITM_ADD");
+  step += 1u;
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Multi-token '77#o +' must end with ITM_END");
+
+  TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize, "LBL 'SHOI'\nFF#h STO 01\nEND\n", "Multi-token FF#h STO 01"),
+              "Multi-token line 'FF#h STO 01' must compile cleanly");
+  step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "FF"), "Multi-token 'FF#h STO 01' must encode FF base 16");
+  TEST_ASSERT(step[0] == (uint8_t)ITM_STO && step[1] == 1u, "Multi-token 'FF#h STO 01' must follow with STO 01");
+  step += 2u;
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Multi-token 'FF#h STO 01' must end with ITM_END");
+
+  TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize, "LBL 'SHOI'\n1010#b 1100#B +\n42#d\t17#D -\n77#O RCL 02\nDEAD#H STO 03\nEND\n",
+                                "Multi-token mixed #b/#B/#d/#D/#O/#H lines"),
+              "Multi-token lines with #b/#B/#d/#D/#O/#H separated by spaces or tabs must compile cleanly");
+  step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "1010"), "Multi-token '1010#b' must encode base 2");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "1100"), "Multi-token '1100#B' must encode base 2");
+  TEST_ASSERT(step[0] == (uint8_t)ITM_ADD, "Multi-token '#b #B +' must emit ITM_ADD");
+  step += 1u;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 10u, "42"), "Tab-separated '42#d' must encode base 10");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 10u, "17"), "Tab-separated '17#D' must encode base 10");
+  TEST_ASSERT(step[0] == (uint8_t)ITM_SUB, "Tab-separated '#d #D -' must emit ITM_SUB");
+  step += 1u;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 8u, "77"), "Multi-token '77#O' must encode base 8");
+  TEST_ASSERT(step[0] == (uint8_t)ITM_RCL && step[1] == 2u, "Multi-token '77#O RCL 02' must emit RCL 02");
+  step += 2u;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "DEAD"), "Multi-token 'DEAD#H' must encode base 16");
+  TEST_ASSERT(step[0] == (uint8_t)ITM_STO && step[1] == 3u, "Multi-token 'DEAD#H STO 03' must emit STO 03");
+  step += 2u;
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Multi-token mixed named-base program must end with ITM_END");
+
+  // 3. Signed hex, lowercase hex uppercasing for C47 decodeLiteral compatibility, and grouping separators.
+  TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize,
+                                "LBL 'SHOI'\n-FF#16\n+FF#16\n-0#2\nff#16\n-1a#h\n1_010#2\n1,010#2\n1.010#2\n1\xe2\x80\x88" "010#2\nEND\n",
+                                "Signed hex, lowercase hex, and grouped digits"),
+              "Signed hex, lowercase hex, and grouped short-integer literals must compile cleanly");
+  step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "-FF"), "'-FF#16' must preserve leading minus sign and base 16");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "FF"), "'+FF#16' must strip leading plus sign and emit base 16");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "-0"), "'-0#2' must emit '-0' base 2");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "FF"), "Lowercase 'ff#16' must uppercase to 'FF' for decodeLiteral");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "-1A"), "Lowercase '-1a#h' must uppercase to '-1A' base 16");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "1010"), "Underscore-grouped '1_010#2' must strip separator");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "1010"), "Comma-grouped '1,010#2' must strip separator");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "1010"), "Dot-grouped '1.010#2' must strip separator");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "1010"), "Punctuation-space-grouped binary literal must strip separator");
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Signed/lowercase/grouped program must end with ITM_END");
+
+  // 4. Valid UTF-8 subscripts (2..16), hex-leading subscripts (FF₁₆, -FF₁₆), C47 2-byte subscripts, and RTF circled bases.
+  for(uint8_t base = 2u; base <= 16u; base++) {
+    char subStr[16];
+    if(base < 10u) {
+      snprintf(subStr, sizeof(subStr), "\xe2\x82%c", (char)(0x80u + base));
+    } else {
+      snprintf(subStr, sizeof(subStr), "\xe2\x82\x81\xe2\x82%c", (char)(0x80u + (base - 10u)));
+    }
+    snprintf(listingBuf, sizeof(listingBuf), "LBL 'SHOI'\n0%s\nEND\n", subStr);
+    TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize, listingBuf, "Valid UTF-8 subscript base"),
+                "UTF-8 subscript bases 2..16 must compile cleanly");
+    step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+    TEST_ASSERT(matchShortIntLiteralStep(&step, base, "0"), "UTF-8 subscript literal must emit exact base");
+    TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "UTF-8 subscript program must end with ITM_END");
+  }
+
+  TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize,
+                                "LBL 'SHOI'\n"
+                                "-1a\xe2\x82\x81\xe2\x82\x86\n"        // -1a₁₆
+                                "3\xe2\x82\x81\xe2\x82\x86 +\n"        // 3₁₆ +
+                                "FF\xe2\x82\x81\xe2\x82\x86\n"         // FF₁₆
+                                "-ff\xe2\x82\x81\xe2\x82\x86\n"        // -ff₁₆
+                                "1" STD_SUB_2 "\n"                     // 1₂ (3-byte C47 2-byte subscript)
+                                "10" STD_SUB_1 STD_SUB_6 "\n"          // 10₁₆ (C47 2-byte subscript)
+                                "FF" STD_SUB_1 STD_SUB_6 "\n"          // FF₁₆ (hex-leading C47 2-byte subscript)
+                                "10\xe2\x91\xa1\n"                     // 10② (RTF circled base 2)
+                                "FF\xe2\x91\xaf\n"                     // FF⑯ (RTF circled base 16)
+                                "END\n",
+                                "Signed, hex-leading, C47, and RTF subscript short integers"),
+              "Signed, hex-leading, C47 2-byte subscript, and RTF circled short integers must compile cleanly");
+  step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "-1A"), "Signed lowercase '-1a₁₆' must uppercase to '-1A' base 16");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "3"), "Multi-token '3₁₆ +' must emit '3' base 16");
+  TEST_ASSERT(step[0] == (uint8_t)ITM_ADD, "Multi-token '3₁₆ +' must follow with ITM_ADD");
+  step += 1u;
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "FF"), "Hex-leading UTF-8 subscript 'FF₁₆' must compile as base 16");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "-FF"), "Signed hex-leading UTF-8 subscript '-ff₁₆' must uppercase to '-FF' base 16");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "1"), "3-byte C47 2-byte subscript '1' STD_SUB_2 must compile as base 2");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "10"), "C47 2-byte subscript '10' STD_SUB_1 STD_SUB_6 must compile as base 16");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "FF"), "Hex-leading C47 2-byte subscript 'FF' STD_SUB_1 STD_SUB_6 must compile as base 16");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 2u, "10"), "RTF circled '10②' must compile as base 2");
+  TEST_ASSERT(matchShortIntLiteralStep(&step, 16u, "FF"), "RTF circled 'FF⑯' must compile as base 16");
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Subscript/RTF program must end with ITM_END");
+}
+
+/**
+ * Verifies refusal of out-of-range bases, 2^32 + 16 wraparound bases, invalid per-base digits, >127-digit overflow, malformed tokens, and command collisions.
+ */
+static void verifyRejectedShortIntLiteralsAndCollisions(uint8_t *shoiProgBuf, size_t progBufSize) {
+  const uint8_t *step = NULL;
+
+  // 5. Out-of-range, 2^32 + 16 wraparound, overflowing, and malformed hash/RTF bases must be refused with an explicit base diagnostic.
+  static const char *const badHashBaseTokens[] = {
+    "10#0",
+    "10#1",
+    "10#17",
+    "10#200",
+    "10#258",
+    "10#272",
+    "10#528",
+    "10#4294967312",                  // 2^32 + 16 wraparound guard
+    "10#99999999999",
+    "10#999999999999999999999999",
+    "-FF#0",
+    "-FF#1",
+    "-FF#17",
+    "10#16xyz",
+    "10#b2",
+    "10#o8",
+    "10#d0",
+    "10#h1",
+    "10#x",
+    "10#-2",
+    "10#+2",
+    "10#2\xe2\x82\x81\xe2\x82\x86",  // 10#2₁₆ (subscript trailing hash base)
+    "10\xe2\x93\xaa",                 // 10⓪ (RTF circled base 0)
+    "10\xe2\x91\xa0"                  // 10① (RTF circled base 1)
+  };
+  for(size_t i = 0u; i < sizeof(badHashBaseTokens) / sizeof(badHashBaseTokens[0]); i++) {
+    TEST_ASSERT(checkRejectedShortIntListing(shoiProgBuf, progBufSize, badHashBaseTokens[i], "Invalid short integer base",
+                                             "Invalid or out-of-range hash/RTF short-integer base"),
+                "Invalid or out-of-range hash/RTF short-integer base must be refused with explicit diagnostic");
+  }
+
+  // 6. Out-of-range and 2^32 + 16 wraparound subscript bases (UTF-8 and C47), including 000₀/00₀₀/0₀₀₀ which must never fall through to ITM_NULL.
+  static const char *const badSubBaseTokens[] = {
+    "10\xe2\x82\x80",                                                                              // 10₀
+    "10\xe2\x82\x81",                                                                              // 10₁
+    "10\xe2\x82\x81\xe2\x82\x87",                                                                  // 10₁₇
+    "FF\xe2\x82\x81\xe2\x82\x87",                                                                  // FF₁₇ (hex-leading out-of-range base)
+    "10\xe2\x82\x82\xe2\x82\x80\xe2\x82\x80",                                                      // 10₂₀₀
+    "10\xe2\x82\x85\xe2\x82\x82\xe2\x82\x88",                                                      // 10₅₂₈
+    "10\xe2\x82\x84\xe2\x82\x82\xe2\x82\x89\xe2\x82\x84\xe2\x82\x89\xe2\x82\x86\xe2\x82\x87\xe2\x82\x83\xe2\x82\x81\xe2\x82\x82",  // 10₄₂₉₄₉₆₇₃₁₂ (2^32 + 16)
+    "10\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89\xe2\x82\x89",  // 10₉*12
+    "-10\xe2\x82\x81",                                                                             // -10₁
+    "1" STD_SUB_0,                                                                                 // C47 2-byte subscript base 0
+    "1" STD_SUB_1,                                                                                 // C47 2-byte subscript base 1
+    "10" STD_SUB_1 STD_SUB_7,                                                                      // C47 2-byte subscript base 17
+    "10" STD_SUB_4 STD_SUB_2 STD_SUB_9 STD_SUB_4 STD_SUB_9 STD_SUB_6 STD_SUB_7 STD_SUB_3 STD_SUB_1 STD_SUB_2,  // C47 2-byte subscript 2^32 + 16
+    "000\xe2\x82\x80",                                                                             // 000₀ (must not fall through to ITM_NULL)
+    "00\xe2\x82\x80\xe2\x82\x80",                                                                  // 00₀₀ (must not fall through to ITM_NULL)
+    "0\xe2\x82\x80\xe2\x82\x80\xe2\x82\x80",                                                       // 0₀₀₀ (must not fall through to ITM_NULL)
+    "000" STD_SUB_0                                                                                // C47 000₀ (must not fall through to ITM_NULL)
+  };
+  for(size_t i = 0u; i < sizeof(badSubBaseTokens) / sizeof(badSubBaseTokens[0]); i++) {
+    TEST_ASSERT(checkRejectedShortIntListing(shoiProgBuf, progBufSize, badSubBaseTokens[i], "Invalid short integer base",
+                                             "Out-of-range subscript short-integer base"),
+                "Out-of-range subscript short-integer base must be refused with explicit diagnostic");
+  }
+
+  // 7. Per-base invalid digits, >127-digit overflow, and UTF-8-safe 64-byte error truncation.
+  static const char *const badDigitTokens[] = {
+    "FF#2",
+    "2#2",
+    "89#8",
+    "A#10",
+    "F#15",
+    "-2#b",
+    "FF\xe2\x82\x82"  // FF₂
+  };
+  for(size_t i = 0u; i < sizeof(badDigitTokens) / sizeof(badDigitTokens[0]); i++) {
+    TEST_ASSERT(checkRejectedShortIntListing(shoiProgBuf, progBufSize, badDigitTokens[i], "invalid for base",
+                                             "Out-of-base digit in short-integer literal"),
+                "Digits >= resolved base must be refused with an explicit diagnostic");
+  }
+
+  char overlongPos[160];
+  memset(overlongPos, '0', 127u);
+  memcpy(&overlongPos[127u], "1#2", 4u);
+  TEST_ASSERT(checkRejectedShortIntListing(shoiProgBuf, progBufSize, overlongPos, "exceeds maximum",
+                                           "128-digit positive short-integer literal"),
+              "128-digit short-integer literal must be refused rather than truncating least-significant digits");
+
+  char overlongNeg[160];
+  overlongNeg[0] = '-';
+  memset(&overlongNeg[1u], '0', 126u);
+  memcpy(&overlongNeg[127u], "1#2", 4u);
+  TEST_ASSERT(checkRejectedShortIntListing(shoiProgBuf, progBufSize, overlongNeg, "exceeds maximum",
+                                           "127-digit negative short-integer literal"),
+              "Signed short-integer literal exceeding 127 bytes must be refused rather than truncating");
+
+  char longUtf8Sub[128];
+  size_t lpos = 0u;
+  longUtf8Sub[lpos++] = '1';
+  longUtf8Sub[lpos++] = '0';
+  for(int i = 0; i < 22; i++) {
+    longUtf8Sub[lpos++] = (char)0xe2;
+    longUtf8Sub[lpos++] = (char)0x82;
+    longUtf8Sub[lpos++] = (char)0x89;
+  }
+  longUtf8Sub[lpos] = '\0';
+  char utf8Listing[256];
+  snprintf(utf8Listing, sizeof(utf8Listing), "LBL 'SHOI'\n%s\nEND\n", longUtf8Sub);
+  resetPemLiteralBuffer(shoiProgBuf, progBufSize);
+  char *utf8Err = runPasteInPem(utf8Listing);
+  TEST_ASSERT(utf8Err != NULL && strstr(utf8Err, "Invalid short integer base") != NULL && isValidUtf8String(utf8Err),
+              ">64-byte UTF-8 invalid base diagnostic must remain well-formed UTF-8 without splitting a multi-byte sequence");
+  free(utf8Err);
+
+  // 8. Digitless prefixes, missing base suffixes, duplicate '#', and malformed tokens must be refused with "Unknown command".
+  static const char *const badMalformedTokens[] = {
+    "-#2",
+    "+#2",
+    ".#2",
+    ",#2",
+    "_#2",
+    "-._#16",
+    "10#",
+    "#16",
+    "10#2#16",
+    "10\xe2\x82\x81\xe2\x82\x86xyz",  // 10₁₆xyz
+    "10\xe2\x82\x81\xe2\x82\x86#2",   // 10₁₆#2
+    "1\xe2\x80#2",                    // truncated 2-byte UTF-8 prefix before #2
+    "1\xe2#2"                         // truncated 1-byte UTF-8 prefix before #2
+  };
+  for(size_t i = 0u; i < sizeof(badMalformedTokens) / sizeof(badMalformedTokens[0]); i++) {
+    TEST_ASSERT(checkRejectedShortIntListing(shoiProgBuf, progBufSize, badMalformedTokens[i], "Unknown command",
+                                             "Digitless or malformed short-integer token"),
+                "Digitless or malformed short-integer token must be refused as unknown command");
+  }
+
+  // 9. Command-collision guards: C47 items with '#' or subscripts (#B, DF#, c₁, c₂, 3STOZ₉₆) must still compile to their item opcodes.
+  TEST_ASSERT(runPemLiteralCase(shoiProgBuf, progBufSize,
+                                "LBL 'SHOI'\n#B\nDF#\nc\xe2\x82\x81\nc\xe2\x82\x82\n3STOZ\xe2\x82\x89\xe2\x82\x86\nEND\n",
+                                "Command-collision guards (#B, DF#, c₁, c₂, 3STOZ₉₆)"),
+              "C47 items #B, DF#, c₁, c₂, and 3STOZ₉₆ must remain unaffected by short-integer parsing");
+  step = shoiProgBuf + SHOI_LBL_HEADER_BYTES;
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_NUMB), "'#B' must compile to ITM_NUMB");
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_GET_REALDF), "'DF#' must compile to ITM_GET_REALDF");
+  TEST_ASSERT(matchTwoByteOpStep(&step, CST_06), "'c₁' must compile to CST_06");
+  TEST_ASSERT(matchTwoByteOpStep(&step, CST_07), "'c₂' must compile to CST_07");
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_EE_STO_Z), "'3STOZ₉₆' must compile to ITM_EE_STO_Z");
+  TEST_ASSERT(matchTwoByteOpStep(&step, ITM_END), "Command-collision program must end with ITM_END");
+}
+
+/**
+ * Verifies PRGM short-integer base 2..16 validation, per-base digit checks, multi-token #b/#o/#d/#h parsing, UTF-8/C47/RTF bases, and command-collision guards.
+ */
+static void test_program_short_integer_base_validation(void) {
+  static uint8_t shoiProgBuf[65536];
+  verifyValidShortIntLiterals(shoiProgBuf, sizeof(shoiProgBuf));
+  verifyRejectedShortIntLiteralsAndCollisions(shoiProgBuf, sizeof(shoiProgBuf));
+}
+
+/**
+ * Clears Android SAF and direct-document mock counters and recorded arguments before an I/O HAL assertion.
+ */
+static void resetIoHalMocks(void) {
+  mock_string_to_utf8_call_count = 0;
+  mock_request_file_call_count = 0;
+  mock_last_isSave = -1;
+  mock_last_defaultName[0] = '\0';
+  mock_last_category = -1;
+  mock_direct_open_call_count = 0;
+  mock_direct_last_category = -1;
+  mock_direct_last_fileName[0] = '\0';
+  mock_direct_last_mode[0] = '\0';
+  if(mock_direct_return_fd >= 0) {
+    close(mock_direct_return_fd);
+    mock_direct_return_fd = -1;
+  }
+}
+
+/**
+ * Configures REGISTER_X mock override with an explicit data type and raw register data pointer (including NULL or guard-page memory).
+ */
+static void setMockRegisterXRaw(uint32_t dataType, void *ptr) {
+  mock_x_override.active = true;
+  mock_x_override.dataType = dataType;
+  mock_x_override.ptr = ptr;
+}
+
+/**
+ * Restores REGISTER_X mock override to the default real register state.
+ */
+static void resetMockRegisterX(void) {
+  mock_x_override.active = false;
+  mock_x_override.dataType = dtReal34;
+  mock_x_override.ptr = NULL;
+}
+
+/**
+ * Configures REGISTER_X as dtString with an exact byte sequence of length len inside mock_x_string_storage.
+ */
+static void setMockRegisterXString(const char *str, size_t len) {
+  setMockRegisterXRaw(dtString, mock_x_string_storage);
+  memset(mock_x_string_storage, 0, sizeof(mock_x_string_storage));
+  if(len > MAX_STRING_BYTE_LENGTH) {
+    len = MAX_STRING_BYTE_LENGTH;
+  }
+  char *dst = (char *)(mock_x_string_storage + sizeof(strLgIntHeader_t));
+  if(str != NULL && len > 0u) {
+    memcpy(dst, str, len);
+  }
+  dst[len] = '\0';
+}
+
+/**
+ * Resets HAL I/O globals, mock counters, REGISTER_X override, and base path to a clean baseline between sub-helpers and on teardown.
+ */
+static void resetHalTestState(const char *basePath, char *savedLabelPtr) {
+  ioFileClose();
+  resetIoHalMocks();
+  programRunStop = PGM_STOPPED;
+  resetMockRegisterX();
+  tmpStringLabelOrVariableName = savedLabelPtr;
+  set_android_base_path(basePath);
+}
+
+/**
+ * Builds a valid "./"-padded directory path ending on suffix at targetLen - 1 followed by '/' (exact length targetLen).
+ */
+static size_t buildPaddedDirPath(char *out, size_t outSize, const char *prefix, const char *suffix, size_t targetLen) {
+  if(out == NULL || suffix == NULL || targetLen == 0u || targetLen >= outSize) {
+    return 0u;
+  }
+  size_t pos = 0u;
+  if(prefix != NULL) {
+    int n = snprintf(out, outSize, "%s/", prefix);
+    if(n < 0 || (size_t)n >= outSize) {
+      out[0] = '\0';
+      return 0u;
+    }
+    pos = (size_t)n;
+  }
+  const size_t suffixLen = strlen(suffix);
+  const size_t bodyTarget = targetLen - 1u;
+  if(pos + suffixLen > bodyTarget) {
+    out[0] = '\0';
+    return 0u;
+  }
+  while(pos + suffixLen + 2u <= bodyTarget) {
+    out[pos++] = '.';
+    out[pos++] = '/';
+  }
+  if(pos + suffixLen + 1u == bodyTarget) {
+    out[pos++] = '/';
+  }
+  memcpy(&out[pos], suffix, suffixLen);
+  pos += suffixLen;
+  out[pos++] = '/';
+  out[pos] = '\0';
+  return pos;
+}
+
+/**
+ * Recursively removes a temporary test directory tree and its files.
+ */
+static void removeDirTree(const char *path) {
+  DIR *dir = opendir(path);
+  if(dir == NULL) {
+    (void)unlink(path);
+    return;
+  }
+  struct dirent *ent;
+  while((ent = readdir(dir)) != NULL) {
+    if(strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+      continue;
+    }
+    char child[1024];
+    int n = snprintf(child, sizeof(child), "%s/%s", path, ent->d_name);
+    if(n > 0 && (size_t)n < sizeof(child)) {
+      removeDirTree(child);
+    }
+  }
+  closedir(dir);
+  (void)rmdir(path);
+}
+
+/**
+ * Writes an exact byte payload to a host fixture file for Android HAL I/O tests.
+ */
+static bool writeHostFixtureFile(const char *filePath, const char *content) {
+  FILE *fp = fopen(filePath, "wb");
+  if(fp == NULL) {
+    return false;
+  }
+  size_t len = strlen(content);
+  bool ok = (fwrite(content, 1u, len, fp) == len);
+  if(fclose(fp) != 0) {
+    ok = false;
+  }
+  return ok;
+}
+
+/**
+ * Runs one programmable READP/IMPORTr read assertion, checking SAF probe metadata, picker suppression, and exact payload bytes.
+ */
+static void verifyProgrammableReadSuccess(ioFilePath_t path, const char *stem, size_t stemLen,
+                                          int expectedCategory, const char *expectedFileName,
+                                          int directFd, const char *expectedPayload) {
+  char readBuf[128];
+  resetIoHalMocks();
+  mock_direct_return_fd = directFd;
+  setMockRegisterXString(stem, stemLen);
+  int openRet = ioFileOpen(path, ioModeRead);
+  if(openRet != FILE_OK) {
+    printf("  [CTX] path=%d expectedFileName=%s directFd=%d openRet=%d\n", (int)path, expectedFileName, directFd, openRet);
+  }
+  TEST_ASSERT(openRet == FILE_OK, "Programmable read must return FILE_OK");
+  if(mock_direct_open_call_count != 1 || mock_direct_last_category != expectedCategory ||
+     strcmp(mock_direct_last_fileName, expectedFileName) != 0 || strcmp(mock_direct_last_mode, "r") != 0) {
+    printf("  [CTX] path=%d expected=(cat=%d file=%s) actual=(calls=%d cat=%d file=%s mode=%s)\n",
+           (int)path, expectedCategory, expectedFileName, mock_direct_open_call_count,
+           mock_direct_last_category, mock_direct_last_fileName, mock_direct_last_mode);
+  }
+  TEST_ASSERT(mock_direct_open_call_count == 1 && mock_direct_last_category == expectedCategory &&
+              strcmp(mock_direct_last_fileName, expectedFileName) == 0 && strcmp(mock_direct_last_mode, "r") == 0,
+              "Programmable read must probe openDirectDocumentFd with expected category and filename");
+  TEST_ASSERT(mock_request_file_call_count == 0, "Programmable read must never launch requestAndroidFile");
+  memset(readBuf, 0, sizeof(readBuf));
+  uint32_t readLen = ioFileRead(readBuf, (uint32_t)(sizeof(readBuf) - 1u));
+  ioFileClose();
+  if(readLen != (uint32_t)strlen(expectedPayload) || strcmp(readBuf, expectedPayload) != 0) {
+    printf("  [CTX] path=%d expectedFileName=%s readLen=%u expectedLen=%zu\n",
+           (int)path, expectedFileName, (unsigned)readLen, strlen(expectedPayload));
+  }
+  TEST_ASSERT(readLen == (uint32_t)strlen(expectedPayload) && strcmp(readBuf, expectedPayload) == 0,
+              "Programmable read payload must match fixture bytes");
+}
+
+/**
+ * Verifies programmable READP and IMPORTr direct SAF resolution, internal storage fallback, missing-file error, fdopen cleanup, and C47 glyph conversion.
+ */
+static void verifyProgrammableReadpAndImportrPaths(const char *tmpDir) {
+  char fixturePath[512];
+
+  programRunStop = PGM_RUNNING;
+  set_android_base_path(tmpDir);
+
+  // 1a. Direct SAF fd resolution for programmable READP (ioPathLoadProgram -> ANDROID_DIR_PROGRAMS, .p47, mode "r").
+  const char *safProgPayload = "PROGRAM_FILE_FORMAT\n1\nC47_program_file_version\n1\n";
+  snprintf(fixturePath, sizeof(fixturePath), "%s/saf_prog.p47", tmpDir);
+  TEST_ASSERT(writeHostFixtureFile(fixturePath, safProgPayload), "Must create SAF READP fixture file");
+  int safProgFd = open(fixturePath, O_RDONLY);
+  TEST_ASSERT(safProgFd >= 0, "Must open SAF READP fixture fd");
+  verifyProgrammableReadSuccess(ioPathLoadProgram, "MYPROG", 6u, ANDROID_DIR_PROGRAMS, "MYPROG.p47", safProgFd, safProgPayload);
+
+  // 1b. Direct SAF fd resolution for programmable IMPORTr (ioPathRegImport -> ANDROID_DIR_DATA, .d47, mode "r").
+  const char *safDataPayload = "C47_data_file_00\n0\nREG00\nREAL\n42\n";
+  snprintf(fixturePath, sizeof(fixturePath), "%s/saf_data.d47", tmpDir);
+  TEST_ASSERT(writeHostFixtureFile(fixturePath, safDataPayload), "Must create SAF IMPORTr fixture file");
+  int safDataFd = open(fixturePath, O_RDONLY);
+  TEST_ASSERT(safDataFd >= 0, "Must open SAF IMPORTr fixture fd");
+  verifyProgrammableReadSuccess(ioPathRegImport, "MYDATA", 6u, ANDROID_DIR_DATA, "MYDATA.d47", safDataFd, safDataPayload);
+
+  // 1c. Internal storage fallback under android_base_path when openDirectDocumentFd returns -1.
+  const char *localProgPayload = "LOCAL_PROGRAM_PAYLOAD";
+  snprintf(fixturePath, sizeof(fixturePath), "%s/%s/LOCALPGM.p47", tmpDir, PROGRAMS_DIR);
+  TEST_ASSERT(writeHostFixtureFile(fixturePath, localProgPayload), "Must create local PROGRAMS fallback fixture");
+  verifyProgrammableReadSuccess(ioPathLoadProgram, "LOCALPGM", 8u, ANDROID_DIR_PROGRAMS, "LOCALPGM.p47", -1, localProgPayload);
+
+  const char *localDataPayload = "LOCAL_DATA_PAYLOAD";
+  snprintf(fixturePath, sizeof(fixturePath), "%s/%s/LOCALDAT.d47", tmpDir, DATA_DIR);
+  TEST_ASSERT(writeHostFixtureFile(fixturePath, localDataPayload), "Must create local DATA fallback fixture");
+  verifyProgrammableReadSuccess(ioPathRegImport, "LOCALDAT", 8u, ANDROID_DIR_DATA, "LOCALDAT.d47", -1, localDataPayload);
+
+  // 1d. Missing file in both SAF and internal storage returns FILE_ERROR without launching SAF picker.
+  resetIoHalMocks();
+  setMockRegisterXString("MISSING_FILE", 12u);
+  TEST_ASSERT(ioFileOpen(ioPathLoadProgram, ioModeRead) == FILE_ERROR,
+              "Missing programmable READP file must return FILE_ERROR");
+  TEST_ASSERT(mock_direct_open_call_count == 1 && mock_request_file_call_count == 0,
+              "Missing programmable READP file must not invoke requestAndroidFile");
+
+  resetIoHalMocks();
+  setMockRegisterXString("MISSING_FILE", 12u);
+  TEST_ASSERT(ioFileOpen(ioPathRegImport, ioModeRead) == FILE_ERROR,
+              "Missing programmable IMPORTr file must return FILE_ERROR");
+  TEST_ASSERT(mock_direct_open_call_count == 1 && mock_request_file_call_count == 0,
+              "Missing programmable IMPORTr file must not invoke requestAndroidFile");
+
+  set_android_base_path(NULL);
+  resetIoHalMocks();
+  setMockRegisterXString("LOCALPGM", 8u);
+  TEST_ASSERT(ioFileOpen(ioPathLoadProgram, ioModeRead) == FILE_ERROR,
+              "Programmable READP with uninitialised base path and SAF miss must return FILE_ERROR");
+  TEST_ASSERT(mock_direct_open_call_count == 1 && mock_request_file_call_count == 0,
+              "Programmable READP with uninitialised base path must not launch requestAndroidFile");
+  set_android_base_path(tmpDir);
+
+  // 1e. C47 non-ASCII glyph conversion ("TRI" STD_MEASURED_ANGLE -> "TRI∡.p47" / "TRI∡.d47").
+  const char *glyphStem = "TRI" STD_MEASURED_ANGLE;
+  const char *glyphProgPayload = "TRI_ANGLE_PROG";
+  snprintf(fixturePath, sizeof(fixturePath), "%s/%s/TRI\xe2\x88\xa1.p47", tmpDir, PROGRAMS_DIR);
+  TEST_ASSERT(writeHostFixtureFile(fixturePath, glyphProgPayload), "Must create UTF-8 measured-angle program fixture");
+  verifyProgrammableReadSuccess(ioPathLoadProgram, glyphStem, 5u, ANDROID_DIR_PROGRAMS, "TRI\xe2\x88\xa1.p47", -1, glyphProgPayload);
+
+  const char *glyphDataPayload = "TRI_ANGLE_DATA";
+  snprintf(fixturePath, sizeof(fixturePath), "%s/%s/TRI\xe2\x88\xa1.d47", tmpDir, DATA_DIR);
+  TEST_ASSERT(writeHostFixtureFile(fixturePath, glyphDataPayload), "Must create UTF-8 measured-angle data fixture");
+  verifyProgrammableReadSuccess(ioPathRegImport, glyphStem, 5u, ANDROID_DIR_DATA, "TRI\xe2\x88\xa1.d47", -1, glyphDataPayload);
+
+  // 1f. Failed fdopen(directFd, "rb") closes directFd without falling back to the matching local file under PROGRAMS_DIR.
+  snprintf(fixturePath, sizeof(fixturePath), "%s/wronly_probe.p47", tmpDir);
+  int wronlyFd = open(fixturePath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  TEST_ASSERT(wronlyFd >= 0, "Must open O_WRONLY probe descriptor");
+  resetIoHalMocks();
+  mock_direct_return_fd = wronlyFd;
+  setMockRegisterXString("LOCALPGM", 8u);
+  int fdopenRet = ioFileOpen(ioPathLoadProgram, ioModeRead);
+  errno = 0;
+  int fdState = fcntl(wronlyFd, F_GETFD);
+  int fdErrno = errno;
+  if(fdState != -1) {
+    close(wronlyFd);
+  }
+  TEST_ASSERT(fdopenRet == FILE_ERROR, "Failed fdopen on direct SAF fd must return FILE_ERROR without local fallback");
+  TEST_ASSERT(mock_direct_open_call_count == 1 && mock_request_file_call_count == 0,
+              "Failed fdopen must probe SAF once and never invoke requestAndroidFile");
+  TEST_ASSERT(fdState == -1 && fdErrno == EBADF, "Failed fdopen must close directFd instead of leaking it");
+}
+
+/**
+ * Asserts that a programmable READP/IMPORTr call returns FILE_ERROR with expected stringToUtf8 call count and zero SAF calls.
+ */
+static void verifyProgrammableReadRejected(ioFilePath_t path, const char *caseDesc, int expectedUtf8Calls) {
+  int ret = ioFileOpen(path, ioModeRead);
+  if(ret != FILE_ERROR || mock_string_to_utf8_call_count != expectedUtf8Calls ||
+     mock_direct_open_call_count != 0 || mock_request_file_call_count != 0) {
+    printf("  [CTX] %s path=%d ret=%d utf8=%d (exp %d) direct=%d saf=%d\n",
+           caseDesc, (int)path, ret, mock_string_to_utf8_call_count, expectedUtf8Calls,
+           mock_direct_open_call_count, mock_request_file_call_count);
+  }
+  TEST_ASSERT(ret == FILE_ERROR, caseDesc);
+  TEST_ASSERT(mock_string_to_utf8_call_count == expectedUtf8Calls &&
+              mock_direct_open_call_count == 0 && mock_request_file_call_count == 0,
+              caseDesc);
+}
+
+/**
+ * Verifies programmable READP/IMPORTr validation rejections and interactive PGM_STOPPED SAF fallback.
+ */
+static void verifyProgrammableRejectionsAndInteractiveMode(const char *tmpDir) {
+  static const ioFilePath_t progReadPaths[2] = {ioPathLoadProgram, ioPathRegImport};
+
+  programRunStop = PGM_RUNNING;
+  set_android_base_path(tmpDir);
+
+  // 2a. Non-string REGISTER_X types and NULL register pointer are refused before any SAF or filesystem access.
+  static const uint32_t nonStringTypes[2] = {dtReal34, dtLongInteger};
+  for(size_t t = 0u; t < sizeof(nonStringTypes) / sizeof(nonStringTypes[0]); t++) {
+    for(size_t p = 0u; p < 2u; p++) {
+      resetIoHalMocks();
+      setMockRegisterXRaw(nonStringTypes[t], mock_x_string_storage);
+      verifyProgrammableReadRejected(progReadPaths[p], "Non-string REGISTER_X must be refused before stringToUtf8 and SAF", 0);
+    }
+  }
+
+  for(size_t p = 0u; p < 2u; p++) {
+    resetIoHalMocks();
+    setMockRegisterXRaw(dtString, NULL);
+    verifyProgrammableReadRejected(progReadPaths[p], "NULL REGISTER_X data pointer must be refused before stringToUtf8 and SAF", 0);
+  }
+
+  // 2b. Empty, dot-traversal, separator, and control-byte stems are refused before SAF or filesystem access.
+  static const char *const unsafeStems[] = {
+    "",
+    ".",
+    "..",
+    "../evil",
+    "sub/file",
+    "sub\\file",
+    "a\nb",
+    "a\rb",
+    "a\tb",
+    "a\x01" "b",
+    "a\x7f" "b"
+  };
+  for(size_t i = 0u; i < sizeof(unsafeStems) / sizeof(unsafeStems[0]); i++) {
+    const int expectedUtf8 = (unsafeStems[i][0] == '\0') ? 0 : 1;
+    for(size_t p = 0u; p < 2u; p++) {
+      resetIoHalMocks();
+      setMockRegisterXString(unsafeStems[i], strlen(unsafeStems[i]));
+      verifyProgrammableReadRejected(progReadPaths[p], "Unsafe programmable filename stem must be refused before SAF", expectedUtf8);
+    }
+  }
+
+  // 2b-ii. Lone trailing high-bit byte before NUL (followed by non-zero RAM bytes) must be refused before stringToUtf8.
+  for(size_t p = 0u; p < 2u; p++) {
+    resetIoHalMocks();
+    setMockRegisterXString("PROG\xc3", 5u);
+    memset(mock_x_string_storage + sizeof(strLgIntHeader_t) + 6u, 'Z', 64u);
+    verifyProgrammableReadRejected(progReadPaths[p], "Lone trailing high-bit byte must be refused before stringToUtf8 and SAF", 0);
+  }
+
+  // 2b-iii. Two-byte C47 encodings of ASCII path separators and control bytes decode via stringToUtf8 and fail isSafeProgramFileStem.
+  static const char *const craftedTwoByteStems[] = {
+    "sub\x80\x2f" "file",
+    "sub\x80\x5c" "file",
+    "a\x80\x01" "b"
+  };
+  for(size_t i = 0u; i < sizeof(craftedTwoByteStems) / sizeof(craftedTwoByteStems[0]); i++) {
+    for(size_t p = 0u; p < 2u; p++) {
+      resetIoHalMocks();
+      setMockRegisterXString(craftedTwoByteStems[i], strlen(craftedTwoByteStems[i]));
+      verifyProgrammableReadRejected(progReadPaths[p], "Crafted 2-byte separator/control stem must be refused after UTF-8 decoding", 1);
+    }
+  }
+
+  // 2c. Exact 251-byte stem reaches openDirectDocumentFd, while 252-byte, UTF-8-expanded >251-byte, and >= MAX_STRING_BYTE_LENGTH stems fail validation.
+  char stem251[252];
+  memset(stem251, 'p', 251u);
+  stem251[251] = '\0';
+  resetIoHalMocks();
+  setMockRegisterXString(stem251, 251u);
+  TEST_ASSERT(ioFileOpen(ioPathLoadProgram, ioModeRead) == FILE_ERROR,
+              "Non-existent 251-byte stem clears validation and returns FILE_ERROR on missing file");
+  TEST_ASSERT(mock_direct_open_call_count == 1 && strlen(mock_direct_last_fileName) == 255u &&
+              strcmp(&mock_direct_last_fileName[251], PRGM_EXT) == 0 && mock_request_file_call_count == 0,
+              "Exact 251-byte stem must format 255-byte '<stem>.p47' into openDirectDocumentFd");
+
+  char stem252[253];
+  memset(stem252, 'p', 252u);
+  stem252[252] = '\0';
+  for(size_t p = 0u; p < 2u; p++) {
+    resetIoHalMocks();
+    setMockRegisterXString(stem252, 252u);
+    verifyProgrammableReadRejected(progReadPaths[p], "Overlong 252-byte stem (> 251 bytes) must be refused before SAF", 1);
+  }
+
+  // 3 ASCII + 83 two-byte C47 glyphs (169 C47 bytes) expands to 252 UTF-8 bytes (> 251 limit).
+  char glyphOverlong[180];
+  memcpy(glyphOverlong, "TRI", 3u);
+  for(size_t i = 0u; i < 83u; i++) {
+    glyphOverlong[3u + i * 2u] = STD_MEASURED_ANGLE[0];
+    glyphOverlong[3u + i * 2u + 1u] = STD_MEASURED_ANGLE[1];
+  }
+  glyphOverlong[169] = '\0';
+  resetIoHalMocks();
+  setMockRegisterXString(glyphOverlong, 169u);
+  verifyProgrammableReadRejected(ioPathLoadProgram, "UTF-8-expanded 252-byte stem must be refused before SAF", 1);
+
+  // Guard-page-backed unterminated MAX_STRING_BYTE_LENGTH buffer and high-bit byte at index MAX_STRING_BYTE_LENGTH - 1 must stop at the bound.
+  size_t pageSz = (size_t)sysconf(_SC_PAGESIZE);
+  uint8_t *guardBuf = (uint8_t *)mmap(NULL, pageSz * 2u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if(guardBuf == MAP_FAILED) {
+    TEST_ASSERT(false, "mmap must allocate guard-page buffer for REGISTER_X bound checks");
+    return;
+  }
+  if(mprotect(guardBuf + pageSz, pageSz, PROT_NONE) != 0) {
+    munmap(guardBuf, pageSz * 2u);
+    TEST_ASSERT(false, "mprotect must arm PROT_NONE guard page");
+    return;
+  }
+  uint8_t *guardedRegPtr = guardBuf + pageSz - (sizeof(strLgIntHeader_t) + MAX_STRING_BYTE_LENGTH);
+  memset(guardedRegPtr, 0, sizeof(strLgIntHeader_t));
+  uint8_t *guardedStr = guardedRegPtr + sizeof(strLgIntHeader_t);
+
+  memset(guardedStr, 'q', MAX_STRING_BYTE_LENGTH);
+  resetIoHalMocks();
+  setMockRegisterXRaw(dtString, guardedRegPtr);
+  int unterminatedRet = ioFileOpen(ioPathLoadProgram, ioModeRead);
+  int unterminatedUtf8Calls = mock_string_to_utf8_call_count;
+  int unterminatedSafCalls = mock_direct_open_call_count + mock_request_file_call_count;
+
+  guardedStr[MAX_STRING_BYTE_LENGTH - 1u] = 0xc3u;
+  resetIoHalMocks();
+  int boundaryHighRet = ioFileOpen(ioPathRegImport, ioModeRead);
+  int boundaryHighUtf8Calls = mock_string_to_utf8_call_count;
+  int boundaryHighSafCalls = mock_direct_open_call_count + mock_request_file_call_count;
+
+  resetMockRegisterX();
+  munmap(guardBuf, pageSz * 2u);
+
+  TEST_ASSERT(unterminatedRet == FILE_ERROR && unterminatedUtf8Calls == 0 && unterminatedSafCalls == 0,
+              "Unterminated >= MAX_STRING_BYTE_LENGTH stem must stop at bound before stringToUtf8 and SAF");
+  TEST_ASSERT(boundaryHighRet == FILE_ERROR && boundaryHighUtf8Calls == 0 && boundaryHighSafCalls == 0,
+              "High-bit byte at index MAX_STRING_BYTE_LENGTH - 1 must fail before reading byte MAX_STRING_BYTE_LENGTH or calling stringToUtf8");
+
+  // 3. Interactive mode (PGM_STOPPED) still invokes requestAndroidFile for READP and IMPORTr, and ioModeWrite during PGM_RUNNING still uses SAF.
+  programRunStop = PGM_STOPPED;
+  setMockRegisterXString("MYPROG", 6u);
+  static char interactiveLabel[64];
+  strcpy(interactiveLabel, "INTERACT");
+  tmpStringLabelOrVariableName = interactiveLabel;
+
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathLoadProgram, ioModeRead) == FILE_CANCEL,
+              "Interactive PGM_STOPPED READP must invoke requestAndroidFile (returning FILE_CANCEL in mock)");
+  TEST_ASSERT(mock_request_file_call_count == 1 && mock_last_isSave == 0 && mock_last_category == ANDROID_DIR_PROGRAMS &&
+              strcmp(mock_last_defaultName, "INTERACT.p47") == 0 && mock_direct_open_call_count == 0,
+              "Interactive PGM_STOPPED READP must invoke SAF picker on ANDROID_DIR_PROGRAMS without direct open");
+
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathRegImport, ioModeRead) == FILE_CANCEL,
+              "Interactive PGM_STOPPED IMPORTr must invoke requestAndroidFile (returning FILE_CANCEL in mock)");
+  TEST_ASSERT(mock_request_file_call_count == 1 && mock_last_isSave == 0 && mock_last_category == ANDROID_DIR_DATA &&
+              strcmp(mock_last_defaultName, "data.d47") == 0 && mock_direct_open_call_count == 0,
+              "Interactive PGM_STOPPED IMPORTr must invoke SAF picker on ANDROID_DIR_DATA without direct open");
+
+  programRunStop = PGM_RUNNING;
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathSaveProgram, ioModeWrite) == FILE_CANCEL,
+              "Write-mode ioPathSaveProgram during PGM_RUNNING must not enter programmable read route");
+  TEST_ASSERT(mock_request_file_call_count == 1 && mock_last_isSave == 1 && mock_last_category == ANDROID_DIR_PROGRAMS &&
+              mock_direct_open_call_count == 0,
+              "Write-mode ioPathSaveProgram during PGM_RUNNING must invoke requestAndroidFile");
+}
+
+/**
+ * Verifies path-bound defaultName truncation (including UTF-8 codepoint boundaries for STD_ELLIPSIS) and create_dir/set_android_base_path bounds.
+ */
+static void verifyPathBoundDefaultNameAndCreateDir(const char *tmpDir) {
+  programRunStop = PGM_STOPPED;
+
+  // 4a. Shared copyBoundedC47GlyphPrefix NULL/zero-capacity guards and >250-char ASCII defaultName truncation.
+  char smallBuf[16] = "SENTINEL";
+  TEST_ASSERT(copyBoundedC47GlyphPrefix("ABC", NULL, 4u) == 0u, "copyBoundedC47GlyphPrefix must guard NULL dest");
+  TEST_ASSERT(copyBoundedC47GlyphPrefix("ABC", smallBuf, 0u) == 0u, "copyBoundedC47GlyphPrefix must guard zero destSize");
+  TEST_ASSERT(strcmp(smallBuf, "SENTINEL") == 0, "copyBoundedC47GlyphPrefix must not modify dest when destSize is 0");
+  TEST_ASSERT(copyBoundedC47GlyphPrefix(NULL, smallBuf, sizeof(smallBuf)) == 0u && smallBuf[0] == '\0',
+              "copyBoundedC47GlyphPrefix must NUL-terminate dest on NULL src");
+
+  static char longLabel[512];
+  memset(longLabel, 'A', 260u);
+  longLabel[260] = '\0';
+  tmpStringLabelOrVariableName = longLabel;
+
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathSaveProgram, ioModeWrite) == FILE_CANCEL,
+              "ioPathSaveProgram with 260-char label must route to requestAndroidFile cleanly");
+  TEST_ASSERT(mock_request_file_call_count == 1 && mock_last_category == ANDROID_DIR_PROGRAMS &&
+              strlen(mock_last_defaultName) == 244u && strcmp(&mock_last_defaultName[240], ".p47") == 0,
+              "260-char label defaultName must truncate to 240 'A' bytes plus '.p47'");
+  char expected240A[240];
+  memset(expected240A, 'A', sizeof(expected240A));
+  TEST_ASSERT(memcmp(mock_last_defaultName, expected240A, sizeof(expected240A)) == 0,
+              "Truncated defaultName prefix must retain first 240 label characters");
+
+  memset(longLabel, 'B', 300u);
+  longLabel[300] = '\0';
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathExportRTFProgram, ioModeWrite) == FILE_CANCEL,
+              "ioPathExportRTFProgram with 300-char label must route to requestAndroidFile cleanly");
+  TEST_ASSERT(mock_request_file_call_count == 1 && mock_last_category == ANDROID_DIR_PROGRAMS &&
+              strlen(mock_last_defaultName) == 244u && strcmp(&mock_last_defaultName[240], ".rtf") == 0,
+              "300-char label RTF defaultName must truncate to 240 'B' bytes plus '.rtf'");
+
+  // 4b. Multi-char expanding 2-byte C47 glyphs (40 * STD_GAUSS_BLACK_L = 80 C47 bytes -> 440 ASCII bytes) must not overflow asciiName.
+  for(size_t i = 0u; i < 40u; i++) {
+    longLabel[i * 2u] = STD_GAUSS_BLACK_L[0];
+    longLabel[i * 2u + 1u] = STD_GAUSS_BLACK_L[1];
+  }
+  longLabel[80] = '\0';
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathSaveProgram, ioModeWrite) == FILE_CANCEL,
+              "Expanding 2-byte C47 glyphs in tmpStringLabelOrVariableName must not overflow asciiName");
+  TEST_ASSERT(mock_request_file_call_count == 1 && strlen(mock_last_defaultName) == 244u &&
+              strncmp(mock_last_defaultName, "GAUSS_BL_L ", 11u) == 0 && strcmp(&mock_last_defaultName[240], ".p47") == 0 &&
+              isValidUtf8String(mock_last_defaultName),
+              "Expanded 2-byte glyph defaultName must truncate cleanly to 240 valid UTF-8 bytes plus '.p47'");
+
+  // 238 'A' bytes + STD_ELLIPSIS (3 UTF-8 bytes -> 241 total) and 21 * STD_GAUSS_BLACK_L + 8 'A' + STD_ELLIPSIS (242 total) must not split UTF-8 across byte 240.
+  memset(longLabel, 'A', 238u);
+  longLabel[238] = STD_ELLIPSIS[0];
+  longLabel[239] = STD_ELLIPSIS[1];
+  longLabel[240] = '\0';
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathSaveProgram, ioModeWrite) == FILE_CANCEL,
+              "238 'A' + STD_ELLIPSIS label must route to requestAndroidFile cleanly");
+  TEST_ASSERT(mock_request_file_call_count == 1 && isValidUtf8String(mock_last_defaultName) &&
+              strlen(mock_last_defaultName) == 242u && strcmp(&mock_last_defaultName[238], ".p47") == 0,
+              "STD_ELLIPSIS straddling bytes 238..240 must back up to a UTF-8 codepoint boundary (238 bytes + '.p47')");
+
+  for(size_t i = 0u; i < 21u; i++) {
+    longLabel[i * 2u] = STD_GAUSS_BLACK_L[0];
+    longLabel[i * 2u + 1u] = STD_GAUSS_BLACK_L[1];
+  }
+  memset(&longLabel[42], 'A', 8u);
+  longLabel[50] = STD_ELLIPSIS[0];
+  longLabel[51] = STD_ELLIPSIS[1];
+  longLabel[52] = '\0';
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathSaveProgram, ioModeWrite) == FILE_CANCEL,
+              "Expanded 239-byte prefix + STD_ELLIPSIS label must route to requestAndroidFile cleanly");
+  TEST_ASSERT(mock_request_file_call_count == 1 && isValidUtf8String(mock_last_defaultName) &&
+              strlen(mock_last_defaultName) == 243u && strcmp(&mock_last_defaultName[239], ".p47") == 0,
+              "STD_ELLIPSIS straddling bytes 239..241 must back up to a UTF-8 codepoint boundary (239 bytes + '.p47')");
+
+  // 239 ASCII bytes followed by a 2-byte C47 glyph must stop at byte 239 without splitting the 2-byte glyph; a lone high-bit byte falls back to program.p47.
+  memset(longLabel, 'C', 239u);
+  longLabel[239] = STD_MEASURED_ANGLE[0];
+  longLabel[240] = STD_MEASURED_ANGLE[1];
+  longLabel[241] = '\0';
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathSaveProgram, ioModeWrite) == FILE_CANCEL,
+              "239 ASCII bytes + 2-byte C47 glyph must route to requestAndroidFile cleanly");
+  TEST_ASSERT(mock_request_file_call_count == 1 && strlen(mock_last_defaultName) == 243u &&
+              strcmp(&mock_last_defaultName[239], ".p47") == 0,
+              "239 ASCII bytes + 2-byte C47 glyph must clamp on glyph boundary at 239 bytes before '.p47'");
+
+  longLabel[0] = (char)0xc3;
+  longLabel[1] = '\0';
+  resetIoHalMocks();
+  TEST_ASSERT(ioFileOpen(ioPathSaveProgram, ioModeWrite) == FILE_CANCEL,
+              "Lone trailing high-bit byte in tmpStringLabelOrVariableName must fall back safely");
+  TEST_ASSERT(mock_request_file_call_count == 1 && strcmp(mock_last_defaultName, "program.p47") == 0,
+              "Lone high-bit byte producing empty prefix must fall back to 'program.p47'");
+
+  // 4c. create_dir bounds: valid relative/absolute creation, EEXIST idempotency, falsifiable 1024-byte truncation rejection, and NULL/empty refusal.
+  set_android_base_path(tmpDir);
+  TEST_ASSERT(create_dir("sub_dir_ok") == 0, "create_dir must create a valid relative subdirectory under android_base_path");
+  TEST_ASSERT(create_dir("sub_dir_ok") == 0, "create_dir must treat existing directory (EEXIST) as success");
+  char checkPath[512];
+  struct stat st;
+  snprintf(checkPath, sizeof(checkPath), "%s/sub_dir_ok", tmpDir);
+  TEST_ASSERT(stat(checkPath, &st) == 0 && S_ISDIR(st.st_mode), "Relative directory created by create_dir must exist");
+
+  snprintf(checkPath, sizeof(checkPath), "%s/abs_dir_ok", tmpDir);
+  TEST_ASSERT(create_dir(checkPath) == 0, "create_dir must create a valid absolute directory");
+  TEST_ASSERT(stat(checkPath, &st) == 0 && S_ISDIR(st.st_mode), "Absolute directory created by create_dir must exist");
+
+  // Pad with valid "./" segments so byte 1023 ends cleanly on existing directories, then add "/" (formatted length == 1024).
+  // Without bounds rejection, truncation lands on ".../sub_dir_ok" or ".../abs_dir_ok" (EEXIST -> returns 0); with bounds rejection, create_dir returns -1.
+  char overlongRel[1040];
+  size_t relLen = buildPaddedDirPath(overlongRel, sizeof(overlongRel), NULL, "sub_dir_ok", 1024u - strlen(tmpDir) - 1u);
+  TEST_ASSERT(strlen(tmpDir) + 1u + relLen == 1024u, "Constructed relative overflow path must measure exactly 1024 bytes");
+  TEST_ASSERT(create_dir(overlongRel) == -1, "create_dir must reject relative path reaching 1024-byte buffer bound");
+
+  char overlongAbs[1040];
+  size_t absLen = buildPaddedDirPath(overlongAbs, sizeof(overlongAbs), tmpDir, "abs_dir_ok", 1024u);
+  TEST_ASSERT(absLen == 1024u, "Constructed absolute overflow path must measure exactly 1024 bytes");
+  TEST_ASSERT(create_dir(overlongAbs) == -1, "create_dir must reject absolute path reaching 1024-byte buffer bound");
+
+  TEST_ASSERT(create_dir(NULL) == -1, "create_dir must reject NULL path");
+  TEST_ASSERT(create_dir("") == -1, "create_dir must reject empty path");
+
+  char overlongBase[520];
+  memset(overlongBase, 'z', 512u);
+  overlongBase[0] = '/';
+  overlongBase[512] = '\0';
+  set_android_base_path(overlongBase);
+  TEST_ASSERT(get_android_base_path()[0] == '\0', "set_android_base_path must reject >= 512-byte base path");
+}
+
+/**
+ * Verifies Android HAL programmable READP/IMPORTr resolution, stem validation, interactive SAF mode, defaultName truncation, and create_dir bounds.
+ */
+static void test_programmable_readp_importr_and_path_bounds(void) {
+  char tmpTemplate[] = "/tmp/r47_io_test_XXXXXX";
+  char *tmpDir = mkdtemp(tmpTemplate);
+  if(tmpDir == NULL) {
+    TEST_ASSERT(false, "mkdtemp must create an isolated temporary directory for HAL I/O tests");
+    return;
+  }
+
+  char *savedLabelPtr = tmpStringLabelOrVariableName;
+  resetHalTestState(tmpDir, savedLabelPtr);
+  verifyProgrammableReadpAndImportrPaths(tmpDir);
+  resetHalTestState(tmpDir, savedLabelPtr);
+  verifyProgrammableRejectionsAndInteractiveMode(tmpDir);
+  resetHalTestState(tmpDir, savedLabelPtr);
+  verifyPathBoundDefaultNameAndCreateDir(tmpDir);
+
+  // Unconditionally restore global mock state and remove the temporary directory tree.
+  resetHalTestState(NULL, savedLabelPtr);
+  removeDirTree(tmpDir);
+}
+
+/**
+ * Compiles one invalid PEM listing and asserts that parseAndPasteProgram rejects it with expectedSubstring in the diagnostic.
+ */
+static void checkRejectedPemListing(uint8_t *progBuf, size_t progBufSize, const char *listing,
+                                    const char *expectedSubstring, const char *failureMsg) {
+  resetPemLiteralBuffer(progBuf, progBufSize);
+  char *err = runPasteInPem(listing);
+  bool rejected = (err != NULL && strstr(err, expectedSubstring) != NULL);
+  free(err);
+  TEST_ASSERT(rejected, failureMsg);
+}
+
+/**
+ * Verifies PRGM bytecode compilation of newly programmable upstream commands (DELP, READP, IMPORTr, XSD, XSD#) via parseAndPasteProgram.
+ */
+static void test_program_compilation_readp_delp_importr_xsd(void) {
+  static uint8_t upstrProgBuf[65536];
+
+  // 1. Verify item table programmability and Android availability metadata for upstream commands.
+  TEST_ASSERT((indexOfItems[ITM_DELP].status & PTP_STATUS) == PTP_LABEL && !itemNotAvail(ITM_DELP),
+              "ITM_DELP must have PTP_LABEL status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_DELPALL].status & PTP_STATUS) == PTP_DISABLED,
+              "ITM_DELPALL must remain PTP_DISABLED");
+  TEST_ASSERT((indexOfItems[ITM_READP].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_READP),
+              "ITM_READP must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_IMPREGS].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_IMPREGS),
+              "ITM_IMPREGS (IMPORTr) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_XSDIGS].status & PTP_STATUS) == PTP_NUMBER_16 && !itemNotAvail(ITM_XSDIGS),
+              "ITM_XSDIGS (XSD) must have PTP_NUMBER_16 status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_GETXSDIGS].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_GETXSDIGS),
+              "ITM_GETXSDIGS (XSD#) must have PTP_NONE status and be available on Android");
+
+  // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), and XSD#.
+  const char *upstrListing =
+    "LBL 'UPSTR'\n"
+    "DELP 'MYLBL'\n"
+    "DELP 01\n"
+    "DELP A\n"
+    "DELP ->02\n"
+    "READP\n"
+    "IMPORTr\n"
+    "XSD 50\n"
+    "XSD 1000\n"
+    "XSD ->01\n"
+    "XSD#\n"
+    "END\n";
+
+#define OP2_BYTES(itm) (uint8_t)(((itm) >> 8) | 0x80u), (uint8_t)((itm) & 0xffu)
+  // clang-format off
+  const uint8_t expectedBytes[] = {
+    (uint8_t)ITM_LBL, (uint8_t)STRING_LABEL_VARIABLE, 5u, 'U', 'P', 'S', 'T', 'R',
+    OP2_BYTES(ITM_DELP), (uint8_t)STRING_LABEL_VARIABLE, 5u, 'M', 'Y', 'L', 'B', 'L',
+    OP2_BYTES(ITM_DELP), 1u,
+    OP2_BYTES(ITM_DELP), 100u,
+    OP2_BYTES(ITM_DELP), (uint8_t)INDIRECT_REGISTER, 2u,
+    OP2_BYTES(ITM_READP),
+    OP2_BYTES(ITM_IMPREGS),
+    OP2_BYTES(ITM_XSDIGS), 0x00u, 0x32u,
+    OP2_BYTES(ITM_XSDIGS), 0x03u, 0xe8u,
+    OP2_BYTES(ITM_XSDIGS), (uint8_t)INDIRECT_REGISTER, 1u,
+    OP2_BYTES(ITM_GETXSDIGS),
+    OP2_BYTES(ITM_END)
+  };
+  // clang-format on
+#undef OP2_BYTES
+
+  TEST_ASSERT(runPemLiteralCase(upstrProgBuf, sizeof(upstrProgBuf), upstrListing, "DELP/READP/IMPORTr/XSD/XSD# compilation"),
+              "parseAndPasteProgram must compile DELP, READP, IMPORTr, XSD, and XSD# cleanly");
+  size_t compiledLen = (size_t)(endOfCurrentProgram - upstrProgBuf);
+  TEST_ASSERT(compiledLen == sizeof(expectedBytes),
+              "Compiled DELP/READP/IMPORTr/XSD/XSD# program must match expected byte length");
+  TEST_ASSERT(memcmp(upstrProgBuf, expectedBytes, sizeof(expectedBytes)) == 0,
+              "Compiled DELP/READP/IMPORTr/XSD/XSD# bytecode must match expected C47 opcodes and big-endian 16-bit operands");
+
+  // 3. Negative compilation checks: missing required arguments and non-programmable DELPALL.
+  checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD1'\nDELP\nEND\n",
+                          "requires an argument", "DELP without an argument must be refused");
+  checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD2'\nXSD\nEND\n",
+                          "requires an argument", "XSD without an argument must be refused");
+  checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD3'\nDELPALL\nEND\n",
+                          "DELPALL", "DELPALL (PTP_DISABLED) must remain rejected as non-programmable");
+}
+
 // --------------------------------------------------------------------------
 // MAIN RUNNER
 // --------------------------------------------------------------------------
@@ -4170,6 +5332,9 @@ int main(void) {
     RUN_TEST(test_rejig_aliases_and_insertion_shift);
     RUN_TEST(test_matrix_paste_block_bounds);
     RUN_TEST(test_program_long_literals_and_glyph_clamping);
+    RUN_TEST(test_program_short_integer_base_validation);
+    RUN_TEST(test_programmable_readp_importr_and_path_bounds);
+    RUN_TEST(test_program_compilation_readp_delp_importr_xsd);
 
     printf("====================================================\n");
     printf("  Summary: %d Run, %d Passed, %d Failed\n", tests_run, tests_passed, tests_failed);

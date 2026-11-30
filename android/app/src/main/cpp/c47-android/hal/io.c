@@ -32,7 +32,10 @@ static void ensure_android_subdir(const char *subdir) {
         return;
     }
 
-    snprintf(buf, sizeof(buf), "%s/%s", android_base_path, subdir);
+    int written = snprintf(buf, sizeof(buf), "%s/%s", android_base_path, subdir);
+    if (written < 0 || (size_t)written >= sizeof(buf)) {
+        return;
+    }
     mkdir(buf, 0777);
 }
 
@@ -74,12 +77,18 @@ const char *get_android_base_path(void) {
 }
 
 int create_dir(char * dir) {
+  if(dir == NULL || dir[0] == '\0') {
+    return -1;
+  }
   char fullpath[1024];
-  if (dir[0] != '/' && android_base_path_ready) {
-    snprintf(fullpath, sizeof(fullpath), "%s/%s", android_base_path, dir);
+  int written;
+  if(dir[0] != '/' && android_base_path_ready) {
+    written = snprintf(fullpath, sizeof(fullpath), "%s/%s", android_base_path, dir);
   } else {
-    strncpy(fullpath, dir, sizeof(fullpath) - 1);
-    fullpath[sizeof(fullpath) - 1] = '\0';
+    written = snprintf(fullpath, sizeof(fullpath), "%s", dir);
+  }
+  if(written < 0 || (size_t)written >= sizeof(fullpath)) {
+    return -1;
   }
 
   int ret = mkdir(fullpath, 0775);
@@ -92,9 +101,165 @@ int create_dir(char * dir) {
   }
 }
 
+/**
+ * Returns true when stem is a non-empty single filename component free of path separators, dot-traversal, and control bytes.
+ */
+static bool_t isSafeProgramFileStem(const char *stem) {
+  if(stem == NULL || stem[0] == '\0') {
+    return false;
+  }
+  if(strcmp(stem, ".") == 0 || strcmp(stem, "..") == 0) {
+    return false;
+  }
+  for(const uint8_t *p = (const uint8_t *)stem; *p != 0u; p++) {
+    if(*p == '/' || *p == '\\' || *p < 0x20u || *p == 0x7fu) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Opens a program (.p47) or register data (.d47) file named in REGISTER_X during PGM_RUNNING without launching an interactive SAF picker.
+ */
+static int openProgramDrivenReadFile(ioFilePath_t path) {
+  if(getRegisterDataType(REGISTER_X) != dtString) {
+    return FILE_ERROR;
+  }
+  // Guard NULL before REGISTER_STRING_DATA adds sizeof(strLgIntHeader_t).
+  if(getRegisterDataPointer(REGISTER_X) == NULL) {
+    return FILE_ERROR;
+  }
+  const char *regStr = REGISTER_STRING_DATA(REGISTER_X);
+  // Validate whole 1-or-2-byte glyphs before stringToUtf8 because upstream stringGlyphLength advances by 2 on any high-bit byte without checking NUL or length bounds.
+  size_t regLen = 0u;
+  while(regLen < MAX_STRING_BYTE_LENGTH && regStr[regLen] != '\0') {
+    if(((uint8_t)regStr[regLen] & 0x80u) != 0u) {
+      if(regLen + 1u >= MAX_STRING_BYTE_LENGTH || regStr[regLen + 1u] == '\0') {
+        return FILE_ERROR;
+      }
+      regLen += 2u;
+    } else {
+      regLen += 1u;
+    }
+  }
+  if(regLen == 0u || regLen >= MAX_STRING_BYTE_LENGTH) {
+    return FILE_ERROR;
+  }
+
+  uint8_t utf8Name[UTF8_STRING_LENGTH];
+  stringToUtf8(regStr, utf8Name);
+  if(!isSafeProgramFileStem((const char *)utf8Name)) {
+    return FILE_ERROR;
+  }
+
+  androidWorkDirCategory_t category;
+  const char *ext;
+  const char *subdir;
+  switch(path) {
+    case ioPathLoadProgram:
+      category = ANDROID_DIR_PROGRAMS;
+      ext = PRGM_EXT;
+      subdir = PROGRAMS_DIR;
+      break;
+    case ioPathRegImport:
+      category = ANDROID_DIR_DATA;
+      ext = DATA_EXT;
+      subdir = DATA_DIR;
+      break;
+    default:
+      return FILE_ERROR;
+  }
+
+  enum { TARGET_FILENAME_BUF_SIZE = 256 };
+  char targetFileName[TARGET_FILENAME_BUF_SIZE];
+  int nameWritten = snprintf(targetFileName, sizeof(targetFileName), "%s%s", (const char *)utf8Name, ext);
+  if(nameWritten < 0 || (size_t)nameWritten >= sizeof(targetFileName)) {
+    return FILE_ERROR;
+  }
+
+  int directFd = openDirectDocumentFd((int)category, targetFileName, "r");
+  LOGI("ioFileOpen programmable read: path=%d, file=%s, directFd=%d", path, targetFileName, directFd);
+  // Do not fall back to internal storage once SAF resolved a descriptor; failing over would silently open a stale local copy.
+  if(directFd >= 0) {
+    openedFile = fdopen(directFd, "rb");
+    if(openedFile != NULL) {
+      return FILE_OK;
+    }
+    close(directFd);
+    return FILE_ERROR;
+  }
+
+  if(!has_android_base_path()) {
+    return FILE_ERROR;
+  }
+  char fullpath[1024];
+  int pathWritten = snprintf(fullpath, sizeof(fullpath), "%s/%s/%s", android_base_path, subdir, targetFileName);
+  if(pathWritten < 0 || (size_t)pathWritten >= sizeof(fullpath)) {
+    return FILE_ERROR;
+  }
+  openedFile = fopen(fullpath, "rb");
+  return (openedFile != NULL) ? FILE_OK : FILE_ERROR;
+}
+
+/**
+ * Formats a bounded UTF-8-valid SAF default filename from a C47 program label (or "program") plus ext into defaultName.
+ */
+static void formatProgramDefaultName(const char *label, const char *ext, char *defaultName, size_t defaultNameSize) {
+  if(defaultName == NULL || defaultNameSize == 0u) {
+    return;
+  }
+  const char *safeExt = (ext != NULL) ? ext : "";
+  const size_t extLen = strlen(safeExt);
+  enum { DEFAULT_NAME_PREFIX_MAX = 240, GLYPH_ASCII_BUF_SIZE = 64 };
+  size_t maxPrefix = (defaultNameSize > extLen + 1u) ? (defaultNameSize - extLen - 1u) : 0u;
+  if(maxPrefix > DEFAULT_NAME_PREFIX_MAX) {
+    maxPrefix = DEFAULT_NAME_PREFIX_MAX;
+  }
+
+  char labelPrefix[DEFAULT_NAME_PREFIX_MAX + 1];
+  const size_t labelLen = copyBoundedC47GlyphPrefix(label, labelPrefix, sizeof(labelPrefix));
+  if(labelLen > 0u && maxPrefix > 0u) {
+    char outPrefix[DEFAULT_NAME_PREFIX_MAX + 1];
+    size_t outLen = 0u;
+    size_t pos = 0u;
+    while(pos < labelLen && outLen < maxPrefix) {
+      const size_t glyphBytes = (((uint8_t)labelPrefix[pos] & 0x80u) != 0u) ? 2u : 1u;
+      char glyphIn[3] = {labelPrefix[pos], (glyphBytes == 2u) ? labelPrefix[pos + 1u] : '\0', '\0'};
+      char glyphAscii[GLYPH_ASCII_BUF_SIZE];
+      stringToASCII(glyphIn, glyphAscii);
+      const size_t chunkLen = strlen(glyphAscii);
+      size_t copyLen = (chunkLen > maxPrefix - outLen) ? (maxPrefix - outLen) : chunkLen;
+      if(copyLen < chunkLen) {
+        // Step back over UTF-8 continuation bytes so multi-byte output (such as STD_ELLIPSIS) is never split before JNI NewStringUTF.
+        while(copyLen > 0u && (((uint8_t)glyphAscii[copyLen] & 0xC0u) == 0x80u)) {
+          copyLen--;
+        }
+      }
+      memcpy(&outPrefix[outLen], glyphAscii, copyLen);
+      outLen += copyLen;
+      if(copyLen < chunkLen) {
+        break;
+      }
+      pos += glyphBytes;
+    }
+    if(outLen > 0u) {
+      snprintf(defaultName, defaultNameSize, "%.*s%s", (int)outLen, outPrefix, safeExt);
+      return;
+    }
+  }
+  snprintf(defaultName, defaultNameSize, "program%s", safeExt);
+}
+
 int ioFileOpen(ioFilePath_t path, ioFileMode_t mode) {
     if (openedFile) {
         ioFileClose();
+    }
+
+    // Programmable READP and IMPORTr take their filename stem from REGISTER_X without opening a SAF dialog
+    if (programRunStop == PGM_RUNNING && mode == ioModeRead &&
+        (path == ioPathLoadProgram || path == ioPathRegImport)) {
+        return openProgramDrivenReadFile(path);
     }
 
     // Intercept State, Program, Manual Save and Data (Register) File operations for Android SAF
@@ -119,7 +284,6 @@ int ioFileOpen(ioFilePath_t path, ioFileMode_t mode) {
         }
 
         extern char *tmpStringLabelOrVariableName;
-        extern void stringToASCII(const char *in, char *out);
         
         if (path == ioPathSaveStateFile || path == ioPathLoadStateFile) {
             strcpy(defaultName, "state.s47");
@@ -133,27 +297,21 @@ int ioFileOpen(ioFilePath_t path, ioFileMode_t mode) {
             snprintf(defaultName, sizeof(defaultName), "data%s", ext);
         } else {
             // For programs, try to use the current label name
-            if (tmpStringLabelOrVariableName && tmpStringLabelOrVariableName[0] != 0) {
-                char asciiName[256];
-                stringToASCII(tmpStringLabelOrVariableName, asciiName);
-                snprintf(defaultName, sizeof(defaultName), "%s%s", asciiName, ext);
-            } else {
-                snprintf(defaultName, sizeof(defaultName), "program%s", ext);
-            }
+            formatProgramDefaultName(tmpStringLabelOrVariableName, ext, defaultName, sizeof(defaultName));
         }
         
         LOGI("ioFileOpen SAF: path=%d, isSave=%d, defaultName=%s", path, isSave, defaultName);
         
-        int category = 1; // Default to PROGRAMS
+        androidWorkDirCategory_t category = ANDROID_DIR_PROGRAMS;
         if (path == ioPathSaveStateFile || path == ioPathLoadStateFile) {
-            category = 0; // STATE
+            category = ANDROID_DIR_STATE;
         } else if (path == ioPathManualSave) {
-            category = 2; // SAVFILES
+            category = ANDROID_DIR_SAVFILES;
         } else if (path == ioPathRegExport || path == ioPathRegImport) {
-            category = 4; // DATA
+            category = ANDROID_DIR_DATA;
         }
 
-        int fd = requestAndroidFile(isSave, defaultName, category);
+        int fd = requestAndroidFile(isSave, defaultName, (int)category);
         if (fd < 0) return FILE_CANCEL;
         
         openedFile = fdopen(fd, isSave ? "wb" : "rb");

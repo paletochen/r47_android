@@ -744,7 +744,7 @@ void fnEdit (uint16_t unusedParamButMandatory) {
               grpGroupingLeft  = grpGroupingLeftOld;
               strcpy(tempBuffer, tmpString);
             }
-            lastIntegerBase = (opParam == BINARY_SHORT_INTEGER ? opParam2 : opParam == STRING_SHORT_INTEGER ? opParam2 : 0);
+            lastIntegerBase = (opParam == BINARY_SHORT_INTEGER || opParam == STRING_SHORT_INTEGER ? boundLastIntegerBase(opParam2) : 0);
             //printf("**[DL]** fnEdit lastIntegerBase %d tempBuffer %s\n", lastIntegerBase, tempBuffer);
             //fflush(stdout);
             deleteStepsFromTo(currentStep, findNextStep(currentStep));

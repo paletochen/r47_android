@@ -1062,6 +1062,11 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
     restoreStateValue(lastFolderData,                  sizeof(lastFolderData),                                      "lastFolderData",                 "hexDump");
     restoreStateValue(lastFolderState,                 sizeof(lastFolderState),                                     "lastFolderState",                "hexDump");
     restoreStateValue(lastFolderPrograms,              sizeof(lastFolderPrograms),                                  "lastFolderPrograms",             "hexDump");
+    // The hexDump restore adds no NUL: a backup.cfg written by hand, or for the folders by a build with a longer C47_PATH_MAX, can fill these to the end.
+    lastStateFileOpened[sizeof(lastStateFileOpened) - 1] = 0;
+    lastFolderData[C47_PATH_MAX - 1]                     = 0;
+    lastFolderState[C47_PATH_MAX - 1]                    = 0;
+    lastFolderPrograms[C47_PATH_MAX - 1]                 = 0;
 
     lastI = 0;
     lastJ = 0;
@@ -1162,6 +1167,7 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
     restoreStateValue(&imaginaryMantissaSignLocation,  sizeof(imaginaryMantissaSignLocation),                       "imaginaryMantissaSignLocation",  "int16");
     restoreStateValue(&lineTWidth,                     sizeof(lineTWidth),                                          "lineTWidth",                     "int16");
     restoreStateValue(&lastIntegerBase,                sizeof(lastIntegerBase),                                     "lastIntegerBase",                "uint32");
+    lastIntegerBase = boundLastIntegerBase(lastIntegerBase);
     restoreStateValue(&c47MemInBlocks,                 sizeof(c47MemInBlocks),                                      "c47MemInBlocks",                 "uint64");
     restoreStateValue(&gmpMemInBytes,                  sizeof(gmpMemInBytes),                                       "gmpMemInBytes",                  "uint64");
     restoreStateValue(&catalog,                        sizeof(catalog),                                             "catalog",                        "int16");
@@ -1357,6 +1363,8 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
     grpGroupingHexBinDefault();
     restoreStateValue(&firstDayOfWeek,                 sizeof(firstDayOfWeek),                                      "firstDayOfWeek",                 "uint8");
     restoreStateValue(&firstWeekOfYearDay,             sizeof(firstWeekOfYearDay),                                  "firstWeekOfYearDay",             "uint8");
+    firstDayOfWeek     = boundWeekday(firstDayOfWeek, 1);
+    firstWeekOfYearDay = boundWeekday(firstWeekOfYearDay, 4);
     dispBase = 0;
     restoreStateValue(&dispBase,                       sizeof(dispBase),                                            "dispBase",                       "uint8");   //JM
     calcModel = USER_C47;

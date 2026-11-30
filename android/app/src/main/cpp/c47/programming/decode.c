@@ -563,9 +563,14 @@ static void decodeLiteral(uint8_t *literalAddress) {
   decodedIntegerBase = 0;
   switch(*(literalAddress++)) {
     case BINARY_SHORT_INTEGER: {
-      reallocateRegister(TEMP_REGISTER_1, dtShortInteger, 0, *(uint8_t *)(literalAddress++));
+      uint8_t base = *(literalAddress++);
+
+      reallocateRegister(TEMP_REGISTER_1, dtShortInteger, 0, isShortIntegerBase(base) ? base : 10);
       xcopy(getRegisterDataPointer(TEMP_REGISTER_1), literalAddress, TO_BYTES(SHORT_INTEGER_SIZE_IN_BLOCKS));
       shortIntegerToDisplayString(TEMP_REGISTER_1, tmpString, false, noBaseOverride, SCREEN_WIDTH);
+      if(!isShortIntegerBase(base)) { // the digits are in base 10, and the ?? of a text literal without a base replaces the base 10 glyph
+        xcopy(tmpString + stringByteLength(tmpString) - 2, baseChars, 2);
+      }
       break;
     }
 
@@ -602,7 +607,7 @@ static void decodeLiteral(uint8_t *literalAddress) {
       char *dispStringPtr = tmpString;
       char *sourceStringPtr = tmpStringLabelOrVariableName;
       uint8_t base = (uint8_t)(*literalAddress);
-      if(base > 16) { // bases above 16 are invalid; baseChars[] only spans 0..16
+      if(!isShortIntegerBase(base)) { // baseChars[] only spans 0..16, and 0 is no base for the entry that edits the literal
         base = 0;
       }
       decodedIntegerBase = base;

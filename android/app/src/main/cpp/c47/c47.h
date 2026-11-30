@@ -429,6 +429,7 @@
   extern uint8_t                timeDisplayFormatDigits;
   extern uint8_t                shortIntegerWordSize;
   extern uint8_t                significantDigits;
+  extern uint16_t               xSignificantDigits;
   extern uint8_t                dispBase;
   extern uint8_t                fractionDigits;
   extern uint8_t                shortIntegerMode;

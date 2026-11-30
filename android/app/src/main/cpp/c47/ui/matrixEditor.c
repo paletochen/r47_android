@@ -1019,7 +1019,7 @@ static void displayVectorAngle(const real34Matrix_t *matrix, int j, int rows, in
 
 
 
-static void extractVectorElement34(const real34Matrix_t *matrix, int j, int ii, int rows, int cols, real34_t *element, uint8_t *toBeAngle, uint16_t digits, real_t *aa, real_t *bb, real_t *cc) {
+static void extractVectorElement34(const real34Matrix_t *matrix, int j, int ii, int rows, int cols, real34_t *element, uint8_t *toBeAngle, uint16_t digits, real_t *aa, real_t *bb, real_t *cc, bool_t showPage) {
 #if defined(OPTION_VECTOR)
   bool_t is2d    = isMatrix2dVector(rows, cols);
   bool_t is3d    = isMatrix3dVector(rows, cols);
@@ -1028,7 +1028,7 @@ static void extractVectorElement34(const real34Matrix_t *matrix, int j, int ii, 
   }
 
   decContext c = ctxtReal39;
-  if(!getSystemFlag(FLAG_IRFRAC)) {
+  if(showPage || !getSystemFlag(FLAG_IRFRAC)) {
     c.digits = digits + 3; //NUMBER_OF_DISPLAY_REAL_CONTEXT_DIGITS; //speedup for display purposes (FIX max 19); for vector element, at least two elements in vector, so no mor ethan 10+5 digits possible
   }
 
@@ -1147,7 +1147,7 @@ static bool_t matrixFitsUpright(const real34Matrix_t *matrix, int16_t prefixWidt
   for(int j = 0; j < upCols; j++) {
     int16_t widest = 0;
     for(int i = 0; i < upRows; i++) {
-      real34ToDisplayString(&matrix->matrixElements[colVector ? j : i * cols + j], amNone, tmpStr, &standardFont, UNSHRUNK_WIDTH, 34, LIMITEXP, FRONTSPACE, LIMITIRFRAC);
+      real34ToDisplayString(&matrix->matrixElements[colVector ? j : i * cols + j], amNone, tmpStr, &standardFont, UNSHRUNK_WIDTH, 34, LIMITEXP, FRONTSPACE, NOIRFRAC);   // the result is used on the SHOW page only, which shows no irrational fractions
       #if STRIP_INTEGER_MATRIX_RADIX
         stripTrailingRadix(tmpStr);
       #endif //STRIP_INTEGER_MATRIX_RADIX
@@ -1225,7 +1225,7 @@ static bool_t sigFitReal34(const real34_t *value, uint8_t tag, char *dest, const
   int ddFree = 33;
   for(int dd = 33; dd >= 1; dd--) {                    // SIG n shows n+1 digits
     displayFormatDigits = dd;
-    real34ToDisplayString(value, tag, dest, font, UNSHRUNK_WIDTH, 34, LIMITEXP, frontSpace, LIMITIRFRAC);
+    real34ToDisplayString(value, tag, dest, font, UNSHRUNK_WIDTH, 34, LIMITEXP, frontSpace, NOIRFRAC);   // the result is used on the SHOW page only, which shows no irrational fractions
     if(strstr(dest, STD_SUB_10) == NULL) {             // the unconstrained best count
       ddFree = dd;
       break;
@@ -1235,7 +1235,7 @@ static bool_t sigFitReal34(const real34_t *value, uint8_t tag, char *dest, const
   int fallback = 0;
   for(int dd = 33; dd >= 1; dd--) {
     displayFormatDigits = dd;
-    real34ToDisplayString(value, tag, dest, font, UNSHRUNK_WIDTH, 34, LIMITEXP, frontSpace, LIMITIRFRAC);
+    real34ToDisplayString(value, tag, dest, font, UNSHRUNK_WIDTH, 34, LIMITEXP, frontSpace, NOIRFRAC);
     if(stringWidth(dest, font, true, true) <= budget) {
       if(strstr(dest, STD_SUB_10) == NULL) {           // plain wins over sci
         chosen = dd;
@@ -1249,7 +1249,7 @@ static bool_t sigFitReal34(const real34_t *value, uint8_t tag, char *dest, const
   if(chosen == 0) {
     chosen = fallback > 0 ? fallback : 1;
     displayFormatDigits = chosen;
-    real34ToDisplayString(value, tag, dest, font, UNSHRUNK_WIDTH, 34, LIMITEXP, frontSpace, LIMITIRFRAC);
+    real34ToDisplayString(value, tag, dest, font, UNSHRUNK_WIDTH, 34, LIMITEXP, frontSpace, NOIRFRAC);
   }
   displayFormatDigits = tmpDigits;
   return chosen < ddFree;                              // shed when below the free fit
@@ -1333,7 +1333,7 @@ static void showRealMatrixFlat(const real34Matrix_t *matrix, int16_t prefixWidth
     maxLeft = 0;
     maxRight = 0;
     for(int element = 0; element < rows * cols; element++) {
-      real34ToDisplayString(&matrix->matrixElements[element], amNone, elem, font, UNSHRUNK_WIDTH, digits, LIMITEXP, FRONTSPACE, LIMITIRFRAC);
+      real34ToDisplayString(&matrix->matrixElements[element], amNone, elem, font, UNSHRUNK_WIDTH, digits, LIMITEXP, FRONTSPACE, NOIRFRAC);   // the laid flat page is a SHOW page, which shows no irrational fractions
       #if STRIP_INTEGER_MATRIX_RADIX
         if(allIntegers) {
           stripTrailingRadix(elem);
@@ -1388,7 +1388,7 @@ static void showRealMatrixFlat(const real34Matrix_t *matrix, int16_t prefixWidth
         showString(STD_ELLIPSIS, font, cellsX + cell * (cellWidth + gap), lineY, vmNormal, true, false);
         break;
       }
-      real34ToDisplayString(&matrix->matrixElements[byColumn ? within * cols + run : run * runLength + within], amNone, elem, font, UNSHRUNK_WIDTH, digits, LIMITEXP, FRONTSPACE, LIMITIRFRAC);
+      real34ToDisplayString(&matrix->matrixElements[byColumn ? within * cols + run : run * runLength + within], amNone, elem, font, UNSHRUNK_WIDTH, digits, LIMITEXP, FRONTSPACE, NOIRFRAC);
       #if STRIP_INTEGER_MATRIX_RADIX
         if(allIntegers) {
           stripTrailingRadix(elem);
@@ -1691,12 +1691,12 @@ real_t aa, bb, cc;
         if(displayFormat != DF_ALL) {
           digits = fixPage ? 33 : (showPage ? 34 : 15);   // SHOW opens to 34 digits; the FIX page window is 33 so e33 up takes the sci form
         }
-        extractVectorElement34(matrix, j, (i+sRow)*cols+j+sCol, rows, cols, &element, &toBeAngle, digits, &aa, &bb, &cc);
+        extractVectorElement34(matrix, j, (i+sRow)*cols+j+sCol, rows, cols, &element, &toBeAngle, digits, &aa, &bb, &cc, showPage);
         if(displayFormat == DF_SF && verticalVector) {
           sigFitReal34(&element, toBeAngle, elem, font, maxWidth - 4, FRONTSPACE);   // same budget as measured
         }
         else {
-          real34ToDisplayString(&element, toBeAngle, elem, font, colWidth[j], digits, LIMITEXP, FRONTSPACE, cols*rows > 3 ? LIMITIRFRAC : LIGHTIRFRAC);
+          real34ToDisplayString(&element, toBeAngle, elem, font, colWidth[j], digits, LIMITEXP, FRONTSPACE, showPage ? NOIRFRAC : (cols*rows > 3 ? LIMITIRFRAC : LIGHTIRFRAC));
         }
 
         #if STRIP_INTEGER_MATRIX_RADIX
@@ -1831,7 +1831,7 @@ int16_t getRealMatrixColumnWidths(const real34Matrix_t *matrix, int16_t prefixWi
         uint8_t toBeAngle = amNone;
         displayVectorAngle(matrix, j, rows, cols, &toBeAngle);
         uint16_t calcDigits = (displayFormat == DF_ALL && !allElementsInColAreIntegers[j]) ? k : (fixPage ? 33 : (showPage ? 34 : 15));   // integer columns at 15 digits, SHOW at 34; the FIX page window is 33
-        extractVectorElement34(matrix, j, (i+sRow)*actualCols+j+sCol, rows, cols, &r34Val, &toBeAngle, calcDigits, &aa, &bb, &cc);   // a row steps by the matrix width, not by the count of columns on screen
+        extractVectorElement34(matrix, j, (i+sRow)*actualCols+j+sCol, rows, cols, &r34Val, &toBeAngle, calcDigits, &aa, &bb, &cc, showPage);   // a row steps by the matrix width, not by the count of columns on screen
 
         bool_t r34sign = real34IsNegative(&r34Val);
 
@@ -1852,7 +1852,7 @@ int16_t getRealMatrixColumnWidths(const real34Matrix_t *matrix, int16_t prefixWi
         }
         else {
           // no internal shrink under SHOW: it hides shed digits and flips SIG to sci; the k countdown does the fitting
-          real34ToDisplayString(&r34Val, toBeAngle, tmpString, font, showPage ? UNSHRUNK_WIDTH : maxWidth, calcDigits, LIMITEXP, FRONTSPACE, cols*rows > 3 ? LIMITIRFRAC : LIGHTIRFRAC);
+          real34ToDisplayString(&r34Val, toBeAngle, tmpString, font, showPage ? UNSHRUNK_WIDTH : maxWidth, calcDigits, LIMITEXP, FRONTSPACE, showPage ? NOIRFRAC : (cols*rows > 3 ? LIMITIRFRAC : LIGHTIRFRAC));
         }
         if(r34sign) {                                                    // the signed value rounds as the cell does; its sign is measured as the front space
           char *minusSign = strchr(tmpString, '-');
@@ -2170,7 +2170,7 @@ smallFont:
           sigFitReal34(&re, amNone, tmpString, font, sfPartWidth, FRONTSPACE);   // same budget as measured
         }
         else {
-          real34ToDisplayString(&re, amNone, tmpString, font, colWidth_r[j], displayFormat == DF_ALL ? digits : (fixPage ? 33 : (showPage ? 34 : 15)), LIMITEXP, FRONTSPACE, LIMITIRFRAC);
+          real34ToDisplayString(&re, amNone, tmpString, font, colWidth_r[j], displayFormat == DF_ALL ? digits : (fixPage ? 33 : (showPage ? 34 : 15)), LIMITEXP, FRONTSPACE, showPage ? NOIRFRAC : LIMITIRFRAC);
         }
         if(forEditor && matSelRow == (i + sRow) && matSelCol == (j + sCol)) {
           lcd_fill_rect(X_POS + outerBracket + colX, Y_POS - lineFromBottom * fontHeight, colWidth[j], font == &numericFont ? 32 : 20, LCD_EMPTY_VALUE);
@@ -2207,7 +2207,7 @@ smallFont:
           sigFitReal34(&im, polarMode ? angleMode : amNone, tmpString, font, sfPartWidth, !FRONTSPACE);   // same budget as measured
         }
         else {
-          real34ToDisplayString(&im, polarMode ? angleMode : amNone, tmpString, font, colWidth_i[j], displayFormat == DF_ALL ? digits : (fixPage ? 33 : (showPage ? 34 : 15)), LIMITEXP, !FRONTSPACE, LIMITIRFRAC);
+          real34ToDisplayString(&im, polarMode ? angleMode : amNone, tmpString, font, colWidth_i[j], displayFormat == DF_ALL ? digits : (fixPage ? 33 : (showPage ? 34 : 15)), LIMITEXP, !FRONTSPACE, showPage ? NOIRFRAC : LIMITIRFRAC);
         }
         width = stringWidth(tmpString, font, true, true) + 1;
         showString(tmpString, font, X_POS + outerBracket + colX + colWidth_r[j] + cpxUnitWidth + (((j == maxCols - 1) && rightEllipsis) ? 0 : (colWidth_i[j] - width) - rPadWidth_i[i * MATRIX_MAX_COLUMNS + j]), Y_POS - lineFromBottom * fontHeight, vm, true, false);
@@ -2332,7 +2332,7 @@ int16_t getComplexMatrixColumnWidths(const complex34Matrix_t *matrix, int16_t pr
         }
         else {
           // no internal shrink under SHOW: it hides shed digits and flips SIG to sci; the k countdown does the fitting
-          real34ToDisplayString(VARIABLE_REAL34_DATA(&c34Val), amNone, tmpString, font, showPage ? UNSHRUNK_WIDTH : maxWidth, displayFormat == DF_ALL ? k : (fixPage ? 33 : (showPage ? 34 : 15)), LIMITEXP, FRONTSPACE, LIMITIRFRAC);
+          real34ToDisplayString(VARIABLE_REAL34_DATA(&c34Val), amNone, tmpString, font, showPage ? UNSHRUNK_WIDTH : maxWidth, displayFormat == DF_ALL ? k : (fixPage ? 33 : (showPage ? 34 : 15)), LIMITEXP, FRONTSPACE, showPage ? NOIRFRAC : LIMITIRFRAC);
         }
         int16_t width = stringWidth(tmpString, font, true, true) + 1;
         if((strstr(tmpString, ".") || strstr(tmpString, ",")) && !(verticalVector && displayFormat == DF_SF)) {   // vector SIG skips the line-up
@@ -2371,7 +2371,7 @@ int16_t getComplexMatrixColumnWidths(const complex34Matrix_t *matrix, int16_t pr
         }
         else {
           // no internal shrink under SHOW: it hides shed digits and flips SIG to sci; the k countdown does the fitting
-          real34ToDisplayString(VARIABLE_IMAG34_DATA(&c34Val), polarMode ? angleMode : amNone, tmpString, font, showPage ? UNSHRUNK_WIDTH : maxWidth, displayFormat == DF_ALL ? k : (fixPage ? 33 : (showPage ? 34 : 15)), LIMITEXP, !FRONTSPACE, LIMITIRFRAC);
+          real34ToDisplayString(VARIABLE_IMAG34_DATA(&c34Val), polarMode ? angleMode : amNone, tmpString, font, showPage ? UNSHRUNK_WIDTH : maxWidth, displayFormat == DF_ALL ? k : (fixPage ? 33 : (showPage ? 34 : 15)), LIMITEXP, !FRONTSPACE, showPage ? NOIRFRAC : LIMITIRFRAC);
         }
         width = stringWidth(tmpString, font, true, true) + 1;
         if((strstr(tmpString, ".") || strstr(tmpString, ",")) && !(verticalVector && displayFormat == DF_SF)) {   // vector SIG skips the line-up

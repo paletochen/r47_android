@@ -533,17 +533,12 @@ void codePointToUtf8(uint32_t codePoint, uint8_t *utf8) { // C47 supports only u
   if(codePoint <= 0x00007F) {
     utf8[0] = codePoint;
     utf8[1] = 0;
-    utf8[2] = 0;
-    utf8[3] = 0;
-    utf8[4] = 0;
   }
 
   else if(codePoint <= 0x0007FF) {
     utf8[0] = 0xC0 | (codePoint >> 6);
     utf8[1] = 0x80 | (codePoint &  0x3F);
     utf8[2] = 0;
-    utf8[3] = 0;
-    utf8[4] = 0;
   }
 
   else /*if(codePoint <= 0x00FFFF)*/ {
@@ -551,7 +546,6 @@ void codePointToUtf8(uint32_t codePoint, uint8_t *utf8) { // C47 supports only u
     utf8[1] = 0x80 | ((codePoint >>  6) & 0x3F);
     utf8[2] = 0x80 | ((codePoint      ) & 0x3F);
     utf8[3] = 0;
-    utf8[4] = 0;
   }
 
   /*else if(codePoint <= 0x1FFFFF) {

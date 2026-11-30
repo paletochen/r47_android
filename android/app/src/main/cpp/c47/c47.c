@@ -154,6 +154,7 @@ uint8_t                displayFormatDigits;
 uint8_t                timeDisplayFormatDigits;
 uint8_t                shortIntegerWordSize;
 uint8_t                significantDigits;
+uint16_t               xSignificantDigits;
 uint8_t                dispBase;
 uint8_t                fractionDigits;
 uint8_t                shortIntegerMode;
