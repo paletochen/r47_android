@@ -209,8 +209,8 @@ differs is the refresh where the builds part. For the same script to give the sa
 
 ```
 SCRIPT='ENTER; wait; mark typing; 1; 2; 3; ENTER; 4; 5; 6; wait; snap typing'
-python3 tools/pgemu/pgemu.py old/R47.pg5 --dmcp res/combo/DMCP5_flash_3.57.bin --ms-per-tick 1 --clock '2026-09-16 12:00' --frames old.txt --press "$SCRIPT"
-python3 tools/pgemu/pgemu.py new/R47.pg5 --dmcp res/combo/DMCP5_flash_3.57.bin --ms-per-tick 1 --clock '2026-09-16 12:00' --frames new.txt --press "$SCRIPT"
+python3 tools/pgemu/pgemu.py old/R47.pg5 --dmcp res/combo/DMCP5_flash_3.58.bin --ms-per-tick 1 --clock '2026-09-16 12:00' --frames old.txt --press "$SCRIPT"
+python3 tools/pgemu/pgemu.py new/R47.pg5 --dmcp res/combo/DMCP5_flash_3.58.bin --ms-per-tick 1 --clock '2026-09-16 12:00' --frames new.txt --press "$SCRIPT"
 cmp old.txt new.txt
 ```
 
@@ -271,7 +271,8 @@ heap, see [An overflow on the DM42](#an-overflow-on-the-dm42).
 
 **A depth read here is a few hundred bytes short of the calculator's**, measured against an R47 running the same build, so a margin taken from it should allow for that.
 The DM42 has about 8 kB of stack with DMCP's heap directly below it, heap_4's own variables first, so an overrun there breaks the allocator before it reaches anything C47
-has allocated, see [An overflow on the DM42](#an-overflow-on-the-dm42); the R47 has 64 kB. The figures and how they were found are in [MEASUREMENTS.md](MEASUREMENTS.md)
+has allocated, see [An overflow on the DM42](#an-overflow-on-the-dm42); the R47 has 64 kB with DMCP5 3.57 and 32 kB with 3.58, see [The thread stack on DMCP5 3.58](#the-thread-stack-on-dmcp5-358).
+The figures and how they were found are in [MEASUREMENTS.md](MEASUREMENTS.md)
 and `target.py`.
 
 ### The engine model
@@ -377,7 +378,7 @@ run somewhat slower. Captures of C47's own screens are byte for byte the same ei
 - for instruction counts meant to match the calculator;
 - where a stub run and the calculator disagree: the stubs are a rewrite of DMCP's drawing, and the platform image is the reference.
 
-`res/combo/DMCP5_flash_3.57.bin` is in the tree, because the R47 release is packaged with it, `res/combo/R47_combo.py`. DMCP for the DM42 and the other DMCP5
+`res/combo/DMCP5_flash_3.58.bin` is in the tree, because the R47 release is packaged with it, `res/combo/R47_combo.py`. DMCP for the DM42 and the other DMCP5
 builds are published by SwissMicros at https://technical.swissmicros.com/dmcp/ . `target.py` was read from DMCP 3.29 for the DM42 target; the DM42's allocator runs
 from 3.29 and 3.31, and a DM42 run with `--dmcp` has not been checked.
 
@@ -394,7 +395,7 @@ instruction counts, lays the heap out by the calculator's own allocator and, on 
 | DM42, `--platform DMCP_flash_3.31.bin` | the platform's | stubs |
 | any, `--host-heap` | the host's | stubs, or the platform's with `--dmcp` |
 
-pgemu never runs DMCP's start. DMCP5 creates its heap with an explicit call, and pgemu makes that call itself, found as the one that sets r1 to the arena's size from
+pgemu never runs DMCP's start. DMCP5 3.57 creates its heap with an explicit call, and pgemu makes that call itself, found as the one that sets r1 to the arena's size from
 `target.py` and loads r0 with its base: on 3.57 it creates a ThreadX byte pool. DMCP 3.29 and 3.31 for the DM42 have FreeRTOS heap_4, which creates its heap on the first
 allocation and loads the ICSR of the system control space on entering a critical section, so pgemu maps that page as zero, no exception active. A trial allocation then
 has to land in the arena, or the host's allocator answers, with a note on the console. The four entries still trap to the host, which is how `--malloc-fail` still refuses
@@ -436,6 +437,32 @@ depth where the pattern stops short of it. `--host-heap` lets the case finish in
 line then gives the depth of the whole case. The watch slows a DM42 run by about a third even where it never fires, so it is set only where the heap shares the stack's
 region.
 
+### The thread stack on DMCP5 3.58
+
+DMCP5 3.58 has FreeRTOS in place of ThreadX and runs C47 in a thread of its own, calcRunner, with a 32768 byte stack that heap_4 hands out when the thread is created.
+The arena is 0x70000 bytes from 0x20001c34, inside DMCP's own data, and heap_4 creates it on the first allocation, as on the DM42. The stack at 0x200a0000 in the vector
+table is DMCP's own, and pgemu makes its calls into the platform before the run on it.
+
+pgemu takes the stack size from the thread attribute record of the thread `prog_thread` in `target.py` names, and the arena from a trial allocation. It then allocates
+the stack from heap_4 as xTaskCreate does and starts the program at the top FreeRTOS gives the thread, the last word of the block aligned down to 8. The foot of the
+block, where the calculator sets PSPLIM, is the floor of the stack reading and of the overflow watch. So the R47 has 32760 bytes of stack on 3.58 against 65536 on 3.57,
+and the same build goes 1440 bytes deep on both for the stack, a menu and a SHOW page.
+
+On the calculator the first push below the foot is a fault. pgemu has no PSPLIM: the watch covers the 4 kB below the foot, and the run goes on into the block's heap_4
+header, pxEnd and DMCP's data below them. A run with the stack cut to 1024 bytes for the test reports:
+
+```
+overflow   the stack wrote to 0x20001b90, below 0x20001c40, the foot of the thread's stack, where PSPLIM is set on the calculator, from real34ToDisplayString2+0xc; its pointer went down to 0x20001ac0, 1400 bytes below the entry frame
+```
+
+and stops in heap_4's assertion. The stack is inside the heap's region on 3.58, so the watch is set on every run, and it costs about a fifth: 0.53 s against 0.44 s for
+42 million instructions. With `--host-heap` the stack takes the top 32 kB of the arena, the host's allocator hands out the part below it, and the stack line gives the
+depth of a case that goes past the foot. What DMCP allocates for itself is missing here too, mainTask's 2 kB stack and the control blocks of the threads among it.
+
+DMCP5 keeps a bitmap of the lines to send, one bit per line, right behind the line buffers, keyed by the panel number in the line's header. 3.57 sets bit 240 for
+line 0 and 3.58 bit 239, so pgemu runs the platform's own `lcd_fill_rect` over line 0 alone at start and takes the bit it sets. With 3.57's key a 3.58 run took the
+mark of each line as the mark of the line below it, so `lcd_refresh` never sent line 0.
+
 ## Surviving a DMCP update
 
 pgemu emulates DMCP's interface, the library table and the system data block, and runs DMCP's own code only from a mapped platform image: its allocator, and with `--dmcp`
@@ -454,8 +481,11 @@ its drawing entries.
   svc outside the library table.
 - **The memory map** in `target.py` was read by hand out of one platform image per target, DMCP5 3.57 and DMCP 3.29. A DMCP that moves the stack or resizes the arena
   runs as before, but the stack and heap figures then describe the old machine.
+  DMCP5 3.58 moved both, into a thread whose stack heap_4 hands out, and pgemu finds that layout in the image, see [The thread stack on DMCP5 3.58](#the-thread-stack-on-dmcp5-358).
 - **The allocator** is started by the call the platform image makes to create its heap, where it makes one, and by a trial allocation. An allocator pgemu does not
   recognise, or an arena that has moved, leaves the host's allocator answering, with a note at start.
+- **The line bitmap** is taken to sit right behind the line buffers, and the bit of line 0 in it comes from the platform's own `lcd_fill_rect` at start, since 3.57 and
+  3.58 differ by one. Where that entry sets no single bit, line 0 is taken as bit 240, with a note at start.
 - **With `--dmcp`**, the drawing entries must stay free of peripheral access, and a new image that breaks that stops the run on an access outside every region.
 
 ## How it works

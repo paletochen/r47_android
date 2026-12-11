@@ -2497,6 +2497,10 @@ void activateUSBdisk(uint16_t confirmation) {
 static void copyUserKeyset(const calcKey_t *keyset) {
   const calcKey_t *std = kbd_std;
   for(uint16_t i = 0; i < sizeof(kbd_std_C47) / sizeof(calcKey_t); i++) {
+    if(std[i].primary == ITM_SHIFTf || std[i].primary == ITM_SHIFTg || std[i].primary == KEY_fg ||
+       keyset[i].primary == ITM_SHIFTf || keyset[i].primary == ITM_SHIFTg || keyset[i].primary == KEY_fg) {
+      continue;                                                           // an f, g or f/g shift key position stays as the standard layout sets it: a keyset load neither overwrites a shift key nor lays a shift onto another position
+    }
     if(memcmp(&keyset[i], &std[i], sizeof(calcKey_t)) != 0) {
       kbd_usr[i] = keyset[i];
     }

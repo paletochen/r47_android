@@ -658,6 +658,10 @@ TO_QSPI const calcKey_t kbd_xfn_R47[37] = { //R47 XFN keyset
 #endif // !PC_BUILD
 
 
+static int _getAlphaKeyCode(void) {
+  return (isR47FAM ? 17 : 5);
+}
+
 
 int16_t getNormKey00Key(void) {
   switch(calcModel) {
@@ -1219,7 +1223,7 @@ void assignToKey(const char *data) {
       }
   }
 
-  if(keyCode == 5) { // alpha
+  if(keyCode == _getAlphaKeyCode()) { // alpha (5 for the C47, 17 for the R47)
     key->primaryTam  = stdKey->primaryTam;
   }
 

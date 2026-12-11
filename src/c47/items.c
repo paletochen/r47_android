@@ -1173,6 +1173,9 @@ bool_t isFunctionOldParam16(uint16_t func) {
   void fnCross                     (uint16_t unusedButMandatoryParameter) {}
   void fnPercent                   (uint16_t unusedButMandatoryParameter) {}
   void fnPercentMRR                (uint16_t unusedButMandatoryParameter) {}
+  void fnPercentHPR                (uint16_t unusedButMandatoryParameter) {}
+  void fnPercentAER                (uint16_t unusedButMandatoryParameter) {}
+  void fnPercentMG                 (uint16_t unusedButMandatoryParameter) {}
   void fnPercentT                  (uint16_t unusedButMandatoryParameter) {}
   void fnPercentSigma              (uint16_t unusedButMandatoryParameter) {}
   void fnPercentPlusMG             (uint16_t unusedButMandatoryParameter) {}
@@ -3363,9 +3366,9 @@ TO_QSPI const item_t indexOfItems[] = {
 /* 1395 */  { itemToBeCoded,                   NOPARAM,                     "1395",                                        "1395",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 1396 */  { itemToBeCoded,                   NOPARAM,                     "1396",                                        "1396",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 1397 */  { itemToBeCoded,                   NOPARAM,                     "1397",                                        "1397",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1398 */  { itemToBeCoded,                   NOPARAM,                     "1398",                                        "1398",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1399 */  { itemToBeCoded,                   NOPARAM,                     "1399",                                        "1399",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1400 */  { itemToBeCoded,                   NOPARAM,                     "1400",                                        "1400",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         }, // reserved: FIN12C, TVM PXN
+/* 1398 */  { fnPercentHPR,                    NOPARAM,                     "%HPR",                                        "%HPR",                                        (0 << TAM_MAX_BITS) |     0, CAT_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
+/* 1399 */  { fnPercentMG,                     NOPARAM,                     "%MG",                                         "%MG",                                         (0 << TAM_MAX_BITS) |     0, CAT_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
+/* 1400 */  { fnPercentAER,                    NOPARAM,                     "%AER",                                        "%AER",                                        (0 << TAM_MAX_BITS) |     0, CAT_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
 /* 1401 */  { fnTvmVarIp,                      RESERVED_VARIABLE_IP,        "i%",                                          "i%",                                          (0 << TAM_MAX_BITS) |     0, CAT_RVAR | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_NONE         | HG_ENABLED         },
 /* 1402 */  { fnClrTvm,                        NOPARAM,                     "CLRTVM",                                      "CLRTVM",                                      (0 << TAM_MAX_BITS) |     0, CAT_FNCT | SLS_ENABLED   | US_ENABL_XEQ | EIM_DISABLED | PTP_NONE         | HG_ENABLED         },
 /* 1403 */  { fnRstTvm,                        NOPARAM,                     "RSTTVM",                                      "RSTTVM",                                      (0 << TAM_MAX_BITS) |     0, CAT_FNCT | SLS_ENABLED   | US_ENABL_XEQ | EIM_DISABLED | PTP_NONE         | HG_ENABLED         },

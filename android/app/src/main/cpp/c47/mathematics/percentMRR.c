@@ -179,7 +179,7 @@ static void percentMRR() {
 
   convertRealToResultRegister(&q, REGISTER_X, amNone);
 
-  temporaryInformation = TI_PERC;
+  temporaryInformation = TI_MRR;
 }
 
 /********************************************//**

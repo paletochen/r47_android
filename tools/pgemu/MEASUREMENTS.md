@@ -34,9 +34,10 @@ with FP context is 104 bytes plus the handler's own, wherever the code happens t
 | Machine | Stack | What is below it |
 |---|---|---|
 | DM42 | 8104 bytes, from 0x20017ff0 to the end of the arena at 0x20016048, of which heap_4's variables take the lowest 20, which leaves 8084 | DMCP's heap, heap_4's variables first, so an overrun breaks the allocator before it reaches anything C47 has allocated |
-| R47 | 65536 bytes, SRAM2 to itself | SRAM1 with DMCP's own data; the arena is above the stack, in SRAM3 |
+| R47, DMCP5 3.57 | 65536 bytes, SRAM2 to itself | SRAM1 with DMCP's own data; the arena is above the stack, in SRAM3 |
+| R47, DMCP5 3.58 | 32760 bytes, the block heap_4 hands the thread calcRunner, from its top aligned down to 8 | the block's heap_4 header, then whatever heap_4 handed out before it, or DMCP's own data; PSPLIM is set at the foot |
 
-Both were read out of the platform images, DMCP 3.29 and DMCP5 3.57, because the linker scripts place neither; `target.py` states the addresses and how they were
+All were read out of the platform images, DMCP 3.29 and DMCP5 3.57 and 3.58, because the linker scripts place neither; `target.py` states the addresses and how they were
 found. The depth of a case does not depend on the machine: the same programs gave the same figures on the R47 and the DM42 images.
 
 heap_4's variables, from xBlockAllocatedBit at 0x20016048 to the end of xStart at 0x2001605c, are at the same addresses in DMCP 3.29 and 3.31, found on 2026-09-27. The

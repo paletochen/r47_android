@@ -2094,6 +2094,11 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 
 #define TI_DISPLAY_ROUNDING_MODE                 160  // X prefixed
 #define TI_DISPLAY_ROUNDING_MODE_ONLY            161  // X line blanked
+#define TI_MRR                                   175 // Move to the correct place later, when all MRs dropped
+#define TI_HPR                                   176 // Move to the correct place later, when all MRs dropped
+#define TI_MG                                    177 // Move to the correct place later, when all MRs dropped
+#define TI_PMG                                   178 // Move to the correct place later, when all MRs dropped
+#define TI_AER                                   179 // Move to the correct place later, when all MRs dropped
 #define TI_DISK_INFO                             254
 
 // Register browser mode

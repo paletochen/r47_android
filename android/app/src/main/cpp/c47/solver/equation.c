@@ -984,7 +984,19 @@ bool isDyadicFunction(uint16_t item) {
 }
 
 
+// True while parseEquation runs in EQUATION_PARSER_CHECK. Set from the parse mode at the start of every parseEquation.
+static bool_t parserCheckOnly = false;
+
 static void _runEqFunction(char *mvarBuffer, uint16_t item) {
+  if(parserCheckOnly) {           // the operands are consumed and one result of no value is pushed: an operand missing is the same syntax error as in XEQ mode
+    real34_t re;
+    _popNumericStack(mvarBuffer, &re, NULL);
+    if(isDyadicFunction(item)) {
+      _popNumericStack(mvarBuffer, &re, NULL);
+    }
+    _pushNumericStack(mvarBuffer, const34_0, const34_0);
+    return;
+  }
   if(isDyadicFunction(item)) {    // dyadic functions
     _runDyadicFunction(mvarBuffer, item);
   }
@@ -1086,6 +1098,9 @@ static void _processOperator(uint16_t func, char *mvarBuffer) {
             #if (EXTRA_INFO_ON_CALC_ERROR == 1)
               moreInfoOnError("In function _processOperator:", "an expression must produce one value", NULL, NULL);
             #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+            return;
+          }
+          if(parserCheckOnly) {   // the formula has no value to write to X
             return;
           }
           setSystemFlag(FLAG_ASLIFT);
@@ -1262,8 +1277,13 @@ static void _parseWord(char *strPtr, uint16_t parseMode, uint16_t parserHint, ch
       break;
     }
 
+    case EQUATION_PARSER_CHECK:
     case EQUATION_PARSER_XEQ: {
       if(parserHint == PARSER_HINT_VARIABLE) {
+        if(parseMode == EQUATION_PARSER_CHECK) {   // one operand of no value; nothing is recalled
+          _pushNumericStack(mvarBuffer, const34_0, const34_0);
+          return;
+        }
         if(compareString(STD_pi, strPtr, CMP_NAME) == 0) { // check for pi
           runFunction(ITM_CONSTpi);
           _pushNumericStack(mvarBuffer, REGISTER_REAL34_DATA(REGISTER_X), const34_0);
@@ -1407,6 +1427,7 @@ void parseEquation(uint16_t equationId, uint16_t parseMode, char *buffer, char *
   int16_t numericCount = 0;
   bool_t equalAppeared = false, labeled = false, afterClosingParenthesis = false, unaryMinusCanOccur = true, afterSpace = false;
   bool_t inExponent = false, exponentSignCanOccur = false;
+  parserCheckOnly = (parseMode == EQUATION_PARSER_CHECK);
 
   if(!updateOldConstants) {
     for(uint32_t i = 0; i < PARSER_OPERATOR_STACK_SIZE; ++i) {
@@ -1463,11 +1484,25 @@ void parseEquation(uint16_t equationId, uint16_t parseMode, char *buffer, char *
           *(bufPtr++) = 0;
           ++strPtr;
           if(stringGlyphLength(buffer) == numericCount) {
-            displayCalcErrorMessage(ERROR_SYNTAX_ERROR_IN_EQUATION, ERR_REGISTER_LINE);
-            #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-              moreInfoOnError("In function parseEquation:", "attempt to call a number as a function!", NULL, NULL);
-            #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
-            return;
+            // a number before '(' is an implied product: emit the number, the multiply operator, then the opening parenthesis
+            _parseWord(buffer, parseMode, PARSER_HINT_REGULAR, mvarBuffer, pointerInFormula);
+            buffer[0] = PRODUCT_SIGN[0];
+            buffer[1] = PRODUCT_SIGN[1];
+            buffer[2] = 0;
+            _parseWord(buffer, parseMode, PARSER_HINT_OPERATOR, mvarBuffer, pointerInFormula);
+            buffer[0] = '(';
+            buffer[1] = 0;
+            _parseWord(buffer, parseMode, PARSER_HINT_OPERATOR, mvarBuffer, pointerInFormula);
+            bufPtr = buffer;
+            buffer[0] = 0;
+            pointerInFormula = strPtr;
+            numericCount = 0;
+            afterClosingParenthesis = false;
+            unaryMinusCanOccur = true;
+            afterSpace = false;
+            inExponent = false;
+            exponentSignCanOccur = false;
+            break;
           }
           else {
             _parseWord(buffer, parseMode, PARSER_HINT_FUNCTION, mvarBuffer, pointerInFormula);
@@ -1523,6 +1558,24 @@ void parseEquation(uint16_t equationId, uint16_t parseMode, char *buffer, char *
           strcpy(buffer, "EXP");
           strPtr += 2;
           _parseWord(buffer, parseMode, PARSER_HINT_FUNCTION, mvarBuffer, pointerInFormula);
+          bufPtr = buffer;
+          buffer[0] = 0;
+          pointerInFormula = strPtr;
+          numericCount = 0;
+          afterClosingParenthesis = false;
+          unaryMinusCanOccur = true;
+          afterSpace = false;
+          inExponent = false;
+          exponentSignCanOccur = false;
+          break;
+        }
+
+        else if(*strPtr == '(' && afterClosingParenthesis) {
+          // )( is an implied product: emit the multiply operator, leave strPtr on '(' so it is reparsed as the opening parenthesis
+          buffer[0] = PRODUCT_SIGN[0];
+          buffer[1] = PRODUCT_SIGN[1];
+          buffer[2] = 0;
+          _parseWord(buffer, parseMode, PARSER_HINT_OPERATOR, mvarBuffer, pointerInFormula);
           bufPtr = buffer;
           buffer[0] = 0;
           pointerInFormula = strPtr;
@@ -1782,7 +1835,7 @@ void parseEquation(uint16_t equationId, uint16_t parseMode, char *buffer, char *
       }
     }
   }
-  if(parseMode == EQUATION_PARSER_XEQ) {
+  if(parseMode == EQUATION_PARSER_XEQ || parseMode == EQUATION_PARSER_CHECK) {
     _processOperator(PARSER_OPERATOR_ITM_END_OF_FORMULA, mvarBuffer);
   }
 }

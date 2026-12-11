@@ -13,6 +13,7 @@
 
   #define EQUATION_PARSER_MVAR 0
   #define EQUATION_PARSER_XEQ  1
+  #define EQUATION_PARSER_CHECK 2
 
   void   fnEqNew        (uint16_t unusedButMandatoryParameter);
   void   fnEqEdit       (uint16_t unusedButMandatoryParameter);
@@ -61,9 +62,11 @@
    * Parses a formula.
    *
    * \param[in]  equationId   Equation ID
-   * \param[in]  parseMode    `EQUATION_PARSER_MVAR` to make `MVAR` menu, `EQUATION_PARSER_XEQ` to evaluate
+   * \param[in]  parseMode    `EQUATION_PARSER_MVAR` to make `MVAR` menu, `EQUATION_PARSER_XEQ` to evaluate, `EQUATION_PARSER_CHECK` to report the syntax errors
+   *                          of `EQUATION_PARSER_XEQ` without running a function or recalling a variable. A name is taken as a valid operand: the `EQUATION_PARSER_MVAR`
+   *                          parse reports an invalid name.
    * \param[out] buffer       Working buffer
-   * \param[out] mvarBuffer   For `EQUATION_PARSER_MVAR`, resulting `MVAR` list. for `EQUATION_PARSER_XEQ`, operator buffer.
+   * \param[out] mvarBuffer   For `EQUATION_PARSER_MVAR`, resulting `MVAR` list. for `EQUATION_PARSER_XEQ` and `EQUATION_PARSER_CHECK`, operator buffer.
    */
   void   parseEquation  (uint16_t equationId, uint16_t parseMode, char *buffer, char *mvarBuffer);
 

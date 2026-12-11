@@ -37,7 +37,7 @@ WINDOW_SIZE = 1024 * 1024
 
 
 class Target:
-  def __init__(self, name, cpu_model, sdk_dir, image_suffix, flash_origin, sdb_addr, stack_top, heap, hw_id, regions, platform=None):
+  def __init__(self, name, cpu_model, sdk_dir, image_suffix, flash_origin, sdb_addr, stack_top, heap, hw_id, regions, platform=None, prog_thread=None):
     self.name = name
     self.cpu_model = cpu_model
     self.sdk_dir = sdk_dir
@@ -49,6 +49,7 @@ class Target:
     self.hw_id = hw_id                                        # what get_hw_id returns, matching the HWM_ values in src/c47/defines.h
     self.regions = regions
     self.platform = platform                                  # a glob for the platform image kept in a checkout, taken when none is given
+    self.prog_thread = prog_thread                            # the platform thread that runs the program, where a platform gives the program a thread of its own
 
   def find_sdk(self, image):
     """Take the SDK from the checkout the image was built in, the first folder above it with one in it, or from the working folder."""
@@ -109,9 +110,13 @@ class Target:
 
 
 # STM32U575, the R47 target. Regions from src/c47-dmcp5/stm32_program.ld, which widens the program flash to 1408K, the whole 2048K less the 640K DMCP5 occupies. Both
-# figures are read out of the platform image in res/combo, because src/c47-dmcp5/stm32_program.ld places only the program's own data, in SRAM4, and leaves the stack and
+# figures are read out of DMCP5 3.57, because src/c47-dmcp5/stm32_program.ld places only the program's own data, in SRAM4, and leaves the stack and
 # the arena to DMCP. Its vector table starts the stack at 0x20040000, and the call at 0x080212c6 creates the heap at 0x20040000 with 0x70000 bytes. So the two meet back
 # to back at the foot of SRAM3: the stack grows down through SRAM2 and the arena grows up through SRAM3, and neither shares with the other.
+#
+# DMCP5 3.58 runs the program in a FreeRTOS thread of its own, calcRunner, whose 32768 byte stack heap_4 hands out when the thread is created, with PSPLIM at its foot.
+# The heap_4 arena is 0x70000 bytes from 0x20001c34, inside DMCP's own data, and is created on the first allocation. pgemu.py finds the arena and the stack size in the
+# image, the stack size through prog_thread, and takes them in place of stack_top and heap.
 DMCP5 = Target(
   name         = 'dmcp5',
   cpu_model    = 'cortex-m33',
@@ -122,6 +127,7 @@ DMCP5 = Target(
   stack_top    = 0x20040000,
   heap         = (0x20040000, 448 * 1024),
   platform     = 'res/combo/DMCP5_flash_*.bin',
+  prog_thread  = 'calcRunner',
   hw_id        = 3,
   regions      = [
     Region('DMCP5',   0x08000000, 640 * 1024),

@@ -1959,6 +1959,7 @@ bool_t nimWhenButtonPressed = false;                  //PHM eRPN 2021-07
         screenUpdatingMode = SCRUPD_AUTO;
         screenUpdatingMode |= SCRUPD_SKIP_STATUSBAR_ONE_TIME;
         refreshScreen(116);
+        refreshModeGui();                            // relabel the on-screen keyboard for the restored mode, so a reassigned key shows its new name at once
       }
       else if(showFunctionNameItem != 0) {
         item = showFunctionNameItem;
@@ -3387,6 +3388,9 @@ void fnKeyEnter(uint16_t unusedButMandatoryParameter) {
         if(aimBuffer[0] != 0) {
           setEquation(currentFormula, aimBuffer);
           parseEquation(currentFormula, EQUATION_PARSER_MVAR, aimBuffer, tmpString);
+          if(lastErrorCode == 0) {
+            parseEquation(currentFormula, EQUATION_PARSER_CHECK, tmpString, tmpString + AIM_BUFFER_LENGTH);
+          }
           if(lastErrorCode != 0) {  // Stay in Edit mode for the current equation
             const char *equationString = TO_PCMEMPTR(allFormulae[currentFormula].pointerToFormulaData);
             if(equationString) {

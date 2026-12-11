@@ -179,10 +179,11 @@ class Framebuffer:
   BLT_XOR = 2
   BLT_SET = 1
 
-  def __init__(self, emu, base, dirty_map=None):
+  def __init__(self, emu, base, dirty_map=None, row0_bit=LCD_Y):
     self.emu = emu
     self.base = base
     self.dirty_map = dirty_map                                # where a mapped platform keeps its one bit per line, or None when this emulator marks the line itself
+    self.row0_bit = row0_bit                                  # the bit of that bitmap line 0 has, each line after it one bit lower
     self.refreshes = 0
     self.pushes = 0
     self.cleared = 0
@@ -205,7 +206,7 @@ class Framebuffer:
     if self.dirty_map is None:
       self.emu.uc.mem_write(self.base + row * LCD_LINE_STRIDE, b'\x01')
       return
-    numbered = LCD_Y - row
+    numbered = self.row0_bit - row
     at = self.dirty_map + (numbered >> 3)
     self.emu.uc.mem_write(at, bytes([self.emu.uc.mem_read(at, 1)[0] | (1 << (numbered & 7))]))
 
@@ -302,14 +303,15 @@ class Framebuffer:
     """Whether this line has been drawn on since the last refresh, and take the mark off it.
 
     Two places keep that, and which one is right depends on who did the drawing. This emulator marks byte 0 of the line, as the firmware's own simulator HAL does.
-    A mapped platform marks a bit per line in a bitmap of its own instead, keyed by the line's panel number, so where the platform draws that is the one to read.
+    A mapped platform marks a bit per line in a bitmap of its own instead, keyed by the line's panel number on DMCP5 3.57 and by one less on 3.58, so where the
+    platform draws that is the one to read.
     """
     if self.dirty_map is None:
       if self.emu.uc.mem_read(line, 1)[0] == 0:
         return False
       self.emu.uc.mem_write(line, b'\x00')
       return True
-    numbered = LCD_Y - row                                    # the panel number written in this line, which is how the platform keys its bitmap
+    numbered = self.row0_bit - row                            # the bit the platform keys this line to, which _dmcp_row0_bit in pgemu.py asks the platform for
     at = self.dirty_map + (numbered >> 3)
     byte = self.emu.uc.mem_read(at, 1)[0]
     if not byte & (1 << (numbered & 7)):

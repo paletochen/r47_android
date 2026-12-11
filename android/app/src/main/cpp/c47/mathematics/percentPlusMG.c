@@ -121,4 +121,6 @@ void fnPercentPlusMG(uint16_t unusedButMandatoryParameter) {
   }
   setRegisterAngularMode(REGISTER_X, amNone);
   adjustResult(REGISTER_X, false, true, REGISTER_X, -1, -1);
+
+  temporaryInformation = TI_PMG;
 }

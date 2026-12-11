@@ -1658,6 +1658,7 @@ void test_battery_and_disk_info(void) {
     #define TI_DISK_INFO 254
     #endif // !defined(TI_DISK_INFO)
     TEST_ASSERT(TI_DISK_INFO == 254, "TI_DISK_INFO must equal 254 across core and HAL translation units");
+    TEST_ASSERT(TI_DISK_INFO > TI_AER, "TI_DISK_INFO must stay above upstream TI_AER");
 
     extern void fnBatteryVoltage(uint16_t unused);
     extern void fnDiskInfo(uint16_t unused);
@@ -5245,8 +5246,14 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
               "ITM_XSDIGS (XSD) must have PTP_NUMBER_16 status and be available on Android");
   TEST_ASSERT((indexOfItems[ITM_GETXSDIGS].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_GETXSDIGS),
               "ITM_GETXSDIGS (XSD#) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_PCHPR].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_PCHPR),
+              "ITM_PCHPR (%HPR) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_PCMG].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_PCMG),
+              "ITM_PCMG (%MG) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_PCAER].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_PCAER),
+              "ITM_PCAER (%AER) must have PTP_NONE status and be available on Android");
 
-  // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), and XSD#.
+  // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), XSD#, %HPR, %MG, and %AER.
   const char *upstrListing =
     "LBL 'UPSTR'\n"
     "DELP 'MYLBL'\n"
@@ -5259,6 +5266,9 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     "XSD 1000\n"
     "XSD ->01\n"
     "XSD#\n"
+    "%HPR\n"
+    "%MG\n"
+    "%AER\n"
     "END\n";
 
 #define OP2_BYTES(itm) (uint8_t)(((itm) >> 8) | 0x80u), (uint8_t)((itm) & 0xffu)
@@ -5275,18 +5285,21 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     OP2_BYTES(ITM_XSDIGS), 0x03u, 0xe8u,
     OP2_BYTES(ITM_XSDIGS), (uint8_t)INDIRECT_REGISTER, 1u,
     OP2_BYTES(ITM_GETXSDIGS),
+    OP2_BYTES(ITM_PCHPR),
+    OP2_BYTES(ITM_PCMG),
+    OP2_BYTES(ITM_PCAER),
     OP2_BYTES(ITM_END)
   };
   // clang-format on
 #undef OP2_BYTES
 
-  TEST_ASSERT(runPemLiteralCase(upstrProgBuf, sizeof(upstrProgBuf), upstrListing, "DELP/READP/IMPORTr/XSD/XSD# compilation"),
-              "parseAndPasteProgram must compile DELP, READP, IMPORTr, XSD, and XSD# cleanly");
+  TEST_ASSERT(runPemLiteralCase(upstrProgBuf, sizeof(upstrProgBuf), upstrListing, "DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER compilation"),
+              "parseAndPasteProgram must compile DELP, READP, IMPORTr, XSD, XSD#, %HPR, %MG, and %AER cleanly");
   size_t compiledLen = (size_t)(endOfCurrentProgram - upstrProgBuf);
   TEST_ASSERT(compiledLen == sizeof(expectedBytes),
-              "Compiled DELP/READP/IMPORTr/XSD/XSD# program must match expected byte length");
+              "Compiled DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER program must match expected byte length");
   TEST_ASSERT(memcmp(upstrProgBuf, expectedBytes, sizeof(expectedBytes)) == 0,
-              "Compiled DELP/READP/IMPORTr/XSD/XSD# bytecode must match expected C47 opcodes and big-endian 16-bit operands");
+              "Compiled DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER bytecode must match expected C47 opcodes and big-endian 16-bit operands");
 
   // 3. Negative compilation checks: missing required arguments and non-programmable DELPALL.
   checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD1'\nDELP\nEND\n",

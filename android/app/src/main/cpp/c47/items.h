@@ -1437,9 +1437,9 @@
 #define ITM_1395                    1395 // General items / any items spare
 #define ITM_1396                    1396 // General items / any items spare
 #define ITM_1397                    1397 // General items / any items spare
-#define ITM_1398                    1398 // General items / any items spare
-#define ITM_1399                    1399 // General items / any items spare
-#define ITM_1400                    1400 // General items / any items spare (reserved: FIN12C, TVM PXN)
+#define ITM_PCHPR                   1398 // %HPR holding period return
+#define ITM_PCMG                    1399 // %MG margin from price and cost
+#define ITM_PCAER                   1400 // %AER annual equivalent rate
 #define VAR_Ip                      1401
 #define ITM_CLRTVM                  1402
 #define ITM_RSTTVM                  1403

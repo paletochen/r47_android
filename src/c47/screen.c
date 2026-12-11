@@ -4421,6 +4421,36 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
             }
           }
 
+          else if(temporaryInformation == TI_MRR) {
+            if(regist == REGISTER_X) {
+              prefixWidth = setPrefix(prefix, "MRR%=CAGR=", indent);
+            }
+          }
+
+          else if(temporaryInformation == TI_HPR) {
+            if(regist == REGISTER_X) {
+              prefixWidth = setPrefix(prefix, "HPR%=CUM%=", indent);
+            }
+          }
+
+          else if(temporaryInformation == TI_MG) {
+            if(regist == REGISTER_X) {
+              prefixWidth = setPrefix(prefix, "%MG=%MARGIN=", indent);
+            }
+          }
+
+          else if(temporaryInformation == TI_PMG) {
+            if(regist == REGISTER_X) {
+              prefixWidth = setPrefix(prefix, "%+MG=SELLP=", indent);
+            }
+          }
+
+          else if(temporaryInformation == TI_AER) {
+            if(regist == REGISTER_X) {
+              prefixWidth = setPrefix(prefix, "%AER=Annual%=", indent);
+            }
+          }
+
           else if(temporaryInformation == TI_PERCD) {
             if(regist == REGISTER_X) {
               prefixWidth = setPrefix(prefix, STD_DELTA "% :", indent);

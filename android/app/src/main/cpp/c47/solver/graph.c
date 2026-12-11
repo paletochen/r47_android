@@ -109,7 +109,7 @@ uint8_t DXR = 0, DYR = 0, DXI = 0, DYI = 0;
         realSetNaN(&nanR);
         reallocateRegister(REGISTER_X, dtReal34, 0, amNone);
         realToReal34(&nanR, REGISTER_REAL34_DATA(REGISTER_X));
-        if(lastErrorCode != ERROR_SOLVER_ABORT) {   // keep an abort alive to stop the plot; ordinary eval errors just NaN this sample
+        if(lastErrorCode != ERROR_SOLVER_ABORT && lastErrorCode != ERROR_SYNTAX_ERROR_IN_EQUATION) {   // keep an abort alive to stop the plot, and a syntax error to stop the complex solver; ordinary eval errors just NaN this sample
           lastErrorCode = 0;
         }
       }
@@ -363,6 +363,9 @@ static void execute_rpn_function_graphAcc(void) {
   #else
     execute_rpn_function();
   #endif // LOW_GRAPH_ACC
+  if(lastErrorCode == ERROR_SYNTAX_ERROR_IN_EQUATION) {   // a plot sample of a formula with a syntax error is NaN, as for any other evaluation error
+    lastErrorCode = ERROR_NONE;
+  }
 }
 
 typedef struct {
@@ -2637,7 +2640,7 @@ static inline void powCplxNat(const cplx_t *base, const uint8_t *exp, cplx_t *re
 
     if(!Y2IsZero) {
       temporaryInformation = TI_SOLVER_FAILED;
-      displayCalcErrorMessage(ERROR_NO_ROOT_FOUND, ERR_REGISTER_LINE);
+      displayCalcErrorMessage(lastErrorCode == ERROR_SYNTAX_ERROR_IN_EQUATION ? ERROR_SYNTAX_ERROR_IN_EQUATION : ERROR_NO_ROOT_FOUND, ERR_REGISTER_LINE);
       convertDoubleToReal34Register(SOLVER_RESULT_OTHER_FAILURE, REGISTER_T);
     }
     else {

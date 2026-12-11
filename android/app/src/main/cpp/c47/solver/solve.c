@@ -101,6 +101,7 @@ void fnSolve(uint16_t labelOrVariable) {
       screenUpdatingMode &= ~SCRUPD_MANUAL_MENU;
       refreshScreen(0);
       resultCode = solver(labelOrVariable, &y, &x, &z, &y, &x);
+      const uint8_t evaluationErrorCode = lastErrorCode;   // a syntax error in the formula fails the first evaluation and is reported as itself
 
       fnUndo(0);
       liftStack();
@@ -138,7 +139,7 @@ void fnSolve(uint16_t labelOrVariable) {
         }
         case SOLVER_RESULT_BAD_GUESS: {
           temporaryInformation = TI_SOLVER_FAILED;
-          displayCalcErrorMessage(ERROR_INITIAL_GUESS_OUT_OF_DOMAIN, ERR_REGISTER_LINE);
+          displayCalcErrorMessage(evaluationErrorCode == ERROR_SYNTAX_ERROR_IN_EQUATION ? ERROR_SYNTAX_ERROR_IN_EQUATION : ERROR_INITIAL_GUESS_OUT_OF_DOMAIN, ERR_REGISTER_LINE);
           break;
         }
         case SOLVER_RESULT_CONSTANT: {

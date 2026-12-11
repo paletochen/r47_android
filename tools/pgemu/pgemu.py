@@ -25,6 +25,7 @@
 
 import argparse
 import bisect
+import copy
 import hashlib
 import os
 import queue
@@ -150,6 +151,29 @@ def find_heap_creation(image, origin, base, size):
   return None
 
 
+def find_thread_stack(image, origin, name):
+  """The stack size of the thread called name, from its CMSIS-RTOS2 thread attribute record, where the record leaves the stack to the platform's allocator, or None.
+
+  osThreadAttr_t is the name pointer, the attribute bits, the control block memory and size, then the stack memory and the stack size, a word each, and osThreadNew
+  creates the thread through xTaskCreate where the stack memory is zero, which takes the stack from heap_4. On DMCP5 3.58 the record of calcRunner is at 0x0802f404,
+  with 32768 bytes.
+  """
+  if name is None:
+    return None
+  text = image.find(name.encode('ascii') + b'\0')
+  if text < 0:
+    return None
+  pointer = struct.pack('<I', origin + text)
+  at = image.find(pointer)
+  while at >= 0:
+    if at % 4 == 0 and at + 24 <= len(image):
+      memory, size = struct.unpack_from('<II', image, at + 16)
+      if memory == 0 and size > 0 and size % 8 == 0:
+        return size
+    at = image.find(pointer, at + 1)
+  return None
+
+
 class Emulator:
   def __init__(self, image_path, target, out_dir, fs_root, qspi=None, ms_per_tick=0, idle_budget=0, stack_watermark=False, chosen=None, key_gap=1, no_stubs=False, read_only=False, trace=False, dmcp=None, pick=False,
                host_heap=False, platform=None):
@@ -199,6 +223,7 @@ class Emulator:
     self.stack_floor = 0
     self.deepest_sp = None                                    # the lowest stack pointer seen at a DMCP call, which is an independent reading to check the other against
     self.sp_now = target.stack_top                            # where the stack was at the last DMCP call, which the page displays beside the measured depth
+    self.platform_sp = target.stack_top                       # the stack the calls into a mapped platform before the run start from
     self.pattern_laid = stack_watermark                       # whether the depth comes from the pattern, which a served run turns on so its figure is the true one
     self.entries = {}                                         # --entry-sp: function name to its lowest stack pointer at entry, None until entered, and the calls
     self.arguments = {}                                       # --calls: function name to {argument value: calls}
@@ -238,12 +263,13 @@ class Emulator:
     self.overflow = None                                      # the stack's first write into the platform's heap, its address and pc, and the lowest sp of any
     if self.dmcp_path:
       base = self._dmcp_lcd_base()
-      self.lcd = hostfn.Framebuffer(self, base, dirty_map=base + LCD_Y * LCD_LINE_STRIDE + 2)   # the platform's bitmap sits right behind the lines it describes
+      dirty_map = base + LCD_Y * LCD_LINE_STRIDE + 2            # the platform's bitmap sits right behind the lines it describes
+      self.lcd = hostfn.Framebuffer(self, base, dirty_map=dirty_map, row0_bit=self._dmcp_row0_bit(base, dirty_map))
       self.text_states = self._dmcp_text_states()               # read before the table is replaced, because it runs the platform's own font entry
     else:
       self.lcd = hostfn.Framebuffer(self, self._scratch(LCD_Y * LCD_LINE_STRIDE))
-    if self.platform_path and not host_heap:
-      self._start_platform_heap()
+    if self.platform_path:
+      self._start_platform_heap(host_heap)
     self.aux_buf = self._scratch(hostfn.AUX_BUF_SIZE)
     self.write_buf = self._scratch(hostfn.WRITE_BUF_SIZE)
     self.fil = self._scratch(FIL_SIZE)
@@ -315,7 +341,7 @@ class Emulator:
   def _load_platform(self, given):
     """Map a DMCP platform image under the program, so that the entries which only compute run the real thing instead of a rewrite of it.
 
-    res/combo/DMCP5_flash_3.57.bin is in the tree because the release packaging combines it with the program. Following its call graph shows the drawing entries reach no
+    res/combo/DMCP5_flash_3.58.bin is in the tree because the release packaging combines it with the program. The call graph of 3.57 shows the drawing entries reach no
     peripheral register at all: bitblt24 is 89 instructions, lcd_fill_rect 126, lcd_line_addr 47 and lcd_clear_buf 27, none of them with an indirect branch. Everything
     that sends a line to the panel does touch one, so those keep their trap and the host answers them as before.
     """
@@ -329,11 +355,12 @@ class Emulator:
     if len(blob) > region.size:
       raise ValueError('%s is %d bytes and the %s region is %d' % (path, len(blob), region.name, region.size))
     self.uc.mem_write(region.addr, blob)
+    self.platform_sp = struct.unpack_from('<I', blob)[0]       # word 0 of its vector table, the stack its own start-up uses
     return path
 
   def _dmcp_lcd_base(self):
     """Ask the mapped platform where its line buffer is, by running its own lcd_line_addr for line 0 and stepping back over the two byte header."""
-    self.uc.reg_write(UC_ARM_REG_SP, self.target.stack_top)
+    self.uc.reg_write(UC_ARM_REG_SP, self.platform_sp)
     self.uc.reg_write(UC_ARM_REG_LR, RETURN_SENTINEL | 1)
     self.uc.reg_write(UC_ARM_REG_R0, 0)
     try:
@@ -342,26 +369,54 @@ class Emulator:
       pass                                                    # the return to the unmapped sentinel is how the call ends
     return self.uc.reg_read(UC_ARM_REG_R0) - (LCD_LINE_STRIDE - LCD_LINE_SIZE)   # the entry gives the data, the buffer starts at the header before it
 
+  def _dmcp_row0_bit(self, base, dirty_map):
+    """Ask the mapped platform which bit of its line bitmap line 0 has, by running its own lcd_fill_rect over line 0 alone, and put the bitmap and the line back.
+
+    The platform keys a line by the panel number in its header, which lcd_clear_buf writes as LCD_Y less the line's index, so line 0 is numbered 240 here first. DMCP5
+    3.57 marks bit 240 for it and 3.58 bit 239, so every line one bit lower. Where the entry sets no single bit, line 0 is taken as bit 240.
+    """
+    size = LCD_Y // 8 + 1
+    bitmap, line = bytes(self.uc.mem_read(dirty_map, size)), bytes(self.uc.mem_read(base, LCD_LINE_STRIDE))
+    self.uc.mem_write(dirty_map, bytes(size))
+    self.uc.mem_write(base, bytes([1, LCD_Y]))
+    self._run_platform('lcd_fill_rect', 0, 0, 8, 1, 1)
+    bits = int.from_bytes(self.uc.mem_read(dirty_map, size), 'little')
+    self.uc.mem_write(dirty_map, bitmap)
+    self.uc.mem_write(base, line)
+    if bits == 0 or bits & (bits - 1):
+      print('pgemu: lcd_fill_rect of %s marked no single line, so line 0 is taken as bit %d of its line bitmap' % (self.platform_path, LCD_Y), file=sys.stderr)
+      return LCD_Y
+    return bits.bit_length() - 1
+
   HEAP_SHIM = b'\x98\x47\x00\xdf\x70\x47'                        # blx r3, then svc, then bx lr: the platform's allocator, called from a trap
 
-  def _start_platform_heap(self):
+  def _start_platform_heap(self, host_heap):
     """Create the platform's heap as its own start-up does, so malloc and its kin can run the platform's code instead of the host's.
 
-    The emulator never runs DMCP's start. DMCP5 creates its heap with an explicit call, the one that hands a function the arena of target.py, its size in r1 and its base
+    The emulator never runs DMCP's start. DMCP5 3.57 creates its heap with an explicit call, which hands a function the arena of target.py, its size in r1 and its base
     in r0 from a literal: on 3.57 the bl at 0x080212cc to 0x08021290, which creates a ThreadX byte pool. DMCP for the DM42 has FreeRTOS heap_4, which creates its heap on
     the first allocation. So the call is made where it is found, and a trial allocation, which has to land in the arena, completes the heap either way. The four allocator
     entries still trap, so the host can refuse an allocation and record each one, and the trap runs the platform's code through a shim; the two free memory queries keep
     the image's own code. Where the trial fails, or neither allocator is recognised afterwards, the host's stays.
+
+    A platform that runs the program in a thread of its own, the one target.prog_thread names, is laid out by _start_thread_heap instead, arena and stack both. With
+    host_heap only such a platform is started, for that layout, and the allocator stays the host's.
     """
     base, size = self.target.heap
     region = next(r for r in self.target.regions if r.name.startswith('DMCP'))
     image = bytes(self.uc.mem_read(region.addr, region.size))
+    stack = find_thread_stack(image, region.addr, self.target.prog_thread)
+    if host_heap and stack is None:
+      return
     entries = {name: branch_target(image, region.addr, self.table.table_addr + self.table.by_name[name] * 4)
                for name in ('__sysfn_malloc', '__sysfn_free', '__sysfn_calloc', '__sysfn_realloc')}
     if None in entries.values():
       print('pgemu: the library table of %s does not branch to an allocator, so the host allocator answers malloc' % self.platform_path, file=sys.stderr)
       return
     self.uc.mem_map(SYSTEM_CONTROL, 0x1000, UC_PROT_ALL)       # read as zero, no exception active, which is what vPortEnterCritical checks for
+    if stack is not None:
+      self._start_thread_heap(entries, stack, host_heap)
+      return
     create = find_heap_creation(image, region.addr, base, size)
     if create is not None:
       self._run_at(create, base, size)
@@ -379,6 +434,43 @@ class Emulator:
     self.alloc = hostfn.PlatformHeap(self, base, size, control=control, start=start, limit=self._heap4_limit(start) if start else base + size)
     self.platform_heap = True
     self.native_entries = {'sys_free_mem', 'sys_largest_free_mem'}
+
+  def _start_thread_heap(self, entries, stack_size, host_heap):
+    """Lay out a platform that runs the program in a thread whose stack its heap hands out, as DMCP5 3.58 does with calcRunner and FreeRTOS heap_4.
+
+    heap_4 creates its heap on the first allocation and hands a fresh heap's first block out 8 bytes past the arena's aligned start, and once that block is freed the
+    arena is one free block again, whose first word is the end block. So the trial allocation gives the arena wherever the platform has it. The stack is then taken from
+    the platform's allocator as xTaskCreate takes it, the program starts at the top FreeRTOS gives the thread, and the foot of the block, where the calculator has PSPLIM,
+    is the allocator's limit, the floor of the stack reading and of the overflow watch. With host_heap the stack takes the top of the arena instead, and the host's
+    allocator hands out the part below it.
+    """
+    trial = self._run_at(entries['__sysfn_malloc'], 16)
+    if not any(r.addr <= trial < r.addr + r.size for r in self.target.regions if not r.name.startswith(('DMCP', 'FLASH', 'QSPI'))):
+      print('pgemu: the heap of %s did not answer a trial allocation, so the host allocator answers malloc' % self.platform_path, file=sys.stderr)
+      return
+    self._run_at(entries['__sysfn_free'], trial)
+    base = trial - 8
+    size = self._u32(base) + 8 - base
+    start = self._find_heap4_start(base, size)
+    if start is None:
+      print('pgemu: %s has an allocator this emulator cannot read, so the host allocator answers malloc' % self.platform_path, file=sys.stderr)
+      return
+    if host_heap:
+      block = (base + size - stack_size) & ~7
+      self.alloc = hostfn.Allocator(base, block - base)
+    else:
+      block = self._run_at(entries['__sysfn_malloc'], stack_size)
+      if not base <= block < base + size:
+        print('pgemu: the heap of %s did not answer the allocation of the thread\'s stack, so the host allocator answers malloc' % self.platform_path, file=sys.stderr)
+        return
+      self.heap_entries = entries
+      self.alloc = hostfn.PlatformHeap(self, base, size, start=start, limit=block)
+      self.platform_heap = True
+      self.native_entries = {'sys_free_mem', 'sys_largest_free_mem'}
+    self.target = copy.copy(self.target)                      # the figures of this run's platform, leaving target.py's for the next
+    self.target.stack_top = (block + stack_size - 4) & ~7      # pxTopOfStack: the last word of the stack, aligned down to 8
+    self.target.heap = (self.alloc.base, self.alloc.size)
+    self.sp_now = self.target.stack_top
 
   def _find_heap4_start(self, base, size):
     """FreeRTOS heap_4's xStart: the list head whose next block is the arena's aligned start and whose size is zero, and from which the chain reaches the end.
@@ -425,7 +517,7 @@ class Emulator:
 
   def _run_at(self, address, *args):
     """Run the platform code at address to its return, before the run starts, and give back r0."""
-    self.uc.reg_write(UC_ARM_REG_SP, self.target.stack_top)
+    self.uc.reg_write(UC_ARM_REG_SP, self.platform_sp)
     self.uc.reg_write(UC_ARM_REG_LR, RETURN_SENTINEL | 1)
     for register, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1), args):
       self.uc.reg_write(register, value & 0xFFFFFFFF)
@@ -443,10 +535,13 @@ class Emulator:
     return None
 
   def _run_platform(self, name, *args):
-    """Run one entry of the mapped platform image to its return, before the table is replaced with traps, and give back r0."""
-    self.uc.reg_write(UC_ARM_REG_SP, self.target.stack_top)
+    """Run one entry of the mapped platform image to its return, before the table is replaced with traps, and give back r0. A fifth argument goes on the stack."""
+    sp = self.platform_sp - 8 * (len(args) > 4)               # the stack stays 8 aligned, as the procedure call standard has it at a call
+    self.uc.reg_write(UC_ARM_REG_SP, sp)
+    if len(args) > 4:
+      self.uc.mem_write(sp, struct.pack('<I', args[4] & 0xFFFFFFFF))
     self.uc.reg_write(UC_ARM_REG_LR, RETURN_SENTINEL | 1)
-    for register, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1), args):
+    for register, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), args):
       self.uc.reg_write(register, value & 0xFFFFFFFF)
     try:
       self.uc.emu_start(self.table.table_addr + self.table.by_name[name] * 4 | 1, 0, 0, 20000)
@@ -1249,8 +1344,10 @@ class Emulator:
       print('platform   %s, for %s' % (self.platform_path, uses))
     if self.overflow is not None:
       address, pc, lowest = self.overflow
-      print('overflow   the stack wrote to 0x%08x, in the platform allocator\'s memory below 0x%08x, from %s; its pointer went down to 0x%08x, '
-            '%d bytes below the entry frame%s' % (address, self.alloc.limit, self.function_at(pc), lowest, self.target.stack_top - lowest,
+      below = ('below 0x%08x, the foot of the thread\'s stack, where PSPLIM is set on the calculator' if self.alloc.base + self.alloc.size > self.target.stack_top
+               else 'in the platform allocator\'s memory below 0x%08x') % self.alloc.limit
+      print('overflow   the stack wrote to 0x%08x, %s, from %s; its pointer went down to 0x%08x, '
+            '%d bytes below the entry frame%s' % (address, below, self.function_at(pc), lowest, self.target.stack_top - lowest,
                                                    ' since %s' % self.marked_at if self.marked_at else ''))
     refusing = self.malloc_fail or self.malloc_fail_above is not None
     print('malloc     %d allocations%s, the largest %d bytes%s' % (self.allocations, ' since %s' % self.marked_at if self.marked_at else '',
@@ -1263,7 +1360,7 @@ class Emulator:
                               else 'none, the firmware toolchain is absent and every entry traps to the host'))
     if self.stack_watermark:
       deepest, depth, at_floor = self._read_stack_depth()
-      heap_top = self.alloc.high if self.alloc.base < self.target.stack_top else None   # the highest address the heap has handed out, to the pool or to anything else
+      heap_top = self.alloc.high if self.alloc.base + self.alloc.size <= self.target.stack_top else None   # the highest address a heap below the stack has handed out
       print('stack      %d bytes below the entry frame%s, deepest 0x%08x%s' % (depth, ' since %s' % self.marked_at if self.marked_at else '', deepest, ', which is the floor, so the run went at least that far' if at_floor else ''))
       if self.live_depth()[1]:
         print('           the image marks the stack itself with STACK_WATERMARK, so this is the span that marking covers and not a depth')
