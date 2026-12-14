@@ -1798,6 +1798,9 @@ void resetOtherConfigurationStuff(bool_t allowUserKeys) {
   #if defined(OPTION_ATEXT_FONTS)
     graFont = 20;
   #endif // OPTION_ATEXT_FONTS
+  #if defined(OPTION_SERCON)
+    usbMode = USBMOD_DEFAULT;
+  #endif // OPTION_SERCON
   longPressFactor = 0;
   doublePressFactor = 0;
   timeLastOp = 0;
@@ -2277,6 +2280,7 @@ void doFnReset(uint16_t confirmation, bool_t autoSav) {
 
     fnClearFlag(FLAG_USER);
     fnRefreshState();
+    serialConsoleApply();
   }
 }
 
@@ -2371,6 +2375,7 @@ void doFnReset(uint16_t confirmation, bool_t autoSav) {
         setSystemFlag(FLAG_USB);
         clearSystemFlag(FLAG_LOWBAT);
         showHideUsbLowBattery();
+        serialConsoleCableIn();
       }
     }
     else {
@@ -2464,6 +2469,7 @@ void runDMCPmenu(uint16_t confirmation) {
 
       clearScreen(200);
       screenUpdatingMode = SCRUPD_AUTO;
+      serialConsoleReadDmcp();
     }
   #endif //DMCP_BUILD
 }

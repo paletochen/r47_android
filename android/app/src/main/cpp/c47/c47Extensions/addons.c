@@ -1100,7 +1100,9 @@ void fnFrom_ymd(uint16_t unusedButMandatoryParameter){
 //=-=-=-=-=-=-==-=-
 //input is time or DMS
 //output is sexagesima coded decimal ddd.mmsssssss in the form of a normal decimal
-void fnFrom_msRegister(calcRegister_t regist){
+//ignoreTDisp = false: render short time regardless of TDISP, rounding half up so e.g. 10:04:59.99999 becomes 10:05:00 (CONV Misc HMS->HR and HR->HMS)
+//ignoreTDisp = true : full precision with no rounding, for exact data file export
+void fnFrom_msRegister(calcRegister_t regist, bool_t ignoreTDisp){
     char tmpString100[100];
     char tmpString100_OUT[100];
     tmpString100[0] = 0;
@@ -1121,7 +1123,12 @@ void fnFrom_msRegister(calcRegister_t regist){
 
     if(temporaryInformation != TI_NO_INFO) {
       if(temporaryInformation == TI_FROM_MS_TIME) {
-        timeToDisplayString(regist, tmpString100, true);
+        uint8_t savedTimeDisplayFormatDigits = timeDisplayFormatDigits;
+        if(!ignoreTDisp) {
+          timeDisplayFormatDigits = 0;                                           // short time rounds half up at 15 significant figures (timeToDisplayString case 0, display.c); the 34-digit HMS->HR of 10:05 is 10:04:59.99999..., which rounds to 10:05:00
+        }
+        timeToDisplayString(regist, tmpString100, ignoreTDisp);
+        timeDisplayFormatDigits = savedTimeDisplayFormatDigits;
       }
       if(temporaryInformation == TI_FROM_MS_DEG) {
         real34ToDisplayString(REGISTER_REAL34_DATA(regist), getRegisterAngularMode(regist), tmpString100, &standardFont, SCREEN_WIDTH, NUMBER_OF_DISPLAY_DIGITS, !LIMITEXP, FRONTSPACE, NOIRFRAC);
@@ -1201,7 +1208,7 @@ void fnFrom_msRegister(calcRegister_t regist){
 
 
 void fnFrom_ms(uint16_t unusedButMandatoryParameter){
-  fnFrom_msRegister(REGISTER_X);
+  fnFrom_msRegister(REGISTER_X, false);
 }
 
 

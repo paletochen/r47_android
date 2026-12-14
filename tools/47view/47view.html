@@ -1,0 +1,2265 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: Copyright The WP43 and C47 Authors -->
+<!--
+47view.html: 47view.py in a web browser, for the C47 and R47 serial console (system flag S.CON, setting S.MOD). It needs no Python, Tk or GTK: open
+the file in the browser.
+
+The calculator on USB: the USB calculator button connects with Web Serial, in Chrome, Edge or Opera on Linux, macOS and Windows. Safari and Firefox do
+not have Web Serial. If the browser blocks Web Serial for a page opened from a file, serve the folder and open the page from localhost:
+    python3 -m http.server 8000         (in tools/47view)    then open http://localhost:8000/47view.html
+The simulator with S.CON set: the Simulator button connects to its WebSocket, ws://localhost:4048, in every browser. The simulator accepts a page
+opened from a file or served from localhost or 127.0.0.1, and refuses a web site.
+Page address options: ?ws connects to the simulator at once, ?ws=ws://host:port uses another address, and ?scale=1 to 4 sets the screen size; without
+?scale the screen and the keyboard fill the height of the window.
+
+The page does the same as 47view.py, and the byte stream is described in 47view.py. It shows the screen with the keyboard below it; a key sends KP and
+KR on channel 0. The log shows channels 0 to 10: a check box shows or hides each channel, and separate check boxes do the same for the screen rows,
+the key reports and the keyboard. The send line sends Text, Bytes (hexadecimal digits) or Value (3.14, 123, ff#16, 1-2i, "text", 2026-12-01, 1:02:03,
+[[1, 2], [3, 4]]) on channel 2 or 3, "N:text" on channel N, 0 to 3, or Request (V, M USB, X SIN, X S.SEND 1 2) on channel 3.
+Set clock sets the date and time of the calculator to those of the PC, as in 47view.py.
+Also as in 47view.py: the value editor; Functions (every item of 47view-functions.js, written by make_function_list.py from src/c47/items.c, run with
+the request X and a parameter); Send file (a .p47 file is sent as a program for S.RCVp, any other file as bytes for S.RCV); Save program, Save bytes,
+Save PNG, and Record (a WebM video of the screen). Capture writes the received bytes to a file, and Replay shows such a file without a port.
+Difference from 47view.py: a web page cannot send UDP, so the IR printer copy of S.MOD 8 is only logged, not sent to the HP82240B emulator as
+47view.py does.
+The key labels use the C47 font of the simulator, res/fonts/C47__StandardFont.ttf, when it is installed or loaded with the Load font button.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C47 serial console</title>
+<style>
+  @font-face {
+    font-family: 'C47 key font';
+    src: local('C47__StandardFont'), local('C47 StandardFont'), url('../../res/fonts/C47__StandardFont.ttf') format('truetype');
+  }
+  :root {
+    --key-font: 'C47 key font', 'C47__StandardFont', system-ui, sans-serif;
+    --f-colour: #E5AE5A;                       /* $fGold, $gBlue and $letterGrey of res/c47_pre.css */
+    --g-colour: #7EB6BA;
+    --letter-colour: #a5a5a5;
+  }
+  body {
+    margin: 0;
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    font-family: system-ui, sans-serif;
+    font-size: 13px;
+    height: 100vh;
+    box-sizing: border-box;
+  }
+  #calculator {
+    background: #303030;
+    padding: 8px;
+    border-radius: 6px;
+    align-self: flex-start;
+  }
+  #screen {
+    display: block;
+    image-rendering: pixelated;
+    margin-bottom: 8px;
+  }
+  #keyboard {
+    display: grid;
+    grid-template-columns: repeat(60, 1fr);
+    column-gap: 4px;
+    row-gap: 2px;
+    font-family: var(--key-font);
+    user-select: none;
+  }
+  .cell {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .shifted {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--label-size, 10px);
+    line-height: 1.2;
+    height: calc(var(--label-size, 10px) * 1.2);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .shifted .f { color: var(--f-colour); }
+  .shifted .g { color: var(--g-colour); }
+  .key {
+    flex: 1;
+    min-height: 22px;
+    background: #505050;
+    color: #ffffff;
+    border: 2px outset #707070;
+    border-radius: 3px;
+    font-family: var(--key-font);
+    font-size: 14px;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    touch-action: none;
+  }
+  .key.down { border-style: inset; background: #404040; }
+  .letter {
+    color: var(--letter-colour);
+    font-size: var(--label-size, 10px);
+    line-height: 1.2;
+    height: calc(var(--label-size, 10px) * 1.2);
+    text-align: right;
+  }
+  #side {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 4px;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .bar label { white-space: nowrap; }
+  #status { margin-left: auto; font-weight: bold; }
+  #log {
+    flex: 1;
+    overflow-y: auto;
+    border: 1px solid #a0a0a0;
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    padding: 2px 4px;
+    min-height: 200px;
+  }
+  #entry { flex: 1; min-width: 200px; font-family: ui-monospace, monospace; }
+  .snd { color: #008000; }
+  .closed { color: #c00000; }
+  .keys { color: #806000; }
+  .ch0 { color: #800080; }  #log.hide-ch0 .ch0 { display: none; }
+  .ch1 { color: #606060; }  #log.hide-ch1 .ch1 { display: none; }
+  .ch2 { color: #004080; }  #log.hide-ch2 .ch2 { display: none; }
+  .ch3 { color: #006060; }  #log.hide-ch3 .ch3 { display: none; }
+  .ch4 { color: #805000; }  #log.hide-ch4 .ch4 { display: none; }
+  .ch5 { color: #805000; }  #log.hide-ch5 .ch5 { display: none; }
+  .ch6 { color: #805000; }  #log.hide-ch6 .ch6 { display: none; }
+  .ch7 { color: #805000; }  #log.hide-ch7 .ch7 { display: none; }
+  .ch8 { color: #805000; }  #log.hide-ch8 .ch8 { display: none; }
+  .ch9 { color: #805000; }  #log.hide-ch9 .ch9 { display: none; }
+  .ch10 { color: #805000; }  #log.hide-ch10 .ch10 { display: none; }
+  #log.hide-rows .rows, #log.hide-keys .keys { display: none; }
+  dialog { min-width: 520px; }
+  #editorForm { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; margin: 8px 0; }
+  #editorGrid input { width: 90px; font-family: ui-monospace, monospace; }
+  #editorPreview { font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 4px 0; }
+  .ok { color: #006000; }
+  #functionList { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="calculator">
+  <canvas id="screen" width="800" height="480"></canvas>
+  <div id="keyboard"></div>
+</div>
+<div id="side">
+  <div class="bar">
+    <button id="connectSerial">USB calculator</button>
+    <input id="wsUrl" value="ws://localhost:4048" size="22">
+    <button id="connectSocket">Simulator</button>
+    <button id="disconnect">Disconnect</button>
+    <span id="status"></span>
+  </div>
+  <div class="bar">
+    <button id="askScreen">Whole screen</button>
+    <button id="askVersion">Identify</button>
+    <button id="setClock">Set clock</button>
+    <button id="savePng">Save PNG</button>
+    <button id="clearLog">Clear log</button>
+    <button id="saveBytes">Save bytes</button>
+    <button id="openEditor">Value editor</button>
+    <button id="openFunctions">Functions</button>
+    <button id="sendFile">Send file</button>
+    <button id="cancelSend" disabled>Cancel send</button>
+    <button id="saveProgram">Save program</button>
+    <button id="record">Record</button>
+    <button id="capture">Capture</button>
+    <button id="replay">Replay</button>
+    <button id="loadFont">Load font</button>
+    <label>Scale <select id="scale"><option value="fit" selected>fit</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+  </div>
+  <div class="bar" id="channelBoxes">Channels:</div>
+  <div class="bar">Show:
+    <label><input type="checkbox" id="showRows"> Rows (channel 0)</label>
+    <label><input type="checkbox" id="showKeyReports" checked> Key reports (channel 0)</label>
+    <label><input type="checkbox" id="showKeyboard" checked> Keyboard</label>
+    <label id="keyboardChoice" hidden>as <select id="keyboardModel"><option value="">key numbers</option><option>C47</option><option>R47</option></select></label>
+  </div>
+  <div id="log"></div>
+  <div class="bar">
+    Send on channel
+    <label><input type="radio" name="sendChannel" value="2" checked>2</label>
+    <label><input type="radio" name="sendChannel" value="3">3</label>
+    <label><input type="radio" name="sendMode" value="Text" checked>Text</label>
+    <label><input type="radio" name="sendMode" value="Bytes">Bytes</label>
+    <label><input type="radio" name="sendMode" value="Value">Value</label>
+    <label><input type="radio" name="sendMode" value="Request">Request</label>
+    <input id="entry" placeholder="a line, then Enter">
+    <span id="waiting"></span>
+  </div>
+</div>
+
+<dialog id="editor">
+  <div class="bar">
+    Type <select id="editorType"></select>
+    Channel
+    <label><input type="radio" name="editorChannel" value="2" checked>2</label>
+    <label><input type="radio" name="editorChannel" value="3">3</label>
+  </div>
+  <div id="editorForm"></div>
+  <div id="editorPreview"></div>
+  <div class="bar">
+    <button id="editorSend">Send</button>
+    <button id="editorShow">Preview</button>
+    <button id="editorLoadLast">Load last received</button>
+    <button id="editorClose" style="margin-left: auto">Close</button>
+  </div>
+</dialog>
+<dialog id="functions">
+  <div class="bar">
+    Search <input id="functionSearch" size="24">
+    <label><input type="checkbox" id="functionCoded" checked> Coded items only</label>
+    <span id="functionCount" style="margin-left: auto"></span>
+  </div>
+  <select id="functionList" size="20"></select>
+  <div class="bar">
+    Parameter <input id="functionParameter" value="-" size="16">
+    <button id="functionRun">Run</button>
+    <span id="functionHint"></span>
+    <button id="functionsClose" style="margin-left: auto">Close</button>
+  </div>
+</dialog>
+<input type="file" id="fileInput" hidden>
+<script src="47view-functions.js"></script>
+
+<script>
+'use strict';
+
+const WIDTH = 400, HEIGHT = 240;
+const ROW_BYTES = WIDTH / 8;
+const PACKED_ROW_BYTES = 58;
+const CHANNEL_BYTE = 0x10;
+const NUMBER_OF_CHANNELS = 11;
+const STM32_VCP = {usbVendorId: 0x0483, usbProductId: 0x5740};  // The USB vendor and product ID of the DMCP5 3.58 serial console
+const SEND_CHANNELS = [2, 3];                  // Input channels of S.RCV
+const TYPED_CHANNELS = [0, 1, 2, 3];           // Input channels for "N:text"; channels 0 and 1 are used by the firmware
+const BYTES_CHAR = 0x02;                       // First byte of a line of bytes (S.SENDb, S.RCV), before the hexadecimal digits
+const TYPED_CHAR = 0x03;                       // First byte of a line with a value in the state file format (S.SEND, S.RCV)
+const REQUEST_CHAR = 0x05;                     // First byte of a request from the PC and of its answer, SERCON_REQUEST_CHAR
+const REQUEST_CHANNEL = 3;                     // Channel for the requests and their answers, SERCON_REQUEST_CHANNEL
+const NAME_SLOTS = {0x0100: 0x017F, 0x1D00: 0x045A, 0x2200: 0x2C6F};  // Code points whose low byte is 0, and the slots utf8ToString() maps them to
+const TYPE_TAGS = ['Real', 'Time', 'Date', 'LonI', 'Stri', 'ShoI', 'Cplx', 'Rema', 'Cxma'];
+const TYPED_FIRST_WAIT = 120;                  // Seconds to wait for the OK of the first line, which includes the time to run S.RCV on the calculator
+const TYPED_NEXT_WAIT = 5;                     // Seconds to wait for the OK of each following line
+const RECEIVE_BYTES_MAX = 126;                 // Bytes per line for S.RCV
+const BYTES_BLOCK_MAX = 4095;                  // Maximum bytes after a header "#" and the count: the columns of a C47 vector are a 12-bit field
+const CALCULATOR_PROPORTION = 980 / 526;       // Height to width ratio of the screen and keyboard, as in the vertical simulator window
+const REOPEN_PERIOD = 1000;                    // Milliseconds between attempts to open the port again after the connection is lost
+const RECORD_RATE = 10;                        // Pictures per second in a recording
+const LOG_LINES_MAX = 20000;                   // Beyond this number of lines, the oldest log lines are removed
+const DARK = [0x20, 0x20, 0x20], LIGHT = [0xc8, 0xd0, 0xb8];
+const FONT_NAME = 'C47 key font';
+
+// DMCP key codes from dmcp.h, KEY_SIGMA 1 to KEY_ADD 37 and KEY_F1 38 to KEY_F6 43, in keyboard rows
+const SOFTKEY_ROW = [38, 39, 40, 41, 42, 43];
+const KEY_ROWS = [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12], [13, 14, 15, 16, 17], [18, 19, 20, 21, 22], [23, 24, 25, 26, 27], [28, 29, 30, 31, 32],
+                  [33, 34, 35, 36, 37]];
+// Labels of keys 1 to 37 (primary, f shifted, g shifted and letter), the same as the tables C47_KEYS and R47_KEYS of 47view.py
+const KEY_LABELS = {
+  "C47": [["\u03a3+", "\u2192I", "a b/c", "A"],
+  ["1/x", "y\u02e3", "#", "B"],
+  ["\u221a\u037f", "x\u2162", ".ms", "C"],
+  ["LOG", "10\u02e3", ".d", "D"],
+  ["LN", "\u2147\u02e3", "LBL", "E"],
+  ["XEQ", "\u03b1", "GTO", "F"],
+  ["STO", "|x|", "\u2221", "G"],
+  ["RCL", "%", "\u0394%", "H"],
+  ["R\u2193", "\u03c0", "\u221c\u0232", "I"],
+  ["SIN", "ASIN", "\u2148", "J"],
+  ["COS", "ACOS", "\u2192R", "K"],
+  ["TAN", "ATAN", "\u2192P", "L"],
+  ["ENTER", "COMPLEX", "CPX", ""],
+  ["x\u21c4y", "LASTx", "STK", "M"],
+  ["CHS", "MODE", "TRG", "N"],
+  ["EEX", "DISP", "EXP", "O"],
+  ["\u2190", "\u238c", "CLR", ""],
+  ["\u2191", "BST", "REGS", ""],
+  ["7", "EQN", "HOME", "P"],
+  ["8", "ADV", "FIN", "Q"],
+  ["9", "MATX", "X.FN", "R"],
+  ["\u00f7", "STAT", "PLOT", "S"],
+  ["\u2193", "SST", "FLGS", ""],
+  ["4", "BASE", "BITS", "T"],
+  ["5", "CONV", "CLK", "U"],
+  ["6", "FLAG", "REAL", "V"],
+  ["\u00d7", "PROB", "INTS", "W"],
+  ["f/g", "", "", ""],
+  ["1", "ASN", "KEYS", "X"],
+  ["2", "USER", "\u03b1.FN", "Y"],
+  ["3", "P.FN", "LOOP", "Z"],
+  ["-", "PRINT", "I/O", "_"],
+  ["EXIT", "OFF", "SNAP", ""],
+  ["0", "VIEW", "STOPW", ":"],
+  [".", "SHOW", "INFO", ","],
+  ["R/S", "PRGM", "TEST", "?"],
+  ["+", "CAT", "CNST", ""]],
+  "R47": [["x\u2162", "\u2148", "\u2192R", "A"],
+  ["\u221a\u037f", "\u2148\u229a", "\u2192P", "B"],
+  ["1/x", "x!", ".ms", "C"],
+  ["y\u02e3", "\u221c\u0232", ".d", "D"],
+  ["LOG", "10\u02e3", "\u2192I", "E"],
+  ["LN", "\u2147\u02e3", "#", "F"],
+  ["STO", "|x|", "\u2221", "G"],
+  ["RCL", "%", "\u0394%", "H"],
+  ["R\u2193", "\u03c0", "R\u2191", "I"],
+  ["DRG", "USER", "ASN", "J"],
+  ["f", "", "", ""],
+  ["g", "", "", ""],
+  ["ENTER", "COMPLEX", "CPX", ""],
+  ["x\u21c4y", "LASTx", "STK", "K"],
+  ["CHS", "DISP", "TRG", "L"],
+  ["EEX", "PFX", "EXP", "M"],
+  ["\u2190", "\u238c", "CLR", ""],
+  ["XEQ", "\u03b1", "GTO", "_"],
+  ["7", "SIN", "ASIN", "N"],
+  ["8", "COS", "ACOS", "O"],
+  ["9", "TAN", "ATAN", "P"],
+  ["\u00f7", "STAT", "PLOT", "Q"],
+  ["\u2191", "BST", "REGS", ""],
+  ["4", "BASE", "BITS", "R"],
+  ["5", "INTS", "REAL", "S"],
+  ["6", "MATX", "X.FN", "T"],
+  ["\u00d7", "EQN", "ADV", "U"],
+  ["\u2193", "SST", "FLGS", ""],
+  ["1", "PREF", "KEYS", "V"],
+  ["2", "CONV", "CLK", "W"],
+  ["3", "FLAG", "\u03b1.FN", "X"],
+  ["-", "PROB", "FIN", "Y"],
+  ["EXIT", "OFF", "INFO", ""],
+  ["0", "VIEW", "I/O", "Z"],
+  [".", "SHOW", "a b/c", ","],
+  ["R/S", "PRGM", "P.FN", "?"],
+  ["+", "CAT", "CNST", ""]]
+};
+const KEYBOARD_STORE = '47view.keyboard.';    // localStorage key prefix, followed by the HW name: the keyboard chosen for a firmware other than C47 and R47
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8');
+const $ = id => document.getElementById(id);
+
+
+// ---------------------------------------------------------------- Bytes, numbers and files
+
+function hex(bytes, separator = '') {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(separator);
+}
+
+function fromHex(text) {                       // Converts pairs of hexadecimal digits to bytes, with optional spaces between pairs; null when the text is wrong
+  const pairs = text.trim().split(/\s+/).join('');
+  if(pairs.length % 2 !== 0 || /[^0-9a-fA-F]/.test(pairs)) {
+    return null;
+  }
+  const bytes = new Uint8Array(pairs.length / 2);
+  for(let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(pairs.substr(2 * i, 2), 16);
+  }
+  return bytes;
+}
+
+function concatBytes(...parts) {
+  const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let at = 0;
+  for(const part of parts) {
+    result.set(part, at);
+    at += part.length;
+  }
+  return result;
+}
+
+function floorDiv(p, q) {
+  return Math.floor(p / q);
+}
+
+function floorMod(p, q) {
+  return ((p % q) + q) % q;
+}
+
+function divInt(p, q) {                        // p / q rounded toward 0, as divInt() of src/c47/dateTime.c does
+  return Math.trunc(p / q);
+}
+
+function padNumber(value, width) {             // As printf %0<width>d: the sign counts as one of the places
+  return value < 0 ? '-' + String(-value).padStart(width - 1, '0') : String(value).padStart(width, '0');
+}
+
+// A decimal number as a BigInt of its digits and the number of digits after the point, so that a time keeps its digits as typed
+function decimalParse(text) {
+  const found = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(text.trim());
+  if(!found || (found[2] === '' && !found[3])) {
+    return null;
+  }
+  let digits = found[2] + (found[3] || '');
+  let scale = (found[3] || '').length - (found[4] ? parseInt(found[4], 10) : 0);
+  if(scale < 0) {
+    digits += '0'.repeat(-scale);
+    scale = 0;
+  }
+  const value = BigInt(digits || '0');
+  return {value: found[1] === '-' ? -value : value, scale};
+}
+
+function decimalAt(number, scale) {            // Returns the digits of number with scale digits after the point
+  return number.value * 10n ** BigInt(scale - number.scale);
+}
+
+function decimalText(value, scale) {           // Returns the digits without trailing zeros after the point, and without exponent
+  while(scale > 0 && value % 10n === 0n) {
+    value /= 10n;
+    scale--;
+  }
+  const sign = value < 0n ? '-' : '';
+  let digits = (value < 0n ? -value : value).toString();
+  if(scale === 0) {
+    return sign + digits;
+  }
+  digits = digits.padStart(scale + 1, '0');
+  return sign + digits.slice(0, -scale) + '.' + digits.slice(-scale);
+}
+
+function download(name, data, type = 'application/octet-stream') {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], {type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function chooseFile(accept = '') {             // Returns the chosen File, or null
+  return new Promise(resolve => {
+    const input = $('fileInput');
+    input.accept = accept;
+    input.value = '';
+    input.onchange = () => resolve(input.files[0] || null);
+    input.click();
+  });
+}
+
+
+// ---------------------------------------------------------------- The stream of the serial console
+
+function unpackRow(packed) {                   // Unpacks 58 bytes of 7 bits, least significant bit first, into the 50 bytes of a row
+  const row = [];
+  let accumulator = 0, bits = 0;
+  for(const byte of packed) {
+    accumulator |= (byte & 0x7f) << bits;
+    bits += 7;
+    while(bits >= 8 && row.length < ROW_BYTES) {
+      row.push(accumulator & 0xff);
+      accumulator >>>= 8;
+      bits -= 8;
+    }
+  }
+  return row;
+}
+
+function splitLine(line) {                     // Splits a line into its ASCII part, up to the first byte with the top bit set, and its binary part
+  const i = line.findIndex(byte => byte & 0x80);
+  return i < 0 ? [line, line.subarray(line.length)] : [line.subarray(0, i), line.subarray(i)];
+}
+
+function lcdRow(line) {                        // Returns the wire row number of a screen row line, "L yy " and 58 bytes, or null for any other line
+  const [text, binary] = splitLine(line);
+  let length = text.length;
+  while(length > 0 && text[length - 1] === 0x20) {
+    length--;
+  }
+  if(length !== 4 || text[0] !== 0x4c || text[1] !== 0x20 || binary.length !== PACKED_ROW_BYTES) {
+    return null;
+  }
+  const digits = String.fromCharCode(text[2], text[3]);
+  return /^[0-9a-fA-F]{2}$/.test(digits) ? parseInt(digits, 16) : null;
+}
+
+// Splits the received bytes into events: row, ir, bytes, program, typed, ok and line, as the Stream class of 47view.py does
+class Stream {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {                                    // Drops the unfinished line of the lost connection, and starts again on channel 0
+    this.channel = 0;
+    this.line = [];
+    this.matrices = {};                        // Per channel: the type tag, rows, columns and element lines of an S.SEND matrix that is not complete yet
+    this.programs = {};                        // Per channel: the byte count, version and bytes of an S.SENDp program that is not complete yet
+  }
+
+  feed(data) {
+    const events = [];
+    for(const byte of data) {
+      if(byte >= CHANNEL_BYTE && byte < CHANNEL_BYTE + NUMBER_OF_CHANNELS) {
+        this.channel = byte - CHANNEL_BYTE;
+      }
+      else if(byte === 0x0a) {
+        events.push(...this.endOfLine(Uint8Array.from(this.line)));
+        this.line = [];
+      }
+      else {
+        this.line.push(byte);
+      }
+    }
+    return events;
+  }
+
+  endOfLine(line) {
+    const wire = this.channel === 0 ? lcdRow(line) : null;
+    if(wire !== null) {
+      const y = HEIGHT - 1 - wire;
+      if(y < 0 || y >= HEIGHT) {
+        return [];
+      }
+      return [{kind: 'row', y, wire, row: unpackRow(splitLine(line)[1])}];
+    }
+    if(line[0] === TYPED_CHAR) {
+      return this.typedLine(decoder.decode(line.subarray(1)));
+    }
+    const answer = this.channel === REQUEST_CHANNEL && line[0] === REQUEST_CHAR ? /^(\d+) ([^]*)$/.exec(decoder.decode(line.subarray(1))) : null;
+    if(answer) {
+      return [{kind: 'request', channel: this.channel, number: parseInt(answer[1], 10), text: answer[2]}];
+    }
+    if(line[0] === BYTES_CHAR) {
+      const text = String.fromCharCode(...line.subarray(1));
+      const header = /^#P(\d+) (\d+)$/.exec(text);
+      if(header) {
+        this.programs[this.channel] = {count: parseInt(header[1], 10), version: parseInt(header[2], 10), bytes: []};
+        return [];
+      }
+      const data = fromHex(text);
+      const program = this.programs[this.channel];
+      if(program && data) {
+        program.bytes.push(...data);
+        if(program.bytes.length < program.count) {
+          return [];
+        }
+        delete this.programs[this.channel];
+        return [{kind: 'program', channel: this.channel, version: program.version, data: Uint8Array.from(program.bytes.slice(0, program.count))}];
+      }
+      if(data) {
+        return [{kind: 'bytes', channel: this.channel, data}];
+      }
+    }
+    if(line[0] === 0x49 && line[1] === 0x52 && line[2] === 0x20) {  // "IR "
+      const data = fromHex(String.fromCharCode(...line.subarray(3)));
+      if(data) {
+        return [{kind: 'ir', channel: this.channel, data}];
+      }
+    }
+    const text = decoder.decode(this.channel <= 1 ? line.filter(byte => byte < 0x80) : line);
+    return [{kind: 'line', channel: this.channel, text}];
+  }
+
+  typedLine(text) {                            // A value line of S.SEND, or the OK of S.RCV; a matrix becomes one event when its last element line has arrived
+    if(text === 'OK') {
+      return [{kind: 'ok', channel: this.channel}];
+    }
+    if(text === 'ERR' || text.startsWith('ERR ')) {
+      return [{kind: 'err', channel: this.channel, reason: text.slice(4)}];
+    }
+    const matrix = this.matrices[this.channel];
+    if(matrix) {
+      matrix.elements.push(text);
+      if(matrix.elements.length < matrix.rows * matrix.columns) {
+        return [];
+      }
+      delete this.matrices[this.channel];
+      const rows = [];
+      for(let r = 0; r < matrix.rows; r++) {
+        rows.push(matrix.elements.slice(r * matrix.columns, (r + 1) * matrix.columns));
+      }
+      return [{kind: 'typed', channel: this.channel, tag: matrix.tag, value: matrix.rows + ' ' + matrix.columns, rows}];
+    }
+    const space = text.indexOf(' ');
+    const tag = space < 0 ? text : text.slice(0, space);
+    const value = space < 0 ? '' : text.slice(space + 1);
+    if(tag.startsWith('Rema') || tag.startsWith('Cxma')) {
+      const size = value.trim().split(/\s+/).map(word => parseInt(word, 10));
+      if(size.length === 2 && size[0] > 0 && size[1] > 0) {
+        this.matrices[this.channel] = {tag, rows: size[0], columns: size[1], elements: []};
+        return [];
+      }
+    }
+    return [{kind: 'typed', channel: this.channel, tag, value, rows: null}];
+  }
+}
+
+
+// ---------------------------------------------------------------- Values for S.RCV, as valueLines() of 47view.py
+
+const NUMBER = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?';
+const UNSIGNED = '(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?';
+const NUMBER_ONLY = new RegExp('^' + NUMBER + '$');
+const COMPLEX = new RegExp('^\\(?\\s*(' + NUMBER + ')\\s*([+-])\\s*(?:i\\s*(' + UNSIGNED + ')|(' + UNSIGNED + ')\\s*i)\\s*\\)?$');
+const IMAGINARY = new RegExp('^\\(?\\s*([+-]?)\\s*(?:i\\s*(' + UNSIGNED + ')?|(' + UNSIGNED + ')\\s*i)\\s*\\)?$');
+
+function complexParts(typed) {                 // Returns the real and imaginary parts, as texts, of 1+2i, 1-i2, (3-4i), -4i or a real, or null
+  const text = typed.trim();
+  if(NUMBER_ONLY.test(text)) {
+    return [text, '0'];
+  }
+  let found = COMPLEX.exec(text);
+  if(found) {
+    return [found[1], found[2] + (found[3] || found[4])];
+  }
+  found = IMAGINARY.exec(text);
+  if(found) {
+    return ['0', (found[1] || '+') + (found[2] || found[3] || '1')];
+  }
+  return null;
+}
+
+function shortIntegerValue(digits, base) {     // Converts digits in base 2 to 16, with an optional sign, to a BigInt, or returns null
+  const found = /^([+-]?)([0-9a-fA-F]+)$/.exec(digits.trim());
+  if(!found) {
+    return null;
+  }
+  let value = 0n;
+  for(const digit of found[2].toLowerCase()) {
+    const d = parseInt(digit, 16);
+    if(d >= base) {
+      return null;
+    }
+    value = value * BigInt(base) + BigInt(d);
+  }
+  return found[1] === '-' ? -value : value;
+}
+
+function valueLines(typed) {                   // Returns the lines of a value for S.RCV, the first one with the type tag and the value, or an error text
+  const text = typed.trim();
+  if(TYPE_TAGS.includes(text.slice(0, 4)) && (text.length === 4 || ' :'.includes(text[4]))) {
+    if(text.startsWith('Rema') || text.startsWith('Cxma')) {
+      return 'Value: type a matrix as [[1, 2], [3, 4]] or [1 2; 3 4]';
+    }
+    return [text];
+  }
+  if(text.length >= 2 && text[0] === '"' && text[text.length - 1] === '"') {
+    return ['Stri ' + text.slice(1, -1)];
+  }
+  if(text.startsWith('[')) {
+    const inner = text.endsWith(']') ? text.slice(1, -1).trim() : '';
+    const rowTexts = inner.startsWith('[') ? Array.from(inner.matchAll(/\[([^\[\]]*)\]/g), found => found[1]) : inner.split(';');
+    const rows = rowTexts.map(row => row.trim().split(/[,\s]+/).filter(element => element)).filter(row => row.length);
+    if(!rows.length || rows.some(row => row.length !== rows[0].length)) {
+      return 'Value: a matrix needs rows of the same length, e.g. [[1, 2], [3, 4]] or [1 2; 3 4]';
+    }
+    const elements = rows.flat();
+    const parts = elements.map(complexParts);
+    if(parts.includes(null)) {
+      return 'Value: a matrix element is a real such as 2.5 or a complex number such as 1-2i';
+    }
+    if(elements.every(element => NUMBER_ONLY.test(element))) {
+      return ['Rema ' + rows.length + ' ' + rows[0].length, ...elements];
+    }
+    return ['Cxma ' + rows.length + ' ' + rows[0].length, ...parts.map(part => part[0] + ' ' + part[1])];
+  }
+  if(text.includes('#')) {
+    const at = text.indexOf('#');
+    const base = /^\d+$/.test(text.slice(at + 1).trim()) ? parseInt(text.slice(at + 1), 10) : 0;
+    const value = (base >= 2 && base <= 16) ? shortIntegerValue(text.slice(0, at), base) : null;
+    if(value === null) {
+      return 'Value: a short integer is the digits of its base, # and the base 2 to 16, e.g. ff#16';
+    }
+    return ['ShoI ' + (value < 0n ? '-' : '+') + '0x' + (value < 0n ? -value : value).toString(16) + ' ' + base];
+  }
+  let found = /^(-?\d{1,4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+  if(found) {
+    const [year, month, day] = found.slice(1).map(part => parseInt(part, 10));
+    if(month < 1 || month > 12 || day < 1 || day > 31) {
+      return 'Value: a date is year-month-day, e.g. 2026-12-01';
+    }
+    return ['Date ' + dateValue(year, month, day)];
+  }
+  found = /^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/.exec(text);
+  if(found) {
+    return ['Time ' + timeValue(found[1], found[2], found[3])];
+  }
+  if(/^[+-]?\d+$/.test(text)) {
+    return ['LonI ' + text];
+  }
+  if(NUMBER_ONLY.test(text)) {
+    return ['Real ' + text];
+  }
+  const parts = complexParts(text);
+  if(parts) {
+    return ['Cplx ' + parts[0] + ' ' + parts[1]];
+  }
+  return 'Value: type a real 3.14, an integer 123, ff#16, a complex number 1-2i, "text", a date 2026-12-01, a time 1:02:03 or a matrix [[1, 2], [3, 4]]';
+}
+
+// First day of the Gregorian calendar, as a Julian day number; C47 uses the Julian calendar for earlier dates. It is 14 Sep 1752 after a reset.
+const GREGORIAN_STARTS = [['14 Sep 1752, after a reset', 2361222], ['15 Oct 1582', 2299161], ['1 Jan 1873', 2405160], ['1 Oct 1949', 2433191],
+                          ['Gregorian only', 0]];
+const ANGLE_TAGS = [['none', ''], ['DEG', ':DEG'], ['RAD', ':RAD'], ['GRAD', ':GRAD'], ['D.MS', ':DMS'], ['MULπ', ':MULTPI']];
+
+function julianDayNumber(year, month, day, firstGregorianDay = GREGORIAN_STARTS[0][1]) {  // Uses the integer formulas of composeJulianDay() in src/c47/dateTime.c
+  const m1412 = divInt(month - 14, 12);
+  let jd = divInt((year + 4800 + m1412) * 1461, 4) + divInt((month - 12 * m1412 - 2) * 367, 12) - divInt(divInt(year + 4900 + m1412, 100) * 3, 4) + day - 32075;
+  if(firstGregorianDay > 0 && jd < firstGregorianDay) {
+    jd = year * 367 - divInt((year + 5001 + divInt(month - 9, 7)) * 7, 4) + divInt(month * 275, 9) + day + 1729777;
+  }
+  return jd;
+}
+
+function dateOfJulianDay(jd, firstGregorianDay = GREGORIAN_STARTS[0][1]) {  // Year, month and day; the Julian calendar is used before firstGregorianDay
+  let f = jd + 1401;
+  if(firstGregorianDay === 0 || jd >= firstGregorianDay) {
+    f += floorDiv(floorDiv(4 * jd + 274277, 146097) * 3, 4) - 38;
+  }
+  const e = 4 * f + 3;
+  const h = 5 * floorDiv(floorMod(e, 1461), 4) + 2;
+  const day = floorDiv(floorMod(h, 153), 5) + 1;
+  const month = floorMod(floorDiv(h, 153) + 2, 12) + 1;
+  return [floorDiv(e, 1461) - 4716 + floorDiv(14 - month, 12), month, day];
+}
+
+function dateValue(year, month, day, firstGregorianDay = GREGORIAN_STARTS[0][1]) {  // Seconds: the Julian day number times 86400, plus 43200
+  return String(julianDayNumber(year, month, day, firstGregorianDay) * 86400 + 43200);
+}
+
+function dateText(value, firstGregorianDay = GREGORIAN_STARTS[0][1]) {  // Formats the value of a date as 2026-12-01, or returns the value unchanged when it is not a number
+  const number = decimalParse(value);
+  if(!number) {
+    return value;
+  }
+  const whole = number.scale > 0 ? number.value / 10n ** BigInt(number.scale) : number.value;  // BigInt division rounds toward 0, as Decimal // does
+  const [year, month, day] = dateOfJulianDay(Number((whole - 43200n) / 86400n), firstGregorianDay);
+  return padNumber(year, 4) + '-' + padNumber(month, 2) + '-' + padNumber(day, 2);
+}
+
+function timeValue(hours, minutes, seconds) {  // Seconds, with the digits as typed
+  const parts = [hours, minutes, seconds].map(decimalParse);
+  const scale = Math.max(...parts.map(part => part.scale));
+  return decimalText(decimalAt(parts[0], scale) * 3600n + decimalAt(parts[1], scale) * 60n + decimalAt(parts[2], scale), scale);
+}
+
+function timeText(value) {                     // Formats the value of a time as 1:02:03.25, or returns the value unchanged when it is not a number
+  const number = decimalParse(value);
+  if(!number) {
+    return value;
+  }
+  const sign = number.value < 0n ? '-' : '';
+  const total = number.value < 0n ? -number.value : number.value;
+  const unit = 10n ** BigInt(number.scale);
+  const hours = total / (3600n * unit);
+  const minutes = (total % (3600n * unit)) / (60n * unit);
+  const seconds = total % (60n * unit);
+  return sign + hours + ':' + String(minutes).padStart(2, '0') + ':' + (seconds < 10n * unit ? '0' : '') + decimalText(seconds, number.scale);
+}
+
+// Converts text to the calculator character encoding, as utf8ToString() does: a code point below 0x80 becomes one byte, any other code point becomes
+// 0x8000 plus the code point, in two bytes, high byte first. A code point whose low byte is 0 becomes '?', unless NAME_SLOTS maps it to a slot.
+// Returns null for a code point above 0xFFFF.
+function calculatorName(text) {
+  const name = [];
+  for(const character of text) {
+    const point = NAME_SLOTS[character.codePointAt(0)] || character.codePointAt(0);
+    if(point > 0xFFFF) {
+      return null;
+    }
+    if(point < 0x80) {
+      name.push(point);
+    }
+    else if((point & 0xFF) === 0) {
+      name.push(0x3F);
+    }
+    else {
+      name.push(((point | 0x8000) >> 8) & 0xFF, point & 0xFF);
+    }
+  }
+  return name;
+}
+
+// Converts the parameter of a request X to its form on the line: a register number, - for the parameter given in the item table, =0 or =1, or @, & or #
+// followed by a name in hexadecimal digits of calculatorName(). Returns null for any other text.
+function requestParameter(parameter) {
+  const parameterName = parameter.length > 1 ? calculatorName(parameter.slice(1)) : null;
+  if('@&#'.includes(parameter[0]) && parameterName) {
+    return parameter[0] + hex(parameterName);
+  }
+  if(['-', '=0', '=1'].includes(parameter) || /^\d+$/.test(parameter)) {
+    return parameter;
+  }
+  return null;
+}
+
+// Builds the line of a request from the PC, without its channel byte and '\n': "V", "M name" or "X name k parameter". When k and the parameter are not
+// typed, k is 1 and the parameter is "-". Each name is sent in hexadecimal digits of calculatorName(). A word in double quotes is one word, spaces
+// included. Returns a string with the error text when the line is wrong.
+function requestLine(number, typed) {
+  const words = Array.from(typed.matchAll(/"([^"]*)"|(\S+)/g), match => match[1] !== undefined ? match[1] : match[2]);
+  const verb = words.length ? words[0].toUpperCase() : '';
+  const usage = 'Request: V, M and a menu name, or X, a catalogue name, k from 1 and a parameter: a register, -, =0, =1, or @, & or # and a name';
+  const names = words.slice(1).map(calculatorName);
+  let args;
+  if(verb === 'V' && words.length === 1) {
+    args = [];
+  }
+  else if(verb === 'M' && words.length === 2 && names[0] && names[0].length) {
+    args = [hex(names[0])];
+  }
+  else if(verb === 'X' && words.length >= 2 && words.length <= 4 && names[0] && names[0].length) {
+    const ordinal = words.length > 2 ? words[2] : '1';
+    const parameter = requestParameter(words.length > 3 ? words[3] : '-');
+    if(!/^\d+$/.test(ordinal) || parseInt(ordinal, 10) < 1 || parameter === null) {
+      return usage;
+    }
+    args = [hex(names[0]), ordinal, parameter];
+  }
+  else {
+    return usage;
+  }
+  return concatBytes([REQUEST_CHAR], encoder.encode([String(number), verb].concat(args).join(' ')));
+}
+
+function programFromP47(content) {             // Reads the version and the bytes of a .p47 file in the WRITEP format: six header lines, then one decimal byte per line
+  const lines = new TextDecoder('ascii').decode(content).split('\n');
+  if(lines.length < 6 || lines[0].trim() !== 'PROGRAM_FILE_FORMAT' || lines[2].trim() !== 'C47_program_file_version' || lines[4].trim() !== 'PROGRAM') {
+    throw new Error('not a C47 program file');
+  }
+  const count = parseInt(lines[5], 10);
+  const data = lines.slice(6, 6 + count).map(line => parseInt(line, 10));
+  if(!(count > 0 && count <= 65535) || data.length !== count || data.some(byte => !(byte >= 0 && byte <= 255))) {
+    throw new Error('the program bytes are not the count of the file');
+  }
+  return [parseInt(lines[3], 10), Uint8Array.from(data)];
+}
+
+function programToP47(version, data) {         // Returns the text of a .p47 file for a program, in the WRITEP format
+  return 'PROGRAM_FILE_FORMAT\n0\nC47_program_file_version\n' + version + '\nPROGRAM\n' + data.length + '\n' + Array.from(data, byte => byte + '\n').join('');
+}
+
+
+// ---------------------------------------------------------------- The link: Web Serial for the calculator, a WebSocket for the simulator
+
+const stream = new Stream();
+let serialPort = null;                         // The open serial port
+let serialReader = null;
+let socket = null;                             // The open WebSocket
+let socketTrying = null;                       // A WebSocket that is being opened
+let wanted = null;                             // What to open again when the connection is lost: {kind: 'serial', port} or {kind: 'socket', url}
+let writing = Promise.resolve();
+let captured = null;                           // Bytes received while Capture is on
+
+function isOpen() {
+  return serialPort !== null || socket !== null;
+}
+
+function write(bytes) {                        // Drops the bytes while no port is open
+  if(socket) {
+    socket.send(bytes);
+  }
+  else if(serialPort && serialPort.writable) {
+    const port = serialPort;
+    writing = writing.then(async () => {
+      const writer = port.writable.getWriter();
+      try {
+        await writer.write(bytes);
+      }
+      finally {
+        writer.releaseLock();
+      }
+    }).catch(() => {});                        // The connection is lost: the reader reports it
+  }
+}
+
+function opened(name) {
+  stream.reset();
+  forgetWaiting();
+  log('snd', '[open] ' + name);
+  $('status').textContent = name;
+  setTimeout(() => {
+    askVersion();
+    askScreen();
+  }, 200);
+}
+
+function lost(error) {
+  $('status').textContent = '';
+  if(wanted) {
+    log('closed', '[closed] ' + error + '; trying to open the port again every ' + REOPEN_PERIOD / 1000 + ' s');
+  }
+  else {
+    log('closed', '[closed] ' + error);
+  }
+}
+
+async function openSerial(port) {              // Returns true when the port is open
+  try {
+    await port.open({baudRate: 115200});
+  }
+  catch(error) {
+    return false;                              // The calculator is not back yet, or S.CON is still off
+  }
+  try {
+    await port.setSignals({dataTerminalReady: true, requestToSend: true});  // The calculator sends only while DTR is set; pyserial also sets it on open
+  }
+  catch(error) {
+  }
+  serialPort = port;
+  const info = port.getInfo();
+  opened('USB serial port ' + (info.usbVendorId !== undefined ? info.usbVendorId.toString(16).padStart(4, '0') + ':' + info.usbProductId.toString(16).padStart(4, '0') : ''));
+  readSerial(port);
+  return true;
+}
+
+async function readSerial(port) {
+  let error = 'the port is closed';
+  while(serialPort === port && port.readable) {
+    serialReader = port.readable.getReader();
+    try {
+      for(;;) {
+        const {value, done} = await serialReader.read();
+        if(done) {
+          break;
+        }
+        received(value);
+      }
+    }
+    catch(failure) {                           // The cable is unplugged, or S.CON is switched off
+      error = failure.message;
+    }
+    finally {
+      serialReader.releaseLock();
+      serialReader = null;
+    }
+    if(wanted === null) {
+      break;
+    }
+  }
+  if(serialPort === port) {
+    serialPort = null;
+    try {
+      await port.close();
+    }
+    catch(failure) {
+    }
+    lost(error);
+  }
+}
+
+function openSocket(url) {
+  if(socketTrying || socket) {
+    return;
+  }
+  let ws;
+  try {
+    ws = new WebSocket(url);
+  }
+  catch(error) {
+    log('closed', '[closed] ' + error.message);
+    return;
+  }
+  socketTrying = ws;
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => {
+    socketTrying = null;
+    socket = ws;
+    opened(url);
+  };
+  ws.onmessage = event => received(new Uint8Array(event.data));
+  ws.onclose = () => {
+    if(socketTrying === ws) {
+      socketTrying = null;                     // The simulator is not running, or S.CON is off
+    }
+    if(socket === ws) {
+      socket = null;
+      lost('the simulator closed the connection');
+    }
+  };
+}
+
+async function reopen() {                      // Runs every REOPEN_PERIOD while a connection is wanted and none is open
+  if(!wanted || isOpen()) {
+    return;
+  }
+  if(wanted.kind === 'socket') {
+    openSocket(wanted.url);
+    return;
+  }
+  if(await openSerial(wanted.port)) {
+    return;
+  }
+  const ids = wanted.port.getInfo();           // A calculator that is plugged in again can come back as a different port object
+  for(const port of await navigator.serial.getPorts()) {
+    const info = port.getInfo();
+    if(port !== wanted.port && info.usbVendorId === ids.usbVendorId && info.usbProductId === ids.usbProductId && await openSerial(port)) {
+      wanted.port = port;
+      return;
+    }
+  }
+}
+
+async function closeLink() {
+  wanted = null;
+  if(socket) {
+    socket.close();
+    socket = null;
+  }
+  if(socketTrying) {
+    socketTrying.close();
+    socketTrying = null;
+  }
+  if(serialPort) {
+    const port = serialPort;
+    serialPort = null;
+    if(serialReader) {
+      try {
+        await serialReader.cancel();
+      }
+      catch(error) {
+      }
+    }
+    await writing;
+    try {
+      await port.close();
+    }
+    catch(error) {
+    }
+  }
+  $('status').textContent = '';
+}
+
+async function connectSerial() {
+  if(!('serial' in navigator)) {
+    log('closed', 'This browser has no Web Serial: use Chrome, Edge or Opera, or 47view.py. Opened from a file, serve the folder: python3 -m http.server 8000');
+    return;
+  }
+  let port;
+  try {
+    port = await navigator.serial.requestPort({filters: [STM32_VCP]});
+  }
+  catch(error) {
+    return;                                    // No port chosen
+  }
+  await closeLink();
+  wanted = {kind: 'serial', port};
+  if(!await openSerial(port)) {
+    log('closed', '[closed] the port does not open: set S.CON on the calculator, and close 47view.py or any program that has the port open');
+  }
+}
+
+async function connectSocket() {
+  await closeLink();
+  wanted = {kind: 'socket', url: $('wsUrl').value.trim()};
+  openSocket(wanted.url);
+}
+
+
+// ---------------------------------------------------------------- Sending
+
+const LINE_PAYLOAD_MAX = 254;                  // Maximum bytes of a line for S.RCV, its first byte included, so that with '\n' it fits in the 256-byte input FIFO
+const PART_BYTES = 200;                        // Bytes of a long line in each part after the #L header
+const JOIN_MAX = 1600;                         // Maximum size of a long line joined by the calculator, SERCON_JOIN_MAX
+const JOIN_PARTS_MAX = 16;                     // Maximum number of parts of a long line, SERCON_JOIN_PARTS_MAX
+
+// Lines sent on channels 2 and 3 that S.RCV has not answered yet, oldest first. S.RCV answers each line exactly once, with OK or with ERR and a
+// reason, so each answer belongs to the oldest entry: {resolve} for a send that waits for the answer, {} for a line sent without waiting.
+const waiting = {2: [], 3: []};
+let sending = false;
+let cancelled = false;
+
+function showWaiting() {
+  $('waiting').textContent = 'On the calculator: 2: ' + waiting[2].length + ' 3: ' + waiting[3].length;
+}
+
+function forgetWaiting() {                     // A new connection: nothing is known about the lines of the previous one
+  waiting[2].length = 0;
+  waiting[3].length = 0;
+  showWaiting();
+}
+
+function answerReceived(channel, answer) {     // answer: true for OK, or the reason of an ERR
+  const entry = waiting[channel] ? waiting[channel].shift() : undefined;
+  showWaiting();
+  if(entry && entry.resolve) {
+    entry.resolve(answer);
+  }
+  else if(typeof answer === 'string') {
+    log('closed', String(channel).padStart(2) + '   ERR ' + answer);
+  }
+}
+
+function waitForAnswer(channel, seconds) {     // Resolves to true for OK, the reason for an ERR, or false after the timeout or at Cancel send
+  return new Promise(resolve => {
+    const entry = {resolve};
+    waiting[channel].push(entry);
+    showWaiting();
+    entry.timer = setTimeout(() => {
+      delete entry.resolve;                    // The line is still waiting on the calculator: its answer comes later to this entry
+      resolve(false);
+    }, seconds * 1000);
+    entry.cancel = () => {
+      clearTimeout(entry.timer);
+      delete entry.resolve;
+      resolve(false);
+    };
+  });
+}
+
+// Returns the lines to send, each without its channel byte and '\n'. A line longer than LINE_PAYLOAD_MAX is sent as a header "#L" with the number
+// of parts, then each part as TYPED_CHAR and the next PART_BYTES bytes of the line. Returns a string with the error text when the value cannot be sent.
+function wireLines(lines, marker) {
+  const wire = [];
+  for(const line of lines) {
+    const payload = concatBytes(marker === null ? [] : [marker], encoder.encode(line));
+    if(payload.length <= LINE_PAYLOAD_MAX) {
+      wire.push(payload);
+      continue;
+    }
+    const parts = Math.ceil(payload.length / PART_BYTES);
+    if(payload.length > JOIN_MAX || parts > JOIN_PARTS_MAX) {
+      return 'Send: a line of ' + payload.length + ' bytes is longer than the ' + JOIN_MAX + ' the calculator joins';
+    }
+    wire.push(concatBytes([TYPED_CHAR], encoder.encode('#L ' + parts)));
+    for(let i = 0; i < payload.length; i += PART_BYTES) {
+      wire.push(concatBytes([TYPED_CHAR], payload.subarray(i, i + PART_BYTES)));
+    }
+  }
+  return wire;
+}
+
+// Sends lines for S.RCV on channel 2 or 3. A single line is sent at once and counted until the calculator answers it, so several lines can be
+// queued. A value with several lines, bytes after a header, or a long line in parts are sent one line at a time, each after the OK for the previous
+// one. marker is the first byte of each line, null for text.
+async function sendTyped(channel, lines, marker = TYPED_CHAR) {
+  const wire = wireLines(lines, marker);
+  if(typeof wire === 'string') {
+    log('closed', wire);
+    return;
+  }
+  if(wire.length === 1 && !sending) {
+    write(concatBytes([CHANNEL_BYTE + channel], wire[0], [0x0a]));
+    waiting[channel].push({});
+    showWaiting();
+    return;
+  }
+  if(sending) {
+    log('closed', 'Send: the lines before are still being sent');
+    return;
+  }
+  sending = true;
+  $('cancelSend').disabled = false;
+  try {
+    for(let number = 0; number < wire.length; number++) {
+      write(concatBytes([CHANNEL_BYTE + channel], wire[number], [0x0a]));
+      const wait = number === 0 ? TYPED_FIRST_WAIT : TYPED_NEXT_WAIT;
+      const answer = await waitForAnswer(channel, wait);
+      if(typeof answer === 'string') {
+        log('closed', 'Send: the calculator refused line ' + (number + 1) + ': ' + answer);
+        return;
+      }
+      if(!answer) {
+        if(cancelled) {
+          log('closed', 'Send: cancelled at line ' + (number + 1) + ' of ' + wire.length);
+        }
+        else {
+          log('closed', 'Send: no OK for line ' + (number + 1) + ' in ' + wait + ' s; run S.RCV ' + channel + ' on the calculator');
+        }
+        return;
+      }
+    }
+    log('snd', String(channel).padStart(2) + ' > ' + (marker === BYTES_CHAR ? 'B' : marker === TYPED_CHAR ? 'T' : 'text') + ' taken by the calculator, ' +
+               wire.length + (wire.length === 1 ? ' line' : ' lines'));
+  }
+  finally {
+    sending = false;
+    cancelled = false;
+    $('cancelSend').disabled = true;
+  }
+}
+
+function cancelSend() {                        // Ends a send that waits for an OK; the line already sent stays counted until the calculator answers it
+  cancelled = true;
+  for(const channel of [2, 3]) {
+    for(const entry of waiting[channel]) {
+      if(entry.cancel) {
+        entry.cancel();
+      }
+    }
+  }
+}
+
+function sendBytes(channel, data) {            // Up to RECEIVE_BYTES_MAX bytes in one line, or more after a header line "#" and the count
+  if(!(data.length > 0 && data.length <= BYTES_BLOCK_MAX)) {
+    log('closed', 'Bytes: 1 to ' + BYTES_BLOCK_MAX + ' bytes');
+    return;
+  }
+  if(data.length <= RECEIVE_BYTES_MAX) {
+    log('snd', String(channel).padStart(2) + ' > B ' + data.length + ' bytes: ' + hex(data, ' '));
+    sendTyped(channel, [hex(data)], BYTES_CHAR);
+    return;
+  }
+  if(!isOpen()) {
+    log('closed', 'Bytes: no port');
+    return;
+  }
+  const lines = ['#' + data.length];
+  for(let i = 0; i < data.length; i += RECEIVE_BYTES_MAX) {
+    lines.push(hex(data.subarray(i, i + RECEIVE_BYTES_MAX)));
+  }
+  log('snd', String(channel).padStart(2) + ' > B ' + data.length + ' bytes in ' + (lines.length - 1) + ' lines after the header ' + lines[0]);
+  sendTyped(channel, lines, BYTES_CHAR);
+}
+
+function sendProgram(channel, version, data) { // For S.RCVp: the header line "#P", the count and the version, then RECEIVE_BYTES_MAX bytes per line
+  if(!isOpen()) {
+    log('closed', 'Program: no port');
+    return;
+  }
+  const lines = ['#P' + data.length + ' ' + version];
+  for(let i = 0; i < data.length; i += RECEIVE_BYTES_MAX) {
+    lines.push(hex(data.subarray(i, i + RECEIVE_BYTES_MAX)));
+  }
+  log('snd', String(channel).padStart(2) + ' > P ' + data.length + ' program bytes in ' + (lines.length - 1) + ' lines after the header ' + lines[0]);
+  sendTyped(channel, lines, BYTES_CHAR);
+}
+
+function sendValue(channel, lines) {           // Sends the lines of a value, from the send line or the value editor; a line longer than the FIFO is sent in parts
+  if(!isOpen()) {
+    log('closed', 'Value: no port');
+    return;
+  }
+  log('snd', String(channel).padStart(2) + ' > T ' + lines[0] + (lines.length === 1 ? '' : ', ' + (lines.length - 1) + ' element lines'));
+  sendTyped(channel, lines);
+}
+
+function pressKey(code) {
+  write(encoder.encode('\x10KP' + code.toString(16).padStart(2, '0') + '\n'));
+}
+
+function releaseKey() {
+  write(encoder.encode('\x10KR\n'));
+}
+
+function askVersion() {
+  write(encoder.encode('\x10V\n'));
+}
+
+function askScreen() {
+  write(encoder.encode('\x10L\n'));
+}
+
+function radioValue(name) {
+  return document.querySelector('input[name="' + name + '"]:checked').value;
+}
+
+function sendLine() {
+  let typed = $('entry').value;
+  $('entry').value = '';
+  let channel = parseInt(radioValue('sendChannel'), 10);
+  if(typed.length > 1 && typed[1] === ':' && /\d/.test(typed[0])) {
+    if(!TYPED_CHANNELS.includes(parseInt(typed[0], 10))) {
+      log('closed', 'channel ' + typed[0] + ' takes no input: the input channels are 0 to 3');
+      return;
+    }
+    channel = parseInt(typed[0], 10);
+    typed = typed.slice(2);
+  }
+  const mode = radioValue('sendMode');
+  if(mode === 'Request') {
+    sendRequest(typed);
+    return;
+  }
+  if(mode === 'Value') {
+    const lines = valueLines(typed);
+    if(typeof lines === 'string') {
+      log('closed', lines);
+      return;
+    }
+    sendValue(channel, lines);
+    return;
+  }
+  if(mode === 'Bytes') {
+    const data = fromHex(typed);
+    if(data === null) {
+      log('closed', 'Bytes: type pairs of hexadecimal digits, e.g. 48 65 6c 6c 6f');
+      return;
+    }
+    sendBytes(channel, data);
+    return;
+  }
+  log('snd', String(channel).padStart(2) + ' > ' + typed);
+  if(TYPED_CHANNELS.includes(channel) && channel >= 2) {
+    sendTyped(channel, [typed], null);
+  }
+  else {
+    write(concatBytes([CHANNEL_BYTE + channel], encoder.encode(typed), [0x0a]));
+  }
+}
+
+const requests = {};                           // Request number -> typed line, for each request not answered yet
+let requestNumber = 0;
+
+// Sends a request on REQUEST_CHANNEL. It is not counted with the lines for S.RCV; its answer comes back with the number given here.
+function sendRequest(typed) {
+  const line = requestLine(requestNumber + 1, typed);
+  if(typeof line === 'string') {
+    log('closed', line);
+    return;
+  }
+  requestNumber++;
+  requests[requestNumber] = typed;
+  log('snd', String(REQUEST_CHANNEL).padStart(2) + ' > R ' + requestNumber + ' ' + typed);
+  write(concatBytes([CHANNEL_BYTE + REQUEST_CHANNEL], line, [0x0a]));
+}
+
+// Sends the request X for one item of the function list: its catalogue name in hexadecimal digits as in the list, its position k, and the parameter.
+// The answer comes on REQUEST_CHANNEL, as for a typed request.
+function sendItemRequest(fn, parameter) {
+  const encoded = requestParameter(parameter);
+  if(encoded === null) {
+    log('closed', 'Functions: the parameter is a register number, -, =0, =1, or @, & or # and a name');
+    return;
+  }
+  requestNumber++;
+  const typed = 'X ' + fn.name + ' ' + fn.k + ' ' + parameter;
+  requests[requestNumber] = typed;
+  log('snd', String(REQUEST_CHANNEL).padStart(2) + ' > R ' + requestNumber + ' ' + typed);
+  write(concatBytes([CHANNEL_BYTE + REQUEST_CHANNEL, REQUEST_CHAR], encoder.encode(requestNumber + ' X ' + fn.hex + ' ' + fn.k + ' ' + encoded), [0x0a]));
+}
+
+// The list from 47view-functions.js, loaded by its script tag; null when the file is missing.
+const FUNCTIONS = typeof C47_FUNCTIONS === 'undefined' ? null : C47_FUNCTIONS;
+let shownFunctions = [];
+
+// Describes what the parameter box accepts for a function: a TAM argument and its range, or - for the parameter given in the item table.
+function functionParameterHint(fn) {
+  if(!fn.parameter.startsWith('TM_')) {
+    return "- (the parameter of the item table)";
+  }
+  if(fn.parameter === 'TM_VALUE') {
+    return 'a number ' + fn.min + ' to ' + fn.max;
+  }
+  if(['TM_LABEL', 'TM_LBLONLY', 'TM_SOLVE', 'TM_KEY'].includes(fn.parameter)) {
+    return '# and a label name, or a number ' + fn.min + ' to ' + fn.max;
+  }
+  return 'a register number ' + fn.min + ' to ' + fn.max + ', or @ and a variable name';
+}
+
+// Lists the items whose catalogue or softkey name contains the search text, ignoring case.
+function fillFunctions() {
+  if(!FUNCTIONS) {
+    $('functionCount').textContent = '47view-functions.js not loaded: run python3 tools/47view/make_function_list.py';
+    return;
+  }
+  const wanted = $('functionSearch').value.toLowerCase();
+  const codedOnly = $('functionCoded').checked;
+  shownFunctions = FUNCTIONS.functions.filter(fn => (fn.coded || !codedOnly) && (fn.name.toLowerCase().includes(wanted) || fn.softkey.toLowerCase().includes(wanted)));
+  const list = $('functionList');
+  list.innerHTML = '';
+  for(const [index, fn] of shownFunctions.entries()) {
+    const option = document.createElement('option');
+    option.value = index;
+    const argument = fn.parameter.startsWith('TM_') ? fn.parameter + ' ' + fn.min + '..' + fn.max : '';
+    const row = String(fn.item).padStart(4) + '  ' + fn.name.padEnd(14) + ' ' + fn.softkey.padEnd(12) + ' ' + (fn.k > 1 ? 'k ' + fn.k + '  ' : '') + argument;
+    option.textContent = row.replace(/ /g, '\u00a0');      // An option element collapses spaces, so no-break spaces keep the columns aligned
+    list.appendChild(option);
+  }
+  $('functionCount').textContent = shownFunctions.length + ' of ' + FUNCTIONS.functions.length + ' items';
+  if(shownFunctions.length) {
+    list.selectedIndex = 0;
+    selectFunction();
+  }
+}
+
+function selectedFunction() {
+  const index = $('functionList').selectedIndex;
+  return index >= 0 ? shownFunctions[index] : null;
+}
+
+function selectFunction() {
+  const fn = selectedFunction();
+  $('functionHint').textContent = fn ? fn.name + ': ' + functionParameterHint(fn) : '';
+}
+
+function runFunction() {
+  const fn = selectedFunction();
+  if(fn) {
+    sendItemRequest(fn, $('functionParameter').value.trim() || '-');
+  }
+}
+
+// Compares the item count in the answer to V (OK, the model, the version and LAST_ITEM) with the LAST_ITEM of the list.
+function checkFunctionsVersion(answer) {
+  const words = answer.split(/\s+/);
+  if(!FUNCTIONS || words.length < 4 || words[0] !== 'OK' || !/^\d+$/.test(words[words.length - 1])) {
+    return;
+  }
+  if(parseInt(words[words.length - 1], 10) !== FUNCTIONS.lastItem) {
+    log('closed', '[functions] the calculator has ' + words[words.length - 1] + ' items and the list ' + FUNCTIONS.lastItem
+        + ': the list is of another build, and an item may run another function');
+  }
+}
+
+let clockSteps = [];                           // Steps of Set clock not sent yet
+let clockRequest = null;                       // Number of the Set clock request waiting for its answer
+
+// Sets the date and time of the calculator to those of the PC. Each is sent as a value on channel 2, and the requests X S.RCV 1 2, X SETTIM or
+// X SETDAT, and X DROPx put it in X, set the clock from it, and drop it. The time is sent first, because it must be closest to the moment it is taken.
+// clockNext() sends each step when the answer to the previous request arrives.
+function setClock() {
+  if(!isOpen()) {
+    log('closed', 'Set clock: no port');
+    return;
+  }
+  if(simulator) {
+    log('closed', 'Set clock: the simulator takes the clock of the PC, SETDAT and SETTIM are refused there');
+    return;
+  }
+  if(waiting[2].length || sending) {
+    log('closed', 'Set clock: ' + waiting[2].length + ' line' + (waiting[2].length === 1 ? '' : 's') + ' on channel 2 not yet taken by S.RCV; take them or Cancel send first');
+    return;
+  }
+  clockSteps = ['Time', 'X S.RCV 1 2', 'X SETTIM', 'X DROPx', 'Date', 'X S.RCV 1 2', 'X SETDAT', 'X DROPx'];
+  clockNext(null);
+}
+
+// Sends the next step of Set clock, given the answer to the previous request, or null for the first step. Each request is sent after the answer OK 0
+// to the previous one. Any other answer stops the sequence: after an error, undo restores the stack as it was before S.RCV, and no X DROPx is sent.
+// A value is sent together with the request that follows it.
+function clockNext(answer) {
+  if(answer !== null && answer !== 'OK 0') {
+    clockSteps = [];
+    log('closed', 'Set clock: stopped at the answer ' + answer + '; undo restores the stack after an error');
+    return;
+  }
+  if(!clockSteps.length) {
+    log('snd', '[clock] the date and the time of the calculator are set');
+    return;
+  }
+  let step = clockSteps.shift();
+  if(step === 'Time' || step === 'Date') {
+    const now = new Date();
+    if(step === 'Time') {
+      sendValue(2, ['Time ' + timeValue(String(now.getHours()), String(now.getMinutes()),
+                                        now.getSeconds() + '.' + String(Math.floor(now.getMilliseconds() / 10)).padStart(2, '0'))]);
+    }
+    else {
+      sendValue(2, ['Date ' + dateValue(now.getFullYear(), now.getMonth() + 1, now.getDate())]);
+    }
+    step = clockSteps.shift();
+  }
+  sendRequest(step);
+  clockRequest = requestNumber;
+}
+
+
+// ---------------------------------------------------------------- The screen
+
+const lcd = document.createElement('canvas');  // The calculator pixels, one canvas pixel each; the screen canvas shows it scaled
+lcd.width = WIDTH;
+lcd.height = HEIGHT;
+const lcdContext = lcd.getContext('2d');
+const lcdImage = lcdContext.createImageData(WIDTH, HEIGHT);
+let scale = 2;
+let screenDirty = true;
+
+function clearScreen() {
+  for(let i = 0; i < WIDTH * HEIGHT; i++) {
+    lcdImage.data.set([...LIGHT, 255], 4 * i);
+  }
+  screenDirty = true;
+}
+
+function drawRow(y, row) {                     // Pixel x is in byte 49 - x/8, bit 7 - x%8 of the row, and a dark pixel is a 0 bit
+  for(let x = 0; x < WIDTH; x++) {
+    const dark = !((row[ROW_BYTES - 1 - (x >> 3)] >> (7 - (x & 7))) & 1);
+    lcdImage.data.set(dark ? DARK : LIGHT, 4 * (y * WIDTH + x));
+  }
+  screenDirty = true;
+}
+
+function paintScreen() {
+  if(screenDirty) {
+    screenDirty = false;
+    lcdContext.putImageData(lcdImage, 0, 0);
+    const context = $('screen').getContext('2d');
+    context.imageSmoothingEnabled = false;
+    context.drawImage(lcd, 0, 0, context.canvas.width, context.canvas.height);
+  }
+  requestAnimationFrame(paintScreen);
+}
+
+function fitScale() {                          // Returns the scale, 1 to 4, at which the screen and the keyboard fill the height of the window
+  return Math.max(1, Math.min(4, (window.innerHeight - 40) / (CALCULATOR_PROPORTION * WIDTH)));
+}
+
+function setScale(value) {                     // Sizes the screen, and the keyboard below it in the proportions of the simulator window; a fitted scale can be fractional
+  scale = value;
+  const screen = $('screen');
+  screen.width = Math.round(WIDTH * scale);
+  screen.height = Math.round(HEIGHT * scale);
+  const width = Math.round(WIDTH * scale);
+  $('keyboard').style.width = width + 'px';
+  const rowHeight = Math.max(30, Math.floor((CALCULATOR_PROPORTION * width - HEIGHT * scale - 8) / (1 + KEY_ROWS.length)) - 2);
+  for(const cell of document.querySelectorAll('#keyboard .cell')) {
+    cell.style.height = rowHeight + 'px';
+  }
+  const keyFont = Math.max(11, Math.min(22, Math.round(rowHeight * 0.32)));
+  document.documentElement.style.setProperty('--key-size', keyFont + 'px');
+  for(const key of document.querySelectorAll('#keyboard .key')) {
+    key.style.fontSize = keyFont + 'px';
+  }
+  document.documentElement.style.setProperty('--label-size', Math.max(10, Math.min(18, Math.round(rowHeight * 0.2))) + 'px');
+  fitLabels();
+  screenDirty = true;
+}
+
+function fitLabels() {                         // The f and g labels of a key use the label size, smaller only where the pair is wider than the key
+  for(const shifted of document.querySelectorAll('#keyboard .shifted')) {
+    shifted.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(shifted).fontSize);
+    while(shifted.scrollWidth > shifted.clientWidth && size > 8) {
+      size -= 0.5;
+      shifted.style.fontSize = size + 'px';
+    }
+  }
+}
+
+function savePng() {
+  $('screen').toBlob(blob => download('c47-screen.png', blob), 'image/png');
+}
+
+let recorder = null;
+
+function toggleRecording() {                   // Records a WebM video of the screen canvas, at most RECORD_RATE pictures per second
+  if(recorder) {
+    recorder.stop();
+    return;
+  }
+  if(!window.MediaRecorder || !$('screen').captureStream) {
+    log('closed', 'Record: this browser records no canvas; 47view.py --record writes PNG pictures');
+    return;
+  }
+  const chunks = [];
+  const started = performance.now();
+  recorder = new MediaRecorder($('screen').captureStream(RECORD_RATE), {mimeType: 'video/webm'});
+  recorder.ondataavailable = event => chunks.push(event.data);
+  recorder.onstop = () => {
+    download('c47-screen.webm', new Blob(chunks, {type: 'video/webm'}));
+    log('snd', '[record] ' + ((performance.now() - started) / 1000).toFixed(1) + ' s to c47-screen.webm');
+    recorder = null;
+    $('record').textContent = 'Record';
+  };
+  recorder.start(1000);
+  $('record').textContent = 'Stop recording';
+}
+
+
+// ---------------------------------------------------------------- The keyboard
+
+const keyCells = {};
+
+function buildKeyboard() {                     // The rows of the DM42n on a grid of 60 columns: a key in a row of six uses 10 columns, ENTER 20, and a key in a row of five 12
+  const keyboard = $('keyboard');
+  for(const row of [SOFTKEY_ROW, ...KEY_ROWS]) {
+    for(const code of row) {
+      const span = row.length === 6 ? 10 : code === 13 ? 20 : row.includes(13) ? 10 : 12;
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.style.gridColumn = 'span ' + span;
+      cell.innerHTML = '<div class="shifted"><span class="f"></span><span class="g"></span></div><button class="key"></button><div class="letter"></div>';
+      const key = cell.querySelector('.key');
+      key.addEventListener('pointerdown', event => {
+        key.setPointerCapture(event.pointerId);
+        key.classList.add('down');
+        pressKey(code);
+      });
+      const up = () => {
+        if(key.classList.contains('down')) {
+          key.classList.remove('down');
+          releaseKey();
+        }
+      };
+      key.addEventListener('pointerup', up);
+      key.addEventListener('pointercancel', up);
+      keyboard.appendChild(cell);
+      keyCells[code] = cell;
+    }
+  }
+  labelKeys('');
+}
+
+let hardware = '';                             // HW name from the last V answer
+
+// Uses the C47 labels for HW C47 and the R47 labels for HW R47. For another firmware, such as Free42 on a DM42n, the user chooses the labels
+// of a calculator keyboard, or the DMCP key numbers, and the choice is saved for that HW name.
+function labelKeys(name) {
+  hardware = name;
+  const other = name !== '' && !KEY_LABELS[name];
+  $('keyboardChoice').hidden = !other;
+  if(other) {
+    $('keyboardModel').value = localStorage.getItem(KEYBOARD_STORE + name) || '';
+  }
+  const model = other ? $('keyboardModel').value : name;
+  for(const [code, cell] of Object.entries(keyCells)) {
+    let labels;
+    if(code >= SOFTKEY_ROW[0]) {
+      labels = ['F' + (code - SOFTKEY_ROW[0] + 1), '', '', ''];
+    }
+    else if(KEY_LABELS[model]) {
+      labels = KEY_LABELS[model][code - 1];
+    }
+    else {
+      labels = [String(code).padStart(2, '0'), '', '', ''];
+    }
+    cell.querySelector('.key').textContent = labels[0];
+    cell.querySelector('.f').textContent = labels[1];
+    cell.querySelector('.g').textContent = labels[2];
+    cell.querySelector('.letter').textContent = labels[3];
+  }
+  fitLabels();
+}
+
+async function checkFont() {
+  try {
+    const faces = await document.fonts.load('14px "' + FONT_NAME + '"', 'Σ');
+    if(faces.length) {
+      fitLabels();
+      return;
+    }
+  }
+  catch(error) {
+  }
+  log('closed', '[font] C47__StandardFont is not installed: some C47 key labels show other glyphs. Install res/fonts/C47__StandardFont.ttf, ' +
+                'or load it with Load font.');
+}
+
+async function loadFont() {
+  const file = await chooseFile('.ttf,.otf');
+  if(!file) {
+    return;
+  }
+  try {
+    const face = new FontFace(FONT_NAME, await file.arrayBuffer());
+    await face.load();
+    document.fonts.add(face);
+    fitLabels();
+    log('snd', '[font] ' + file.name + ' loaded');
+  }
+  catch(error) {
+    log('closed', '[font] ' + file.name + ': ' + error.message);
+  }
+}
+
+
+// ---------------------------------------------------------------- The log
+
+let receivedBytes = [];                        // Bytes of all S.SENDb lines since the last Clear log
+let lastProgram = null;                        // [version, bytes] of the last program received from S.SENDp
+let lastValue = null;                          // Last typed event, for Load last received
+let simulator = false;
+
+function log(classes, text) {
+  const area = $('log');
+  const atBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 40;
+  const line = document.createElement('div');
+  line.className = classes;
+  line.textContent = text;
+  area.appendChild(line);
+  while(area.childElementCount > LOG_LINES_MAX) {
+    area.firstElementChild.remove();
+  }
+  if(atBottom) {
+    area.scrollTop = area.scrollHeight;
+  }
+}
+
+function applyFilters() {                      // Hides the log lines of the channels that are not ticked; the screen rows and the key reports are channel 0 lines with separate check boxes
+  const area = $('log');
+  for(let channel = 0; channel < NUMBER_OF_CHANNELS; channel++) {
+    area.classList.toggle('hide-ch' + channel, !$('channel' + channel).checked);
+  }
+  area.classList.toggle('hide-rows', !$('showRows').checked);
+  area.classList.toggle('hide-keys', !$('showKeyReports').checked);
+  $('keyboard').style.display = $('showKeyboard').checked ? '' : 'none';
+}
+
+function received(data) {
+  if(captured) {
+    captured.push(data.slice());
+  }
+  for(const event of stream.feed(data)) {
+    handle(event);
+  }
+}
+
+function handle(event) {
+  const channel = event.channel;
+  const prefix = String(channel).padStart(2);
+  if(event.kind === 'row') {
+    drawRow(event.y, event.row);
+    if($('showRows').checked) {
+      log('ch0 rows', ' 0   L ' + event.wire.toString(16).padStart(2, '0') + '  (' + PACKED_ROW_BYTES + ' bytes)');
+    }
+  }
+  else if(event.kind === 'ok') {
+    answerReceived(channel, true);
+  }
+  else if(event.kind === 'err') {
+    answerReceived(channel, event.reason || 'refused');
+  }
+  else if(event.kind === 'typed') {
+    lastValue = event;
+    let shown = event.value;
+    if(event.tag === 'Date') {
+      shown = dateText(event.value) + '  (' + event.value + ')';
+    }
+    else if(event.tag === 'Time') {
+      shown = timeText(event.value) + '  (' + event.value + ')';
+    }
+    log('ch' + channel, prefix + '   T ' + event.tag + ' ' + shown);
+    for(const row of event.rows || []) {
+      log('ch' + channel, '       [ ' + row.join('   ') + ' ]');
+    }
+  }
+  else if(event.kind === 'request') {
+    const typed = requests[event.number];
+    delete requests[event.number];
+    log('ch' + channel, prefix + '   R ' + event.number + ' ' + event.text + (typed === undefined ? '' : '   (' + typed + ')'));
+    if(event.number === clockRequest) {
+      clockRequest = null;
+      clockNext(event.text);
+    }
+    if(typed === 'V' && $('functions').open) {
+      checkFunctionsVersion(event.text);
+    }
+  }
+  else if(event.kind === 'program') {
+    lastProgram = [event.version, event.data];
+    log('ch' + channel, prefix + '   P a program of ' + event.data.length + ' bytes, version ' + event.version + ': Save program writes it to a .p47 file');
+  }
+  else if(event.kind === 'bytes') {
+    receivedBytes.push(...event.data);
+    const shown = Array.from(event.data, byte => byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : '.').join('');
+    log('ch' + channel, prefix + '   B ' + event.data.length + ' bytes: ' + hex(event.data, ' ') + ' |' + shown + '|');
+  }
+  else if(event.kind === 'ir') {
+    log('ch' + channel, prefix + '   IR ' + event.data.length + ' bytes' + (simulator ? '' : ' (a web page sends no UDP: 47view.py sends them to the printer emulator)'));
+  }
+  else if(event.kind === 'line') {
+    const text = event.text;
+    if(channel === 0 && text.startsWith('V|')) {
+      const fields = {};
+      for(const field of text.slice(2).split('|')) {
+        const space = field.indexOf(' ');
+        if(space > 0) {
+          fields[field.slice(0, space)] = field.slice(space + 1);
+        }
+      }
+      $('status').textContent = [fields.HW || '', fields.VER || ''].join('  ');
+      labelKeys(fields.HW || '');
+      simulator = text.includes('|Simulator|');
+    }
+    log(channel === 0 && text.startsWith('K ') ? 'ch0 keys' : 'ch' + channel, prefix + '   ' + text);
+  }
+}
+
+function saveBytes() {
+  download('c47-bytes.bin', Uint8Array.from(receivedBytes));
+  log('snd', '[saved] ' + receivedBytes.length + ' bytes to c47-bytes.bin');
+}
+
+function saveProgram() {
+  if(!lastProgram) {
+    log('closed', 'Save program: no program received yet; run S.SENDp on the calculator');
+    return;
+  }
+  download('program.p47', programToP47(...lastProgram), 'text/plain');
+  log('snd', '[saved] a program of ' + lastProgram[1].length + ' bytes to program.p47');
+}
+
+async function sendFile() {                    // A .p47 file is sent as a program for S.RCVp, any other file as bytes for S.RCV
+  const file = await chooseFile();
+  if(!file) {
+    return;
+  }
+  const channel = parseInt(radioValue('sendChannel'), 10);
+  const content = new Uint8Array(await file.arrayBuffer());
+  if(file.name.toLowerCase().endsWith('.p47')) {
+    try {
+      sendProgram(channel, ...programFromP47(content));
+    }
+    catch(error) {
+      log('closed', 'Program: ' + error.message);
+    }
+    return;
+  }
+  sendBytes(channel, content.subarray(0, BYTES_BLOCK_MAX + 1));
+}
+
+function toggleCapture() {
+  if(captured) {
+    const data = concatBytes(...captured);
+    captured = null;
+    download('c47-capture.bin', data);
+    log('snd', '[capture] ' + data.length + ' bytes to c47-capture.bin');
+    $('capture').textContent = 'Capture';
+    return;
+  }
+  captured = [];
+  $('capture').textContent = 'Stop capture';
+}
+
+async function replay() {                      // Shows a captured stream, from 47view.py --capture or from Capture
+  const file = await chooseFile('.bin');
+  if(file) {
+    stream.reset();
+    received(new Uint8Array(await file.arrayBuffer()));
+    log('snd', '[replay] ' + file.name);
+  }
+}
+
+
+// ---------------------------------------------------------------- The value editor
+
+const EDITOR_TYPES = ['Real', 'Long integer', 'Short integer', 'Complex', 'String', 'Date', 'Time', 'Real matrix', 'Complex matrix'];
+const GRID_MAX = 12;                           // Rows and columns of the matrix grid; a larger matrix must be loaded from a CSV file
+let editorFields = {};
+let editorMatrix = null;                       // Rows of a matrix loaded from a CSV file larger than the grid
+
+function editorEntry(label, name, value = '', width = 36) {
+  const form = $('editorForm');
+  const caption = document.createElement('label');
+  caption.textContent = label;
+  const input = document.createElement('input');
+  input.value = value;
+  input.size = width;
+  input.addEventListener('input', showPreview);
+  form.append(caption, input);
+  editorFields[name] = input;
+}
+
+function editorChoice(label, name, options, value) {
+  const form = $('editorForm');
+  const caption = document.createElement('label');
+  caption.textContent = label;
+  const select = document.createElement('select');
+  for(const option of options) {
+    select.add(new Option(option, option, false, option === value));
+  }
+  select.addEventListener('change', showPreview);
+  form.append(caption, select);
+  editorFields[name] = select;
+}
+
+function showForm(values = {}) {               // Builds the form for the chosen type, filled with the given values, if any
+  const form = $('editorForm');
+  form.innerHTML = '';
+  editorFields = {};
+  editorMatrix = null;
+  const kind = $('editorType').value;
+  const today = new Date();
+  if(kind === 'Real') {
+    editorEntry('Value', 'value', values.value ?? '0');
+    editorChoice('Angle', 'angle', ANGLE_TAGS.map(tag => tag[0]), values.angle ?? 'none');
+  }
+  else if(kind === 'Long integer') {
+    editorEntry('Value', 'value', values.value ?? '0');
+  }
+  else if(kind === 'Short integer') {
+    editorEntry('Digits in the base', 'value', values.value ?? '0');
+    editorEntry('Base, 2 to 16', 'base', values.base ?? '16', 4);
+  }
+  else if(kind === 'Complex') {
+    editorEntry('Real part', 're', values.re ?? '0');
+    editorEntry('Imaginary part', 'im', values.im ?? '0');
+  }
+  else if(kind === 'String') {
+    editorEntry('Text', 'value', values.value ?? '', 48);
+  }
+  else if(kind === 'Date') {
+    editorEntry('Year', 'year', values.year ?? String(today.getFullYear()), 6);
+    editorEntry('Month', 'month', values.month ?? String(today.getMonth() + 1), 4);
+    editorEntry('Day', 'day', values.day ?? String(today.getDate()), 4);
+    editorChoice('Gregorian calendar from', 'gregorian', GREGORIAN_STARTS.map(start => start[0]), values.gregorian ?? GREGORIAN_STARTS[0][0]);
+    const note = document.createElement('div');
+    note.style.gridColumn = 'span 2';
+    note.textContent = 'As on the calculator after a reset; set it as the calculator is set (JUL/GREG).';
+    form.append(note);
+  }
+  else if(kind === 'Time') {
+    editorEntry('Hours', 'hours', values.hours ?? '0', 8);
+    editorEntry('Minutes', 'minutes', values.minutes ?? '0', 4);
+    editorEntry('Seconds', 'seconds', values.seconds ?? '0', 12);
+  }
+  else {
+    matrixForm(values.rows);
+  }
+  showPreview();
+}
+
+function matrixForm(rows) {                    // A grid of up to GRID_MAX by GRID_MAX cells, each cell a real, or for a complex matrix 1+2i
+  const form = $('editorForm');
+  const size = document.createElement('div');
+  size.className = 'bar';
+  size.style.gridColumn = 'span 2';
+  size.innerHTML = 'Rows <input id="rowCount" type="number" min="1" max="' + GRID_MAX + '" style="width: 4em"> Columns <input id="columnCount" type="number" min="1" max="' +
+                   GRID_MAX + '" style="width: 4em"> <button id="gridSize">Size</button> <button id="loadCsv">Load CSV</button> <button id="saveCsv">Save CSV</button>';
+  const grid = document.createElement('div');
+  grid.id = 'editorGrid';
+  grid.style.gridColumn = 'span 2';
+  form.append(size, grid);
+  $('rowCount').value = rows ? rows.length : 2;
+  $('columnCount').value = rows ? rows[0].length : 2;
+  $('gridSize').onclick = () => makeGrid(gridRows());
+  $('loadCsv').onclick = loadCsv;
+  $('saveCsv').onclick = () => download('matrix.csv', gridRows().map(row => row.join(',')).join('\n') + '\n', 'text/csv');
+  makeGrid(rows);
+}
+
+function gridCount(id) {
+  const value = parseInt($(id).value, 10);
+  return Number.isFinite(value) ? Math.max(1, Math.min(GRID_MAX, value)) : 2;
+}
+
+function makeGrid(rows) {
+  const grid = $('editorGrid');
+  grid.innerHTML = '';
+  editorMatrix = null;
+  if(rows && (rows.length > GRID_MAX || rows[0].length > GRID_MAX)) {
+    editorMatrix = rows;
+    grid.textContent = rows.length + ' by ' + rows[0].length + ', larger than the grid: Send sends it, Save CSV writes it';
+    return;
+  }
+  const rowCount = rows ? rows.length : gridCount('rowCount');
+  const columnCount = rows ? rows[0].length : gridCount('columnCount');
+  $('rowCount').value = rowCount;
+  $('columnCount').value = columnCount;
+  for(let r = 0; r < rowCount; r++) {
+    const line = document.createElement('div');
+    for(let c = 0; c < columnCount; c++) {
+      const input = document.createElement('input');
+      input.value = rows && rows[r] && rows[r][c] !== undefined ? rows[r][c] : '0';
+      input.addEventListener('input', showPreview);
+      line.appendChild(input);
+    }
+    grid.appendChild(line);
+  }
+  showPreview();
+}
+
+function gridRows() {                          // Returns the rows from the grid, or from a CSV file larger than the grid; cells outside a new size are dropped, and new cells are 0
+  if(editorMatrix) {
+    return editorMatrix;
+  }
+  const cells = Array.from($('editorGrid').children, line => Array.from(line.children, input => input.value.trim()));
+  const rowCount = gridCount('rowCount'), columnCount = gridCount('columnCount');
+  const rows = [];
+  for(let r = 0; r < rowCount; r++) {
+    const row = [];
+    for(let c = 0; c < columnCount; c++) {
+      row.push(cells[r] && cells[r][c] !== undefined ? cells[r][c] : '0');
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+async function loadCsv() {                     // The separator is whichever of , ; tab and space appears most often in the first line
+  const file = await chooseFile('.csv,.txt');
+  if(!file) {
+    return;
+  }
+  const lines = (await file.text()).split(/\r?\n/).filter(line => line.trim());
+  const separator = [',', ';', '\t', ' '].reduce((best, candidate) => (lines[0] || '').split(candidate).length > (lines[0] || '').split(best).length ? candidate : best, ',');
+  const rows = lines.map(line => line.split(separator).map(cell => cell.trim().replace(/^"(.*)"$/, '$1')).filter(cell => cell));
+  if(!rows.length || rows.some(row => row.length !== rows[0].length)) {
+    showPreviewText('CSV: the rows need the same number of cells', false);
+    return;
+  }
+  makeGrid(rows);
+}
+
+function editorLines() {                       // Returns the state file lines for the form, or an error text
+  const kind = $('editorType').value;
+  const field = {};
+  for(const [name, input] of Object.entries(editorFields)) {
+    field[name] = input.value.trim();
+  }
+  if(kind === 'Real') {
+    if(!NUMBER_ONLY.test(field.value)) {
+      return 'Real: a number such as 3.14 or -1.5e-3';
+    }
+    return ['Real' + ANGLE_TAGS.find(tag => tag[0] === field.angle)[1] + ' ' + field.value];
+  }
+  if(kind === 'Long integer') {
+    if(!/^[+-]?\d+$/.test(field.value)) {
+      return 'Long integer: digits, with a sign';
+    }
+    return ['LonI ' + field.value];
+  }
+  if(kind === 'Short integer') {
+    return valueLines(field.value + '#' + field.base);
+  }
+  if(kind === 'Complex') {
+    if(!NUMBER_ONLY.test(field.re) || !NUMBER_ONLY.test(field.im)) {
+      return 'Complex: the real and imaginary parts are numbers';
+    }
+    return ['Cplx ' + field.re + ' ' + field.im];
+  }
+  if(kind === 'String') {
+    return ['Stri ' + field.value];
+  }
+  if(kind === 'Date') {
+    if(![field.year, field.month, field.day].every(part => /^[+-]?\d+$/.test(part))) {
+      return 'Date: the year, month and day are integers';
+    }
+    const [year, month, day] = [field.year, field.month, field.day].map(part => parseInt(part, 10));
+    if(month < 1 || month > 12 || day < 1 || day > 31) {
+      return 'Date: month 1 to 12, day 1 to 31';
+    }
+    const first = GREGORIAN_STARTS.find(start => start[0] === field.gregorian)[1];
+    const back = dateOfJulianDay(julianDayNumber(year, month, day, first), first);
+    if(back[0] !== year || back[1] !== month || back[2] !== day) {
+      return 'Date: ' + padNumber(year, 4) + '-' + padNumber(month, 2) + '-' + padNumber(day, 2) + ' is no day of this calendar';
+    }
+    return ['Date ' + dateValue(year, month, day, first)];
+  }
+  if(kind === 'Time') {
+    for(const name of ['hours', 'minutes', 'seconds']) {
+      if(!/^\d+(?:\.\d+)?$/.test(field[name])) {
+        return 'Time: the hours, minutes and seconds are numbers of no sign';
+      }
+    }
+    return ['Time ' + timeValue(field.hours, field.minutes, field.seconds)];
+  }
+  let lines = valueLines('[' + gridRows().map(row => row.join(' ')).join('; ') + ']');
+  if(typeof lines === 'string') {
+    return lines;
+  }
+  if(kind === 'Complex matrix' && lines[0].startsWith('Rema')) {
+    lines = ['Cxma' + lines[0].slice(4), ...lines.slice(1).map(element => element + ' 0')];
+  }
+  if(kind === 'Real matrix' && lines[0].startsWith('Cxma')) {
+    return 'Real matrix: an element is complex; choose Complex matrix';
+  }
+  return lines;
+}
+
+function showPreviewText(text, good) {
+  const preview = $('editorPreview');
+  preview.textContent = text;
+  preview.className = good ? 'ok' : 'closed';
+}
+
+function showPreview() {
+  const lines = editorLines();
+  if(typeof lines === 'string') {
+    showPreviewText(lines, false);
+    return;
+  }
+  const more = lines.length === 1 ? '' : '\n  and ' + (lines.length - 1) + ' element lines: ' + lines.slice(1, 5).join(', ') + (lines.length > 5 ? ' ...' : '');
+  showPreviewText('Sends: ' + lines[0] + more, true);
+}
+
+function editorSend() {
+  const lines = editorLines();
+  showPreview();
+  if(typeof lines !== 'string') {
+    sendValue(parseInt(radioValue('editorChannel'), 10), lines);
+  }
+}
+
+function loadLast() {                          // Fills the form with the last value received from S.SEND
+  if(!lastValue) {
+    showPreviewText('No value received yet', false);
+    return;
+  }
+  const {tag, value} = lastValue;
+  let rows = lastValue.rows;
+  const colon = tag.indexOf(':');
+  const base = colon < 0 ? tag : tag.slice(0, colon);
+  const suffix = colon < 0 ? '' : tag.slice(colon + 1);
+  const type = $('editorType');
+  if(base === 'Real') {
+    const angle = (ANGLE_TAGS.find(angleTag => angleTag[1] === ':' + suffix.replace(/p+$/, '')) || ['none'])[0];
+    type.value = 'Real';
+    showForm({value, angle});
+  }
+  else if(base === 'LonI') {
+    type.value = 'Long integer';
+    showForm({value});
+  }
+  else if(base === 'ShoI') {
+    const words = value.slice(1).split(/\s+/);
+    const digits = BigInt(words[0]).toString(parseInt(words[words.length - 1], 10));
+    type.value = 'Short integer';
+    showForm({value: (value[0] === '-' ? '-' : '') + digits, base: words[words.length - 1]});
+  }
+  else if(base === 'Cplx') {
+    const parts = value.split(/\s+/);
+    type.value = 'Complex';
+    showForm({re: parts[0], im: parts[1] ?? '0'});
+  }
+  else if(base === 'Stri') {
+    type.value = 'String';
+    showForm({value});
+  }
+  else if(base === 'Date') {
+    const text = dateText(value);
+    const [year, month, day] = text.startsWith('-') ? ['0', '1', '1'] : text.split('-');
+    type.value = 'Date';
+    showForm({year: String(parseInt(year, 10)), month: String(parseInt(month, 10)), day: String(parseInt(day, 10))});
+  }
+  else if(base === 'Time') {
+    const [hours, minutes, seconds] = timeText(value).replace(/^-/, '').split(':');
+    type.value = 'Time';
+    showForm({hours, minutes: String(parseInt(minutes, 10)), seconds: seconds.replace(/^0+/, '') || '0'});
+  }
+  else if((base === 'Rema' || base === 'Cxma') && rows) {
+    if(base === 'Cxma') {
+      rows = rows.map(row => row.map(element => {
+        const [re, im] = element.split(/\s+/);
+        return re + (im.startsWith('-') ? '' : '+') + im + 'i';
+      }));
+    }
+    type.value = base === 'Rema' ? 'Real matrix' : 'Complex matrix';
+    showForm({rows});
+  }
+}
+
+
+// ---------------------------------------------------------------- Start
+
+function start() {
+  const boxes = $('channelBoxes');
+  for(let channel = 0; channel < NUMBER_OF_CHANNELS; channel++) {
+    const label = document.createElement('label');
+    label.innerHTML = '<input type="checkbox" id="channel' + channel + '" checked> ' + channel;
+    boxes.appendChild(label);
+  }
+  $('keyboardModel').addEventListener('change', () => {
+    localStorage.setItem(KEYBOARD_STORE + hardware, $('keyboardModel').value);
+    labelKeys(hardware);
+  });
+  for(const id of ['showRows', 'showKeyReports', 'showKeyboard']) {
+    $(id).addEventListener('change', applyFilters);
+  }
+  boxes.addEventListener('change', applyFilters);
+  for(const type of EDITOR_TYPES) {
+    $('editorType').add(new Option(type, type));
+  }
+  $('editorType').addEventListener('change', () => showForm());
+  $('connectSerial').onclick = connectSerial;
+  $('connectSocket').onclick = connectSocket;
+  $('disconnect').onclick = async () => {
+    const was = isOpen();
+    await closeLink();
+    if(was) {
+      log('closed', '[closed] disconnected');
+    }
+  };
+  $('askScreen').onclick = askScreen;
+  $('askVersion').onclick = askVersion;
+  $('setClock').onclick = setClock;
+  $('savePng').onclick = savePng;
+  $('clearLog').onclick = () => {
+    $('log').innerHTML = '';
+    receivedBytes = [];
+  };
+  $('saveBytes').onclick = saveBytes;
+  $('openEditor').onclick = () => {
+    if(!$('editor').open) {
+      document.querySelector('input[name="editorChannel"][value="' + radioValue('sendChannel') + '"]').checked = true;
+      showForm();
+      $('editor').show();
+    }
+  };
+  $('editorSend').onclick = editorSend;
+  $('editorShow').onclick = showPreview;
+  $('editorLoadLast').onclick = loadLast;
+  $('editorClose').onclick = () => $('editor').close();
+  $('openFunctions').onclick = () => {
+    if(!$('functions').open) {
+      fillFunctions();
+      $('functions').show();
+      $('functionSearch').focus();
+      sendRequest('V');
+    }
+  };
+  $('functionSearch').oninput = fillFunctions;
+  $('functionCoded').onchange = fillFunctions;
+  $('functionList').onchange = selectFunction;
+  $('functionList').ondblclick = runFunction;
+  $('functionRun').onclick = runFunction;
+  for(const id of ['functionSearch', 'functionParameter']) {
+    $(id).onkeydown = event => {
+      if(event.key === 'Enter') {
+        runFunction();
+      }
+    };
+  }
+  $('functionsClose').onclick = () => $('functions').close();
+  $('sendFile').onclick = sendFile;
+  $('cancelSend').onclick = cancelSend;
+  $('saveProgram').onclick = saveProgram;
+  $('record').onclick = toggleRecording;
+  $('capture').onclick = toggleCapture;
+  $('replay').onclick = replay;
+  $('loadFont').onclick = loadFont;
+  const applyScale = () => setScale($('scale').value === 'fit' ? fitScale() : parseInt($('scale').value, 10));
+  $('scale').onchange = applyScale;
+  window.addEventListener('resize', () => {
+    if($('scale').value === 'fit') {
+      applyScale();
+    }
+  });
+  $('entry').addEventListener('keydown', event => {
+    if(event.key === 'Enter') {
+      sendLine();
+    }
+  });
+  if('serial' in navigator) {
+    navigator.serial.addEventListener('connect', () => reopen());
+  }
+  else {
+    $('connectSerial').title = 'Web Serial: Chrome, Edge or Opera';
+  }
+  setInterval(reopen, REOPEN_PERIOD);
+
+  buildKeyboard();
+  const parameters = new URLSearchParams(location.search);
+  const asked = parseInt(parameters.get('scale'), 10);
+  if(asked >= 1 && asked <= 4) {
+    $('scale').value = String(asked);
+  }
+  applyScale();
+  clearScreen();
+  applyFilters();
+  checkFont();
+  requestAnimationFrame(paintScreen);
+  if(parameters.has('ws')) {
+    if(parameters.get('ws')) {
+      $('wsUrl').value = parameters.get('ws');
+    }
+    connectSocket();
+  }
+}
+
+start();
+</script>
+</body>
+</html>

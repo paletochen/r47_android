@@ -287,7 +287,7 @@
 
 
   void WP34S_Qf_Chi2(const real_t *x, const real_t *k, real_t *res, realContext_t *realContext) {
-    real_t target, initial, low, high, logValue, value, residual, derivative, width, tolerance, step, proposal, midpoint, largeK;
+    real_t target, initial, low, high, logValue, value, residual, derivative, width, step, proposal, midpoint, largeK;
     bool_t upper;
 
     if(realIsNaN(x) || !WP34S_IsPositiveFinite(k) || realCompareLessThan(x, const_0) || realCompareGreaterThan(x, const_1)) {
@@ -322,8 +322,6 @@
       return;
     }
 
-    realSetOne(&tolerance);
-    tolerance.exponent = -40;
     realAdd(&low, &high, &logValue, &ctxtReal51);
     realMultiply(&logValue, const_1on2, &logValue, &ctxtReal51);
     for(int32_t iteration=0; iteration<240; iteration++) {
@@ -338,7 +336,7 @@
         realCopy(&logValue, &high);
       }
       realSubtract(&high, &low, &width, &ctxtReal51);
-      if(realCompareAbsLessThan(&width, &tolerance)) {
+      if(errorBelowTolerance(&width, const_1, -40)) {
         realAdd(&low, &high, &logValue, &ctxtReal51);
         realMultiply(&logValue, const_1on2, &logValue, &ctxtReal51);
         realExp(&logValue, &value, &ctxtReal51);

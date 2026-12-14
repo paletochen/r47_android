@@ -165,9 +165,14 @@ testPgms: build.sim
 	mkdir -p res/testPgms
 	cp $(BUILD_PC)/src/generateTestPgms/testPgms.bin res/testPgms/
 
+# The test suite runs as one testSuite process per test file, N at a time. Without N it uses one process per processor, one less from 4 processors up,
+# and N=1 runs the whole list in one process. T="zeta ln" runs only the named test files.
+TESTSUITE_ENV = $(if $(N),TESTSUITE_PROCESSES=$(N))
+TESTSUITE_RUN = $(TESTSUITE_ENV) python3 tools/runTestSuite.py --log $(BUILD_PC)/meson-logs/testlog.txt $(BUILD_PC)/src/testSuite/testSuite$(EXE) src/testSuite/tests/testSuiteList.txt $(T)
+
 test: clean build.sim testPgms
-	cd $(BUILD_PC) && ninja test
-	@grep "NUMBER OF TESTS" $(BUILD_PC)/meson-logs/testlog.txt
+	cd $(BUILD_PC) && ninja && ninja src/testSuite/testSuite
+	@$(TESTSUITE_RUN)
 
 test_asan: clean testPgms
 	meson setup $(BUILD_PC)
@@ -177,7 +182,8 @@ ifeq ($(OS),Windows_NT)
 else
 	meson setup $(BUILD_PC) --buildtype=custom -DRASPBERRY=$(RASPBERRY) -DRPI_LCD_ONLY=$(RPI_LCD_ONLY) -DDECNUMBER_FASTMUL=true -Dc_args="-Wno-deprecated-declarations" -Db_sanitize=address
 endif
-	cd $(BUILD_PC) && ninja test
+	cd $(BUILD_PC) && ninja && ninja src/testSuite/testSuite
+	@$(TESTSUITE_RUN)
 
 # ----------------------------
 # Incremental repeattest
@@ -194,8 +200,8 @@ testPgms_stamp: build.sim src_files_stamp
 	touch $@
 
 repeattest: build.sim testPgms_stamp
-	cd $(BUILD_PC) && ninja test
-	@grep "NUMBER OF TESTS" $(BUILD_PC)/meson-logs/testlog.txt
+	cd $(BUILD_PC) && ninja && ninja src/testSuite/testSuite
+	@$(TESTSUITE_RUN)
 
 build.rel/wiki: build.rel
 	rm -fr $(BUILD_PC)/wiki

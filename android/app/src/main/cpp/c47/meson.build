@@ -191,6 +191,7 @@ c47_src = files(
   'c47Extensions/jm.c',
   'c47Extensions/keyboardTweak.c',
   'c47Extensions/radioButtonCatalog.c',
+  'c47Extensions/serialConsole.c',
   'c47Extensions/textfiles.c',
   'c47Extensions/xeqm.c',
   'memory.c',
@@ -242,6 +243,8 @@ generateCatalogs_src = files(
   'items.c',
   'sort.c'
 )
+
+usbcon_src = files('c47Extensions/usbcon.c')  # The serial console port; only the simulator build compiles it
 
 generateTestPgms_src = files(
   'items.c',

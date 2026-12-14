@@ -84,7 +84,7 @@ itself does.
 | `XEQ`, `UP`, `DOWN`, `CHS`, `EEX` | named keys whose code differs between the C47 and the R47 keyboard |
 | `F1` to `F6` | the softkeys |
 | `@f` | the f shift |
-| `@g` | the yellow key twice, which is g on the C47; the R47 has a key of its own for g, `@k 11` |
+| `@g` | the g shift: the yellow key twice on the C47, and the R47's own g key, `@k 11` |
 | `@k NN` | a physical key, the DMCP code less one, as that file numbers them |
 | `wait [N]` | N idle rounds, 20 without a number, for what the firmware does after the last key |
 | `snap [name]` | a capture at this point, written as `name.bmp` in `--out` |
@@ -92,6 +92,8 @@ itself does.
 | `hold KEY MS [name]` | KEY pressed and kept down for MS milliseconds of the firmware's own clock, then released, so a longpress reaches its stages; a name captures `name.bmp` before the key release |
 
 Steps are separated by `;` or a new line, and `#` starts a comment. A press goes in with its release, one key per idle round; `--key-gap` adds rounds between keys.
+An idle round is a `sys_sleep`, or a tenth of a second of a `PAUSE` in a running program, so a key reaches a program that waits for it with `PAUSE` and `KEY?`.
+Once the script has nothing left the run ends at such a `PAUSE` as well, and `wait` or `--idle` lets a program go on after it. A note of TONE, BEEP or BUZZ is no round.
 `--keys` takes raw DMCP key codes separated by commas instead of a script: `--keys 28,33 --idle 60` is f then EXIT, which turns the calculator off.
 
 | To | Script |
@@ -137,7 +139,7 @@ started from a checkout that has them, which then serves as the working folder.
 
 A run stops at the first of these, and the `stopped` line of the report names it:
 
-- `sys_sleep` with no key and no `--idle` round left, which is the settled screen;
+- `sys_sleep`, or the `sys_delay` a running program's `PAUSE` waits in, with no key and no `--idle` round left, which is the settled screen;
 - `STAT_PGM_END`, which OFF sets;
 - `sys_reset`, which the firmware calls to restart the calculator, with the screen written as `sys_reset.bmp` where captures are on;
 - the instruction budget, 200 000 000 unless `--max-instructions` gives another, where 0 is no budget and a served run has none; a run that spends it in a branch to
@@ -153,7 +155,7 @@ The report ends with the file calls the run made and every DMCP entry it reached
 
 ### The clock
 
-The firmware's clock is host time since the run started, plus every sleep the firmware armed and the host did not wait out. TICKS#, the stopwatch and every timeout
+The firmware's clock is host time since the run started, plus every sleep the firmware armed and every delay it asked for, where the host did not wait them out. TICKS#, the stopwatch and every timeout
 therefore behave as on the calculator, and a scripted `wait 400` advances the clock by what four hundred wakes take there. `--ms-per-tick N` counts it in calls
 instead, one millisecond per N, for a run that has to repeat exactly; a stopwatch measures nothing then.
 

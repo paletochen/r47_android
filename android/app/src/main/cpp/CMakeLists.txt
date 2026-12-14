@@ -41,6 +41,8 @@ include_directories(
 
 # Source files - Recursively find all C files in c47 subdirectories
 file(GLOB_RECURSE C47_SOURCES "c47/*.c")
+# usbcon.c is simulator-only (requires -DSERCON_SIM and hal/tport.c), matching src/c47/meson.build
+list(FILTER C47_SOURCES EXCLUDE REGEX "c47/c47Extensions/usbcon\\.c$")
 
 file(GLOB DEC_SOURCES 
     decNumberICU/decContext.c

@@ -1777,7 +1777,7 @@ int16_t getRealMatrixColumnWidths(const real34Matrix_t *matrix, int16_t prefixWi
   bool_t sfShed = false;                               // a row shed digits
 
   // The SHOW starting count
-  uint16_t startDigitCountDown = max(min(displayFormatDigits*(displayFormat == DF_ALL ? 2 : 1), max((50/cols-2), 0) ), 10);
+  uint16_t startDigitCountDown = max(min(displayFormatDigits*(displayFormat == DF_ALL ? 2 : 1), max((50/(cols < 1 ? 1 : cols)-2), 0) ), 10);
   if(showPage) {
     startDigitCountDown = 34;   // start at full precision
     if(displayFormat == DF_SF) {
@@ -2278,7 +2278,7 @@ int16_t getComplexMatrixColumnWidths(const complex34Matrix_t *matrix, int16_t pr
 
   // The SHOW starting count
   int startDigitCountDown = showPage ? 34 :   // start at full precision
-                            max(min(displayFormatDigits*(displayFormat == DF_ALL ? 2 : 1), max((50/cols-2), 0) ), 10);
+                            max(min(displayFormatDigits*(displayFormat == DF_ALL ? 2 : 1), max((50/(cols < 1 ? 1 : cols)-2), 0) ), 10);
   if(showPage && displayFormat == DF_SF) {
     startDigitCountDown = 33;                          // SIG n shows n+1 digits
   }

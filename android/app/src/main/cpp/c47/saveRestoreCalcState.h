@@ -55,6 +55,55 @@
   void     fnSaveSystemFlags   (uint16_t unusedButMandatoryParameter);
   void     fnLoadRegisters     (uint16_t unusedButMandatoryParameter);
 
+  #if defined(OPTION_SERCON)
+    // Lines of a value for S.SEND and S.RCV: a register in the state file format, with the type tag and the value on one line, and each matrix element on a separate
+    // line after it
+
+    /********************************************//**
+     * \brief Returns the state file type tag of a register, and its value as written in the state file
+     *
+     * The value is in tmpString and the type tag in a static buffer of saveRestoreCalcState.c. Both stay valid until the next call or the next save.
+     *
+     * \param[in] regist calcRegister_t
+     * \param[out] value const char** The value; for a matrix, its number of rows and columns
+     * \return const char* The type tag, such as Real, LonI or Rema, with its angle suffix
+     ***********************************************/
+    const char *registerToTypedLine(calcRegister_t regist, const char **value);
+
+    /********************************************//**
+     * \brief Writes one element of a real or complex matrix in the state file format: a real, or the real and imaginary parts separated by a space
+     *
+     * \param[in] regist calcRegister_t A dtReal34Matrix or dtComplex34Matrix register
+     * \param[in] element uint32_t 0 to rows * columns - 1, row by row
+     * \param[out] line char* Buffer of at least 100 bytes
+     * \return void
+     ***********************************************/
+    void        matrixElementToTypedLine(calcRegister_t regist, uint32_t element, char *line);
+
+    /********************************************//**
+     * \brief Restores a register from a line with a type tag, a space and a value, using restoreRegister() of the state file
+     *
+     * Only the types a stack register can contain are accepted: Real, Time, Date, LonI, Stri, ShoI with a base from 2 to 16, Cplx, Rema and Cxma, with their angle
+     * suffix. The line is changed.
+     *
+     * \param[in] regist calcRegister_t
+     * \param[in,out] line char*
+     * \param[out] elements uint32_t* Number of matrix elements still to restore with typedLineToMatrixElement(), 0 when the value is not a matrix
+     * \return bool_t false for a type that is not accepted, a matrix without elements, or a value that restoreRegister() refused with an error
+     ***********************************************/
+    bool_t      typedLineToRegister(calcRegister_t regist, char *line, uint32_t *elements);
+
+    /********************************************//**
+     * \brief Restores one element of the matrix started by typedLineToRegister(), from a line written by matrixElementToTypedLine()
+     *
+     * \param[in] regist calcRegister_t
+     * \param[in] element uint32_t
+     * \param[in,out] line char* The line is changed
+     * \return void
+     ***********************************************/
+    void        typedLineToMatrixElement(calcRegister_t regist, uint32_t element, char *line);
+  #endif // OPTION_SERCON
+
 
 
 #endif // !SAVERESTORECALCSTATE_H

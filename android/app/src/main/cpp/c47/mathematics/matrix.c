@@ -241,7 +241,7 @@ bool_t getSingleDimension(calcRegister_t reg, uint32_t *d) {
     return false;
   }
 
-  if(longIntegerIsNegativeOrZero(tmp) || longIntegerCompareInt(tmp, 4096) > 0) {
+  if(longIntegerIsNegativeOrZero(tmp) || longIntegerCompareInt(tmp, 4095) > 0) {  // matrixRows and matrixColumns are 12-bit fields
     displayCalcErrorMessage(ERROR_ARG_EXCEEDS_FUNCTION_DOMAIN, ERR_REGISTER_LINE);
     #if (EXTRA_INFO_ON_CALC_ERROR == 1)
       sprintf(errorMessage, "invalid number of %s", reg == REGISTER_X ? "columns" : "rows");
@@ -2207,7 +2207,7 @@ bool_t realMatrixInit(real34Matrix_t *matrix, uint16_t rows, uint16_t cols) {
   //Allocate Memory for Matrix
   const size_t neededSize = rows * cols * REAL34_SIZE_IN_BLOCKS;
   matrix->header.mtag = amNone;
-  if(!isMemoryBlockAvailable(neededSize, 2, 0.1f)) {
+  if(!MATRIX_DIMENSIONS_VALID(rows, cols) || !isMemoryBlockAvailable(neededSize, 2, 0.1f)) {
     matrix->header.matrixColumns = matrix->header.matrixRows = 0;
     matrix->matrixElements = NULL;
             #if (EXTRA_INFO_ON_CALC_ERROR == 1)
@@ -2295,7 +2295,7 @@ bool_t complexMatrixInit(complex34Matrix_t *matrix, uint16_t rows, uint16_t cols
   //Allocate Memory for Matrix
   const size_t neededSize = rows * cols * COMPLEX34_SIZE_IN_BLOCKS;
   matrix->header.mtag = amNone;
-  if(!isMemoryBlockAvailable(neededSize, 2, 0.1f)) {
+  if(!MATRIX_DIMENSIONS_VALID(rows, cols) || !isMemoryBlockAvailable(neededSize, 2, 0.1f)) {
     matrix->header.matrixColumns = matrix->header.matrixRows = 0;
     matrix->matrixElements = NULL;
             #if (EXTRA_INFO_ON_CALC_ERROR == 1)
@@ -2398,7 +2398,7 @@ bool_t initMatrixRegister(calcRegister_t regist, uint16_t rows, uint16_t cols, b
   const size_t neededSize = (rows * cols) * (complex ? COMPLEX34_SIZE_IN_BLOCKS : REAL34_SIZE_IN_BLOCKS);
   // A block count past 0xFFFF is refused: reallocateRegister() takes it in a uint16_t, so a larger request reserves only its low 16 bits while the fill writes every
   // element. restoreRegister() makes the same test before it restores a matrix.
-  if((uint64_t)neededSize + TO_BLOCKS(sizeof(matrixHeader_t)) > 0xFFFFu) {
+  if(!MATRIX_DIMENSIONS_VALID(rows, cols) || (uint64_t)neededSize + TO_BLOCKS(sizeof(matrixHeader_t)) > 0xFFFFu) {
     return false;
   }
   reallocateRegister(regist, complex ? dtComplex34Matrix : dtReal34Matrix, neededSize, amNone);
@@ -2513,7 +2513,7 @@ static void copyAndZeroMatrixElements(void *src, void *dst, uint16_t srcRows, ui
 
 bool_t redimMatrixRegister(calcRegister_t regist, uint16_t rows, uint16_t cols, uint16_t dimMode) {
   const uint16_t origRows = REGISTER_MATRIX_HEADER(regist)->matrixRows, origCols = REGISTER_MATRIX_HEADER(regist)->matrixColumns;
-  if(regist == INVALID_VARIABLE) {
+  if(regist == INVALID_VARIABLE || !MATRIX_DIMENSIONS_VALID(rows, cols)) {
     return false;
   }
   else if(getRegisterDataType(regist) == dtReal34Matrix) {
@@ -3791,7 +3791,7 @@ void vectorAngle(const real34Matrix_t *y, const real34Matrix_t *x, real_t *radia
 void WP34S_LU_decomposition(const real34Matrix_t *matrix, real34Matrix_t *lu, uint16_t *p) {
   int i, j, k;
   int pvt;
-  real_t max, t, u, tolerance;
+  real_t max, t, u;
   real_t *tmpMat;
 
   const uint16_t m = matrix->header.matrixRows;
@@ -3819,8 +3819,6 @@ void WP34S_LU_decomposition(const real34Matrix_t *matrix, real34Matrix_t *lu, ui
     }
 
     if(lu->matrixElements) {
-      realCopy(const_1, &tolerance);
-      tolerance.exponent = 2 - ctxtReal75.digits;
       for(i = 0; i < n; i++) {
         for(j = 0; j < n; j++) {
           real34ToReal(lu->matrixElements + (i * n + j), &tmpMat[i * n + j]);
@@ -3877,7 +3875,7 @@ void WP34S_LU_decomposition(const real34Matrix_t *matrix, real34Matrix_t *lu, ui
             realCopy(&tmpMat[i * n + j], &t);
             realSubtract(&t, &max, &u, &ctxtReal75);
             realDivide(&u, &t, &max, &ctxtReal75); // condition number
-            if(realCompareAbsLessThan(&max, &tolerance)) {
+            if(errorBelowTolerance(&max, const_1, 2 - ctxtReal75.digits)) {
               realSetZero(&tmpMat[i * n + j]); // prevent ill-conditionedness (likely singular)
             }
             else {
@@ -3920,13 +3918,11 @@ void WP34S_LU_decomposition(const real34Matrix_t *matrix, real34Matrix_t *lu, ui
 static bool_t luCpxMat(cplx_t *tmpMat, uint16_t size, uint16_t *p, int32_t toleranceExponent, realContext_t *realContext) {
   int i, j, k;
   int pvt;
-  real_t max, t, u, tolerance;
+  real_t max, t, u;
   cplx_t prod, previous;
 
   const uint16_t n = size;
 
-  realCopy(const_1, &tolerance);
-  tolerance.exponent = toleranceExponent != 0 ? toleranceExponent : 2 - realContext->digits;  // an update cancelling below this fraction of its value is set to zero
   for(k = 0; k < n; k++) {
     /* Find the pivot row */
     pvt = k;
@@ -3974,7 +3970,7 @@ static bool_t luCpxMat(cplx_t *tmpMat, uint16_t size, uint16_t *p, int32_t toler
         complexMagnitude(&tmpMat[i * n + j], &t, realContext);
         complexMagnitude(&previous, &u, realContext);
         realDivide(&t, &u, &t, realContext); // condition number
-        if(realCompareAbsLessThan(&t, &tolerance)) {
+        if(errorBelowTolerance(&t, const_1, toleranceExponent != 0 ? toleranceExponent : 2 - realContext->digits)) {  // an update cancelling below this fraction of its value is set to zero
           realSetZero(&tmpMat[i * n + j].Real);      // prevent ill-conditionedness
           realSetZero(&tmpMat[i * n + j].Imag);
         }
@@ -4821,7 +4817,7 @@ cleanup:
 // Returns true if Y^2 - matrix is below ||matrix||_F * 1e-30
 static bool_t verifySqrtMatrix(const real34Matrix_t *inputReal,    const real34Matrix_t *resultReal, const complex34Matrix_t *inputComplex, const complex34Matrix_t *resultComplex) {
   complex34Matrix_t inputCopy = {0}, resultCopy = {0}, residual = {0};
-  real_t residualNorm, inputNorm, tolerance;
+  real_t residualNorm, inputNorm;
   real34_t residualNorm34, inputNorm34;
   const bool_t isComplex = (inputComplex != NULL);
   const uint16_t rows = isComplex ? inputComplex->header.matrixRows    : inputReal->header.matrixRows;
@@ -4851,8 +4847,7 @@ static bool_t verifySqrtMatrix(const real34Matrix_t *inputReal,    const real34M
       euclideanNormComplexMatrix(&inputCopy, 2, &inputNorm34);
       real34ToReal(&residualNorm34, &residualNorm);
       real34ToReal(&inputNorm34, &inputNorm);
-      realMultiply(&inputNorm, const_1e_30, &tolerance, &ctxtReal39);
-      verified = realCompareLessEqual(&residualNorm, &tolerance);
+      verified = errorAtOrBelowTolerance(&residualNorm, &inputNorm, -30);
       complexMatrixFree(&residual);
     }
   }
@@ -6969,7 +6964,7 @@ static bool_t calculateSymmetricEigenvalues(cplx_t *matrix, uint16_t size, realC
       }
     }
 
-    real_t offDiagonalMax, diagonalMax, magnitude, tolerance;
+    real_t offDiagonalMax, diagonalMax, magnitude;
     realSetZero(&offDiagonalMax);
     realSetZero(&diagonalMax);
     for(uint16_t row = 0; row < size; row++) {
@@ -6984,12 +6979,8 @@ static bool_t calculateSymmetricEigenvalues(cplx_t *matrix, uint16_t size, realC
         }
       }
     }
-    realCopy(&diagonalMax, &tolerance);
-    if(realIsZero(&tolerance)) {                                                              // a zero diagonal gives no scale, so the test falls back to one
-      realSetOne(&tolerance);
-    }
-    tolerance.exponent -= 60;
-    if(realCompareLessThan(&offDiagonalMax, &tolerance)) {
+    const real_t *diagonalScale = realIsZero(&diagonalMax) ? const_1 : &diagonalMax;          // a zero diagonal gives no scale, so the test falls back to one
+    if(errorBelowTolerance(&offDiagonalMax, diagonalScale, -60)) {
       for(uint16_t row = 0; row < size; row++) {                                              // rounding noise of the rotations, below the smallest input element
         if(realGetExponent(&matrix[row * size + row].Real) < smallestExponent - eigenNoiseThreshold) {
           realSetZero(&matrix[row * size + row].Real);

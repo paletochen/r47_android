@@ -1,6 +1,6 @@
 <!--
 Build examples.pdf from this file by running, from the c43 repository root:
-  sh tools/pgemu/build-pdf-example-file.sh
+  sh tools/md-to-pdf/build-pdf-example-file.sh tools/pgemu/examples.md
 It needs pandoc, xelatex and Ghostscript. The body font is TeX Gyre Heros and the page is cut to the
 ink plus a 5 mm border, the crop the application notes publish with. pandoc drops this comment from the PDF.
 -->
@@ -249,7 +249,7 @@ Refuses any block over 8192 bytes, and names the code that asked for it.
 
 - A program that keeps testing `KEY?` with no pause never lets a scripted key in. It stays busy, so it never sleeps, and a key goes in only while the firmware
   waits. The run then hits the instruction limit. Press the key during a `PAUSE` instead, where the program does wait.
-- `PAUSE 99` waits for a key for ever. A scripted run that reaches it never settles on its own. Use a short `PAUSE`, or let the program finish.
+- `PAUSE 99` waits for a key for ever. A scripted run that reaches it ends there once the script has no step left, and so does a run at a short `PAUSE`. Give a short `PAUSE` `wait` rounds to let the program go on after it.
 - To capture a program's own graphics, take the shot while the program is still running. Once it returns, the stack is painted back over the screen. A `SNAP` step
   inside the program, or the frame list, catches the graphics in time.
 - `--dmcp` runs DMCP's own screen code from the platform image. For C47's own screens the result is the same either way, so you need it only when the screen is one

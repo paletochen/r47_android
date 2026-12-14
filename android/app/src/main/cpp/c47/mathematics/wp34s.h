@@ -109,10 +109,10 @@
   void   WP34S_BigMod          (const real_t *x, const real_t *y, real_t *res, realContext_t *realContext);
   void   WP34S_Real34Remainder (const real_t *x, const real_t *y, real_t *res);
   void   mod2Pi                (const real_t *x, real_t *res, realContext_t *realContext);
-  bool_t WP34S_RelativeError   (const real_t *x, const real_t *y, const real_t *tol, realContext_t *realContext);
-  bool_t WP34S_AbsoluteError   (const real_t *x, const real_t *y, const real_t *tol, realContext_t *realContext);
-  bool_t WP34S_ComplexRelativeError (const cplx_t *x, const cplx_t *y, const real_t *tol, realContext_t *realContext);
-  bool_t WP34S_ComplexAbsError (const cplx_t *x, const cplx_t *y, const real_t *tol, realContext_t *realContext);
+  bool_t WP34S_RelativeError   (const real_t *x, const real_t *y, int32_t tolExponent, realContext_t *realContext);
+  bool_t WP34S_AbsoluteError   (const real_t *x, const real_t *y, int32_t tolExponent, realContext_t *realContext);
+  bool_t WP34S_ComplexRelativeError (const cplx_t *x, const cplx_t *y, int32_t tolExponent, realContext_t *realContext);
+  bool_t WP34S_ComplexAbsError (const cplx_t *x, const cplx_t *y, int32_t tolExponent, realContext_t *realContext);
   bool_t WP34S_BetaFraction    (const real_t *a, const real_t *b, const real_t *x, int32_t convergenceExponent, int32_t iterationMax, real_t *res, realContext_t *realContext);
   void   WP34S_GammaP          (const real_t *x, const real_t *a, real_t *res, realContext_t *realContext, bool_t upper, bool_t regularised);
   void   WP34S_Erf             (const real_t *x, real_t *res, realContext_t *realContext);

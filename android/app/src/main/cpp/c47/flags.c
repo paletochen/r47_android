@@ -61,7 +61,8 @@ TO_QSPI const uint16_t refreshStateFlags[] = {       //these flags need to updat
   FLAG_LARGELI, FLAG_alphaCAP, FLAG_2TO10, FLAG_AMORT_HP12C, FLAG_CPXPLOT, FLAG_IMPLOT, FLAG_SHOWX, FLAG_SHOWY,
   FLAG_PBOX, FLAG_PCURVE, FLAG_PCROS, FLAG_PPLUS, FLAG_PLINE, FLAG_SCALE,
   FLAG_VECT, FLAG_NVECT, FLAG_TOPHEX, FLAG_FGGR, FLAG_BOLD, FLAG_SIGZEROS,
-  FLAG_PRMS, FLAG_PINTG, FLAG_PDIFF, FLAG_PSHADE, FLAG_PL_2L, FLAG_AUTOVALID
+  FLAG_PRMS, FLAG_PINTG, FLAG_PDIFF, FLAG_PSHADE, FLAG_PL_2L, FLAG_AUTOVALID, FLAG_GRFRHS,
+  FLAG_SERCON
 };
 
 TO_QSPI const uint16_t clearStatusBarFlags[] = {       //these flags need to clear the statusbar and start SB again
@@ -259,6 +260,19 @@ doInteractionFlags:
 
     case FLAG_TDM24:
               timeSetSystemTimeFormat(action);
+              break;
+
+    case FLAG_SERCON:
+              serialConsoleApply();
+              #if defined(SERIAL_CONSOLE_AVAILABLE)
+                if(getSystemFlag(FLAG_SERCON) && !serialConsoleIsOn()) {
+                  _clearSystemFlag(FLAG_SERCON);  // SERIO_IS_ENABLED is still 0: in the simulator the port could not be opened, or there is no free memory
+                  displayCalcErrorMessage(ERROR_IO, ERR_REGISTER_LINE);
+                  #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+                    moreInfoOnError("In function systemFlagAction:", "the serial console port did not start.", NULL, NULL);
+                  #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+                }
+              #endif // SERIAL_CONSOLE_AVAILABLE
               break;
 
     default: break;
@@ -781,6 +795,7 @@ TO_QSPI const uint16_t flipFlags[] = {                   // Flags that have HP42
   FLAG_SPCRES,
   FLAG_ERPN,
   FLAG_TOPFX,
+  FLAG_SERCON,
   FLAG_M_ALL,
   FLAG_CARRY,
   FLAG_OVERFLOW,
@@ -813,7 +828,8 @@ TO_QSPI const uint16_t flipFlags[] = {                   // Flags that have HP42
   FLAG_FGGR,
   FLAG_TRACE,
   FLAG_NORM,
-  FLAG_AUTOVALID
+  FLAG_AUTOVALID,
+  FLAG_GRFRHS
 };
 
 

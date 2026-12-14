@@ -85,6 +85,7 @@
 #define OPTION_IR_PRINTING             //                   // Enable printing everywhere
 #define OPTION_STRUCTURED_PGM          //                   // STRUCT: IF/ELSE/ENDIF, DO/WHILE/ENDDO, FOR/NEXT, REPEAT/UNTIL; 63 nesting levels, 18 FOR loops, 255 numbers
 #define OPTION_EEX_PREFIX              //                   // EEX SI prefix menu on the EEX key in NIM, and the centi deci deca hecto items
+#define OPTION_SERCON                  //                   // USB menu: S.CON system flag, S.MOD, S.MOD#, S.SEND, S.RCV, S.SENDb, S.SENDp, S.RCVp, →LCD, →KEY, →PRT, →IR: the serial console, and the requests V, X and M from the PC on channel 3
 
 #undef  OPTION_VECTOR_EDIT  //NOT AN OPTION. TEST, TO REMOVE, TO PHASE OUT. Enable vector editing in matrix editor: to be removed altogether?
 
@@ -228,7 +229,7 @@
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑ 22096 bytes // (1) Without Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
     #define OPTION_DIST_B                // ☑ 16648 bytes // (2) Without Cauch, chi2, Expon, Weibl, Logis, t: 24 items, submenus CAUCH CHI2 EXPON WEIBL LOGIS T; +DIST_C
-    #define OPTION_DIST_C                // ☑  9568 bytes // (3) Without F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
+    #define OPTION_DIST_C                // ☑ 17272 bytes // (3) Without F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
     #define OPTION_DIST_D                // ☑  3256 bytes // (4) Without GEV, Prto, Prto2, Unfm, DisU: 20 items, submenus GEV PARETO UNIFORM DISUNIFORM
             #undef  OPTION_TVM_FORMULAS  // ☑  2744 bytes // Use TVM analytical formulas where possible
             #undef  OPTION_TVM_NEWTON    // ☑  2128 bytes // Use TVM additional newton raphson in the brent solver for tvm where possible
@@ -247,7 +248,7 @@
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑  9264 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
     #define OPTION_DIST_B                // ☑  7080 bytes // Without (2) Cauch, chi2, Expon, Weibl, Logis, t: 24 items, submenus CAUCH CHI2 EXPON WEIBL LOGIS T; +DIST_C
-            #undef  OPTION_DIST_C        // ✓  9624 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
+            #undef  OPTION_DIST_C        // ✓ 17336 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
             #undef  OPTION_DIST_D        // ✓  3280 bytes // Without (4) GEV, Prto, Prto2, Unfm, DisU: 20 items, submenus GEV PARETO UNIFORM DISUNIFORM
             #undef  OPTION_TVM_FORMULAS  // ✓  2744 bytes // Use TVM analytical formulas where possible
             #undef  OPTION_TVM_NEWTON    // ✓  2032 bytes // Use TVM additional newton raphson in the brent solver for tvm where possible
@@ -266,7 +267,7 @@
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑  2200 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
             #undef  OPTION_DIST_B        // ✓  7136 bytes // Without (2) Cauch, chi2, Expon, Weibl, Logis, t: 24 items, submenus CAUCH CHI2 EXPON WEIBL LOGIS T; +DIST_C
-            #undef  OPTION_DIST_C        // ✓  9624 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
+            #undef  OPTION_DIST_C        // ✓ 17336 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
             #undef  OPTION_DIST_D        // ✓  3280 bytes // Without (4) GEV, Prto, Prto2, Unfm, DisU: 20 items, submenus GEV PARETO UNIFORM DISUNIFORM
     #define OPTION_TVM_FORMULAS          // ☑  2744 bytes // Use TVM analytical formulas where possible
     #define OPTION_TVM_NEWTON            // ☑  2088 bytes // Use TVM additional newton raphson in the brent solver for tvm where possible
@@ -290,7 +291,7 @@
             #undef  OPTION_DISTRIBUTIONS // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
             #undef  OPTION_DIST_NORMAL   // ✓  2000 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
             #undef  OPTION_DIST_B        // ✓  7136 bytes // Without (2) Cauch, chi2, Expon, Weibl, Logis, t: 24 items, submenus CAUCH CHI2 EXPON WEIBL LOGIS T; +DIST_C
-            #undef  OPTION_DIST_C        // ✓  9624 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
+            #undef  OPTION_DIST_C        // ✓ 17336 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
             #undef  OPTION_DIST_D        // ✓  3280 bytes // Without (4) GEV, Prto, Prto2, Unfm, DisU: 20 items, submenus GEV PARETO UNIFORM DISUNIFORM
             #undef  OPTION_TVM_FORMULAS  // ✓  2744 bytes // Use TVM analytical formulas where possible
             #undef  OPTION_TVM_NEWTON    // ✓  2032 bytes // Use TVM additional newton raphson in the brent solver for tvm where possible
@@ -318,6 +319,7 @@
     #define OPTION_MOREGRAPHICS          // ✓  7080 bytes // Without More graphics (full plot from memory)
     #define OPTION_HP35                  // ✓    88 bytes // Without config file activations only. Not complete removal
     #define OPTION_DEVPROFILES           // ✓   360 bytes // Without any dev profile shortcuts, and no JM, RJ & HP35
+    #define OPTION_SERCON                // ✓   600 bytes // USB menu, S.CON, S.MOD, S.MOD#, S.SEND, S.RCV, S.SENDb, S.SENDp, S.RCVp, →LCD, →KEY, →PRT, →IR: DMCP5 serial console. Package 4 has no console, so the five send and receive functions show an I/O error
             #undef  OPTION_SAMPLEPGMS    // ✓   200 bytes // All hardware without Load programming sample programs testPgms
     #define OPTION_STOPWATCH             // ✓  1432 bytes // Without STOPW
     #define OPTION_EDIT_X                // ✓  1560 bytes // Without number editing in X-register. Not complete EDIT removal.
@@ -392,11 +394,11 @@
 #endif // OPTION_DIST_B
 
 #if defined(OPTION_DIST_C)       // one knot, shared discrete solvers
-  #define OPTION_DIST_BINOM      // 17008 bytes for the six of group 3 together. None of them comes out on its own: WP34S_Qf_Newton in f.c and
-  #define OPTION_DIST_F          //       WP34S_qf_discrete_final in geometric.c are shared solvers that call the density and the distribution of
-  #define OPTION_DIST_GEOM       //       each one by name, and f.c and negBinom.c call each other. Splitting group 3 means giving those two
-  #define OPTION_DIST_HYPER      //       solvers the density and the distribution as arguments, which is a code change and not an option change.
-  #define OPTION_DIST_NBIN       //
+  #define OPTION_DIST_BINOM      // 17272 bytes for the six of group 3 together. None of them comes out on its own: WP34S_Qf_Newton in f.c and
+  #define OPTION_DIST_F          //       WP34S_qf_discrete_final in geometric.c are shared solvers: the first calls the density and the distribution of binomial and
+  #define OPTION_DIST_GEOM       //       negative binomial by name, the second the distribution of each discrete one, and f.c and negBinom.c call each other.
+  #define OPTION_DIST_HYPER      //       Splitting group 3 means giving those two solvers the density and the distribution as arguments, which is a code change and
+  #define OPTION_DIST_NBIN       //       not an option change.
   #define OPTION_DIST_POISS      //
 #endif // OPTION_DIST_C
 
@@ -427,7 +429,7 @@
   #undef OPTION_DIST_GEOM
 #endif // !OPTION_DIST_F || !OPTION_DIST_NBIN
 
-#if !defined(OPTION_DIST_HYPER) || !defined(OPTION_DIST_POISS) || !defined(OPTION_DIST_BINOM) || !defined(OPTION_DIST_GEOM)  // the solvers name all six
+#if !defined(OPTION_DIST_HYPER) || !defined(OPTION_DIST_POISS) || !defined(OPTION_DIST_BINOM) || !defined(OPTION_DIST_GEOM)  // the solvers name the five discrete ones
   #undef OPTION_DIST_HYPER
   #undef OPTION_DIST_POISS
   #undef OPTION_DIST_BINOM
@@ -1156,8 +1158,10 @@
 #define FLAG_M_ALL                            0x8072 //50
 #define FLAG_PL_2L                            0x8073 //51
 #define FLAG_TOPFX                            0x8074 //52
+#define FLAG_GRFRHS                           0x8075 //53
+#define FLAG_SERCON                           0x8076 //54
 
-#define NUMBER_OF_SYSTEM_FLAGS                 64+52 // We can have a maximum of 128 system flags
+#define NUMBER_OF_SYSTEM_FLAGS                 64+54 // We can have a maximum of 128 system flags
 
                                                      // only used as bit count for setting change detection
 #define SETTING_AMODE                         0x0080 // current angle mode
@@ -2089,6 +2093,8 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 #define TI_FIN_ROUNDING_MODE                     155  // X prefixed
 #define TI_FIN_ROUNDING_MODE_ONLY                156  // X line blanked
 #define TI_FINISH                                157
+#define TI_USB_MODE                              158  // X prefixed
+#define TI_USB_MODE_ONLY                         159  // X line blanked
 
 #define SET_TI_TRUE_FALSE(condition)               do { temporaryInformation = TI_FALSE + (condition); } while(0) // TI_TRUE must be TI_FALSE + 1
 

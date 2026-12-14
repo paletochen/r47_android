@@ -721,7 +721,8 @@ void drawBattery(uint16_t voltage);
       return;
     }
     if(didSystemFlagChange(SETTING_SIOICON)) {
-      showStringAndClear(serialIOIconEnabled ? STD_SERIAL_IO : "", &standardFont, X_SERIAL_IO, 0, X_PRINTER - X_SERIAL_IO, 20, vmNormal, true, false );
+      showStringAndClear(serialIOIconEnabled ? STD_SERIAL_IO : "", &standardFont, X_SERIAL_IO, 0, X_USER_MODE - X_SERIAL_IO, 20, vmNormal, true, false );  // X_PRINTER is X_SERIAL_IO
+      force_SBrefresh(force);
     }
   }
 

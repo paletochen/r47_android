@@ -7,7 +7,7 @@
 # There is no window toolkit to hand and installing one is the user's decision, so the display goes out as a picture over http and the keys come back the same way.
 # Everything here is the standard library.
 #
-# The emulator runs in the main thread and never stops: sys_sleep, which is where the firmware waits for a key, and key_empty, which is how a long computation tests for
+# The emulator runs in the main thread and never stops: sys_sleep and the sys_delay of a PAUSE, which are where the firmware waits for a key, and key_empty, which is how a long computation tests for
 # EXIT, take whatever the page has sent. The server runs in a thread of its own and only touches two things, a queue of key codes and the last frame, both behind one
 # lock.
 

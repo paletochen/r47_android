@@ -16,17 +16,17 @@ typedef enum {
 static int _realAgm(AGM_MODE mode, const real_t *a, const real_t *b, real_t *c, real_t *res, real_t *_a, real_t *_b, size_t _sz, realContext_t *realContext) {
   real_t aReal, bReal, cReal;
   real_t cCoeff;
-  const real_t *tol;
+  int32_t tol;
   int n = 0;
 
   if(realContext->digits <= 39) {
-    tol = const_1e_37;
+    tol = -37;
   }
   else if(realContext->digits <= 51) {
-    tol = const_1e_49;
+    tol = -49;
   }
   else {
-    tol = const_1e_71;
+    tol = -71;
   }
 
   realCopy(a, &aReal);
@@ -75,17 +75,17 @@ static int _complexAgm(AGM_MODE mode, const cplx_t *a0, const cplx_t *b0, cplx_t
   cplx_t a, b, c;
   real_t aArg, bArg, cArg;
   real_t cCoeff;
-  const real_t *tol;
+  int32_t tol;
   int n = 0;
 
   if(realContext->digits <= 39) {
-    tol = const_1e_37;
+    tol = -37;
   }
   else if(realContext->digits <= 51) {
-    tol = const_1e_49;
+    tol = -49;
   }
   else {
-    tol = const_1e_71;
+    tol = -71;
   }
 
   realCopy(&a0->Real, &a.Real);

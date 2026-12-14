@@ -332,6 +332,9 @@ static bool_t dataFileMode = false;
 // clears lastErrorCode.
 static bool_t shortIntegerRefused = false;
 
+// True when a matrix of the file has a dimension outside 1 to 4095: the entry is skipped, and the error is displayed at the end of the load as for a short integer.
+static bool_t matrixRefused = false;
+
 #if (EXTRA_INFO_ON_CALC_ERROR == 1)
   static uint32_t restoredLine;  // the line of the file the last restored byte is on
   static char     restoredByte;  // the last restored byte
@@ -357,6 +360,7 @@ static uint32_t restore(void *buffer, uint32_t size) {
 
 static void startRestore(void) {
   shortIntegerRefused = false;
+  matrixRefused = false;
   #if (EXTRA_INFO_ON_CALC_ERROR == 1)
     restoredLine = 1;
     restoredByte = 0;
@@ -387,6 +391,13 @@ static uint8_t toUint8(const char *str) {
 
 static uint16_t toUint16(const char *str) {
   return (uint16_t)strtoul(str, NULL, 10);
+}
+
+// A matrix dimension of a file. A number past 0xFFFF is returned as 0xFFFF, which restoreRegister() refuses: its low 16 bits can be a dimension of 1 to 4095.
+static uint16_t toDimension(const char *str) {
+  const unsigned long dimension = strtoul(str, NULL, 10);
+
+  return dimension > 0xFFFF ? 0xFFFF : (uint16_t)dimension;
 }
 
 static uint32_t toUint32(const char *str) {
@@ -612,7 +623,7 @@ _Static_assert(sizeof(aimBuffer1) >= sizeof("Cplx" ":MULTPI" "p"), "aimBuffer1 t
       case dtTime: {
         if(dataFileMode) {
           copySourceRegisterToDestRegister(regist, TEMP_REGISTER_1);
-          fnFrom_msRegister(TEMP_REGISTER_1);                                    // dtTime -> HHMMSS-coded real, in place, so the live register is untouched
+          fnFrom_msRegister(TEMP_REGISTER_1, true);                              // dtTime -> HHMMSS-coded real, in place, so the live register is untouched
           real34ToString(REGISTER_REAL34_DATA(TEMP_REGISTER_1), tmpRegisterString);
           strcpy(aimBuffer1, "THMS");
         }
@@ -1295,6 +1306,9 @@ void doSave(uint16_t saveType) {
         #if defined(OPTION_ATEXT_FONTS)
           sprintf(tmpString, "graFont\n%"                    PRIu8  "\n",     graFont);                      save(tmpString, strlen(tmpString));
         #endif // OPTION_ATEXT_FONTS
+        #if defined(OPTION_SERCON)
+          sprintf(tmpString, "usbMode\n%"                    PRIu8  "\n",     usbMode);                      save(tmpString, strlen(tmpString));
+        #endif // OPTION_SERCON
         sprintf(tmpString, "longPressFactor\n%"            PRId16 "\n",     longPressFactor);              save(tmpString, strlen(tmpString));
         sprintf(tmpString, "doublePressFactor\n%"          PRId16 "\n",     doublePressFactor);            save(tmpString, strlen(tmpString));
         sprintf(tmpString, "lastDenominator\n%"            PRIu32 "\n",     lastDenominator);              save(tmpString, strlen(tmpString));
@@ -1918,12 +1932,22 @@ int64_t stringToInt64(const char *str) {
 
       numOfCols = skip_word(value);
       *(numOfCols++) = 0;
-      rows = toUint16(value);
-      cols = toUint16(numOfCols);
+      rows = toDimension(value);
+      cols = toDimension(numOfCols);
       // A register's data size is a uint16_t block count. Refuse file-supplied dimensions that would overflow it, or reallocateRegister would truncate the size,
       // under-allocate, and restoreMatrixData would write out of bounds.
       if((uint64_t)rows * cols * REAL34_SIZE_IN_BLOCKS + TO_BLOCKS(sizeof(matrixHeader_t)) > 0xFFFFu) {
         rows = cols = 0;
+      }
+      if(!MATRIX_DIMENSIONS_VALID(rows, cols)) {
+        matrixRefused = true;
+        #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+          sprintf(errorMessage, "matrix of %.10s x %.10s refused for register %d, a dimension must be from 1 to 4095!", value, numOfCols, (int)regist);
+          sprintf(errorMessage + ERROR_MESSAGE_LENGTH/2, "line %" PRIu32 " of the file:", restoredLine);
+          moreInfoOnError("In function restoreRegister:", errorMessage + ERROR_MESSAGE_LENGTH/2, errorMessage, NULL);
+        #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+        skipMatrixElements((uint32_t)rows * cols, false);                        // the count skipMatrixData() skips: the next entry is read from its own line
+        return false;
       }
       if(!reallocateRegister(regist, dtReal34Matrix, REAL34_SIZE_IN_BLOCKS * rows * cols, tag)) {
         skipMatrixElements((uint32_t)rows * cols, false);                        // value is gone: the error display writes tmpString
@@ -1941,11 +1965,21 @@ int64_t stringToInt64(const char *str) {
 
       numOfCols = skip_word(value);
       *(numOfCols++) = 0;
-      rows = toUint16(value);
-      cols = toUint16(numOfCols);
+      rows = toDimension(value);
+      cols = toDimension(numOfCols);
       // See the dtReal34Matrix branch: refuse dimensions that would overflow the uint16_t register data size and cause an out-of-bounds restore write.
       if((uint64_t)rows * cols * COMPLEX34_SIZE_IN_BLOCKS + TO_BLOCKS(sizeof(matrixHeader_t)) > 0xFFFFu) {
         rows = cols = 0;
+      }
+      if(!MATRIX_DIMENSIONS_VALID(rows, cols)) {
+        matrixRefused = true;
+        #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+          sprintf(errorMessage, "matrix of %.10s x %.10s refused for register %d, a dimension must be from 1 to 4095!", value, numOfCols, (int)regist);
+          sprintf(errorMessage + ERROR_MESSAGE_LENGTH/2, "line %" PRIu32 " of the file:", restoredLine);
+          moreInfoOnError("In function restoreRegister:", errorMessage + ERROR_MESSAGE_LENGTH/2, errorMessage, NULL);
+        #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+        skipMatrixElements((uint32_t)rows * cols, true);
+        return false;
       }
       if(!reallocateRegister(regist, dtComplex34Matrix, COMPLEX34_SIZE_IN_BLOCKS * rows * cols, tag)) {
         skipMatrixElements((uint32_t)rows * cols, true);                         // value is gone: the error display writes tmpString
@@ -2033,6 +2067,88 @@ int64_t stringToInt64(const char *str) {
   }
 
 
+  #if defined(OPTION_SERCON)
+    const char *registerToTypedLine(calcRegister_t regist, const char **value) {
+      registerToSaveString(regist, !isXFN);
+      *value = tmpRegisterString;
+      return aimBuffer1;
+    }
+
+
+    void matrixElementToTypedLine(calcRegister_t regist, uint32_t element, char *line) {
+      if(getRegisterDataType(regist) == dtReal34Matrix) {
+        real34ToString(REGISTER_REAL34_MATRIX_ELEMENTS(regist) + element, line);
+      }
+      else {
+        real34ToString(VARIABLE_REAL34_DATA(REGISTER_COMPLEX34_MATRIX_ELEMENTS(regist) + element), line);
+        strcat(line, " ");
+        real34ToString(VARIABLE_IMAG34_DATA(REGISTER_COMPLEX34_MATRIX_ELEMENTS(regist) + element), line + strlen(line));
+      }
+    }
+
+
+    bool_t typedLineToRegister(calcRegister_t regist, char *line, uint32_t *elements) {
+      static const char typeTags[] = "Real" "Time" "Date" "LonI" "Stri" "ShoI" "Cplx" "Rema" "Cxma";  // Type tags of the values a stack register can contain, as in the state file
+      char *value = line;
+      bool_t known = false;
+
+      while(*value != ' ' && *value != 0) {
+        value++;
+      }
+      if(*value == 0 || value - line < 4 || value - line > 15 || (value - line > 4 && line[4] != ':')) {
+        return false;
+      }
+      *(value++) = 0;
+      for(uint32_t i = 0; i < sizeof(typeTags) - 1; i += 4) {
+        if(strncmp(line, typeTags + i, 4) == 0) {
+          known = true;
+        }
+      }
+      if(!known) {
+        return false;
+      }
+      if(strncmp(line, "ShoI", 4) == 0) {                                      // restoreRegister() accepts any base, so the base after '#' or the space is checked here: 2 to 16
+        char *base = strchr(value, '#') ? strchr(value, '#') + 1 : next_word(value);
+        if(toUint32(base) < 2 || toUint32(base) > 16) {
+          return false;
+        }
+      }
+
+      lastErrorCode = ERROR_NONE;
+      bool_t matrix = restoreRegister(regist, line, value);
+      if(lastErrorCode != ERROR_NONE) {
+        return false;
+      }
+      *elements = 0;
+      if(matrix) {
+        *elements = (uint32_t)REGISTER_MATRIX_HEADER(regist)->matrixRows * REGISTER_MATRIX_HEADER(regist)->matrixColumns;
+        if(*elements == 0) {                                                   // restoreRegister() refused the dimensions, or the matrix is 0 by n
+          return false;
+        }
+      }
+      return true;
+    }
+
+
+    void typedLineToMatrixElement(calcRegister_t regist, uint32_t element, char *line) {
+      if(getRegisterDataType(regist) == dtReal34Matrix) {
+        stringToReal34(line, REGISTER_REAL34_MATRIX_ELEMENTS(regist) + element);
+      }
+      else {
+        char *imaginaryPart = skip_word(line);
+        if(*imaginaryPart != 0) {
+          *(imaginaryPart++) = 0;
+          stringToReal34(imaginaryPart, VARIABLE_IMAG34_DATA(REGISTER_COMPLEX34_MATRIX_ELEMENTS(regist) + element));
+        }
+        else {
+          real34SetZero(VARIABLE_IMAG34_DATA(REGISTER_COMPLEX34_MATRIX_ELEMENTS(regist) + element));
+        }
+        stringToReal34(line, VARIABLE_REAL34_DATA(REGISTER_COMPLEX34_MATRIX_ELEMENTS(regist) + element));
+      }
+    }
+  #endif // OPTION_SERCON
+
+
   static void skipMatrixData(char *type, char *value) {
     uint16_t rows, cols;
     char *numOfCols;
@@ -2040,8 +2156,8 @@ int64_t stringToInt64(const char *str) {
     if(strcmp(type, "Rema") == 0 || strcmp(type, "Cxma") == 0) {
       numOfCols = skip_word(value);
       *(numOfCols++) = 0;
-      rows = toUint16(value);
-      cols = toUint16(numOfCols);
+      rows = toDimension(value);
+      cols = toDimension(numOfCols);
       // Mirror restoreRegister()'s rejection of dimensions that overflow the uint16_t register data size: restoreMatrixData() reads no elements for such an entry,
       // so skip none either (same file position) - and unclamped, the rows * cols products below would overflow int.
       if((uint64_t)rows * cols * (strcmp(type, "Cxma") == 0 ? COMPLEX34_SIZE_IN_BLOCKS : REAL34_SIZE_IN_BLOCKS) + TO_BLOCKS(sizeof(matrixHeader_t)) > 0xFFFFu) {
@@ -2907,6 +3023,14 @@ int64_t stringToInt64(const char *str) {
               graFontCheck();
             }
           #endif // OPTION_ATEXT_FONTS
+          #if defined(OPTION_SERCON)
+            else if(strcmp(aimBuffer, "usbMode") == 0) {
+              usbMode = toUint8(tmpString);
+              if(usbMode > USBMOD_MAX) {
+                usbMode = USBMOD_DEFAULT;
+              }
+            }
+          #endif // OPTION_SERCON
           else if(strcmp(aimBuffer, "longPressFactor") == 0) {
             longPressFactor = toInt16(tmpString);
             if(longPressFactor < -6000 || longPressFactor > 5000) {
@@ -3277,6 +3401,9 @@ static void doLoadDataFile(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d
   if(shortIntegerRefused) {
     displayCalcErrorMessage(ERROR_INVALID_INTEGER_INPUT, ERR_REGISTER_LINE);
   }
+  else if(matrixRefused) {
+    displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+  }
   temporaryInformation = (lastErrorCode == ERROR_NONE ? TI_DATA_LOADED : TI_NO_INFO);
 
   screenUpdatingMode = SCRUPD_AUTO;
@@ -3452,6 +3579,9 @@ void doLoad(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d, uint16_t load
   else if(shortIntegerRefused) {
     displayCalcErrorMessage(ERROR_INVALID_INTEGER_INPUT, ERR_REGISTER_LINE);
   }
+  else if(matrixRefused) {
+    displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+  }
 
   // The PROGRAMS section is applied in place, so a file claiming a label name longer than MAX_LABEL_NAME_LENGTH leaves nothing to roll back to.
   // Clear the program area to an empty .END. and report the file as corrupt. fnClPAll also removes all XEQ key assignments, the right scope once every label is gone.
@@ -3549,6 +3679,9 @@ void doLoad(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d, uint16_t load
       temporaryInformation = TI_NO_INFO;                                         // the error is displayed instead of the confirmation
     }
     cachedDynamicMenu = 0;
+    if(loadMode == LM_ALL || loadMode == LM_SYSTEM_STATE) {
+      serialConsoleApply();
+    }
 }
 
 

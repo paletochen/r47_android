@@ -1695,6 +1695,10 @@ void parseEquation(uint16_t equationId, uint16_t parseMode, char *buffer, char *
           real34SetZero(PARSER_LEFT_VALUE_IMAG);
           strPtr += stringByteLength(strPtr);
         }
+        else if(buffer[0] == '=' && eqnDrawRhsOnly && parseMode == EQUATION_PARSER_XEQ) {   //Draw takes its value from the right hand side: the left hand side value is zeroed
+          real34SetZero(PARSER_LEFT_VALUE_REAL);
+          real34SetZero(PARSER_LEFT_VALUE_IMAG);
+        }
         bufPtr = buffer;
         buffer[0] = 0;
         pointerInFormula = strPtr;

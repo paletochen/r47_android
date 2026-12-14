@@ -168,8 +168,6 @@
     }
   }
 
-  static bool_t qfDiscreteBelow(uint16_t dist, const real_t *r, const real_t *p, const real_t *i, const real_t *j, const real_t *k);
-
   void WP34S_Qf_Geom(const real_t *x, const real_t *p0, real_t *res, realContext_t *realContext) {
     real_t p, q;
 
@@ -200,7 +198,7 @@
   /********************************************//**
    * \brief Returns true when the CDF of a discrete distribution at r is below p.
    ***********************************************/
-  static bool_t qfDiscreteBelow(uint16_t dist, const real_t *r, const real_t *p, const real_t *i, const real_t *j, const real_t *k) {
+  bool_t qfDiscreteBelow(uint16_t dist, const real_t *r, const real_t *p, const real_t *i, const real_t *j, const real_t *k) {
     realContext_t tieContext = ctxtReal51;
     real_t q;
 

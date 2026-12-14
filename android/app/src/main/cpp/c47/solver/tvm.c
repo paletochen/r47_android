@@ -597,7 +597,8 @@ int calculateCPER(const real_t *pv,
   // Iterative solution for CPER/a
   // Equation: (1 + (I%/a/100)/CPER)^(CPER/PPER) - 1 = ip
 
-  stringToReal("1e-36", &tolerance, &ctxtTvm);
+  realSetOne(&tolerance);
+  tolerance.exponent = -36;
 
   // Initial guess: CPER/a = PPER/a
   realCopy(paymentPerYear, compoundPerYear);

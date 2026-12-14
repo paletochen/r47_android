@@ -1659,6 +1659,7 @@ void test_battery_and_disk_info(void) {
     #endif // !defined(TI_DISK_INFO)
     TEST_ASSERT(TI_DISK_INFO == 254, "TI_DISK_INFO must equal 254 across core and HAL translation units");
     TEST_ASSERT(TI_DISK_INFO > TI_AER, "TI_DISK_INFO must stay above upstream TI_AER");
+    TEST_ASSERT(TI_DISK_INFO > TI_USB_MODE_ONLY, "TI_DISK_INFO must stay above upstream TI_USB_MODE_ONLY");
 
     extern void fnBatteryVoltage(uint16_t unused);
     extern void fnDiskInfo(uint16_t unused);
@@ -3699,7 +3700,11 @@ static void runMatrixPasteBlockBoundsChecks(void) {
   TEST_ASSERT(!isMatrixBlockCountValid(0UL, 1UL, true), "0x1 complex matrix must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(1UL, 0UL, true), "1x0 complex matrix must be rejected");
 
-  // 2. Dimensions exceeding 0xFFFFu and 64-bit wraparound inputs are rejected.
+  // 2. Dimensions exceeding the 12-bit 4095 field limit, 0xFFFFu, and 64-bit wraparound inputs are rejected.
+  TEST_ASSERT(!isMatrixBlockCountValid(4096UL, 1UL, false), "4096x1 real matrix (exceeding 12-bit field) must be rejected");
+  TEST_ASSERT(!isMatrixBlockCountValid(1UL, 4096UL, false), "1x4096 real matrix (exceeding 12-bit field) must be rejected");
+  TEST_ASSERT(!isMatrixBlockCountValid(4096UL, 1UL, true), "4096x1 complex matrix (exceeding 12-bit field) must be rejected");
+  TEST_ASSERT(!isMatrixBlockCountValid(1UL, 4096UL, true), "1x4096 complex matrix (exceeding 12-bit field) must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(0xFFFFUL, 1UL, false), "65535x1 real matrix (262141 blocks) must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(0x10000UL, 1UL, false), "65536x1 real matrix must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(1UL, 0x10000UL, false), "1x65536 real matrix must be rejected");
@@ -3711,24 +3716,33 @@ static void runMatrixPasteBlockBoundsChecks(void) {
   TEST_ASSERT(!isMatrixBlockCountValid(ULONG_MAX, 1UL, false), "ULONG_MAXx1 real matrix must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(ULONG_MAX, ULONG_MAX, true), "ULONG_MAXxULONG_MAX complex matrix must be rejected");
 
-  // 3. Real matrix exact uint16_t block boundaries (rows * cols * 4 + 1 <= 65535).
+  // 3. Real matrix 12-bit dimension and uint16_t block boundaries (rows, cols <= 4095 and rows * cols * 4 + 1 <= 65535).
   TEST_ASSERT(isMatrixBlockCountValid(1UL, 1UL, false), "1x1 real matrix (5 blocks) must be valid");
   TEST_ASSERT(isMatrixBlockCountValid(127UL, 127UL, false), "127x127 real matrix (64517 blocks) must be valid");
   TEST_ASSERT(isMatrixBlockCountValid(129UL, 127UL, false), "129x127 real matrix (65533 blocks) must be valid");
-  TEST_ASSERT(isMatrixBlockCountValid(16383UL, 1UL, false), "16383x1 real matrix (65533 blocks) must be valid");
-  TEST_ASSERT(isMatrixBlockCountValid(1UL, 16383UL, false), "1x16383 real matrix (65533 blocks) must be valid");
+  TEST_ASSERT(isMatrixBlockCountValid(4095UL, 1UL, false), "4095x1 real matrix (16381 blocks) must be valid");
+  TEST_ASSERT(isMatrixBlockCountValid(1UL, 4095UL, false), "1x4095 real matrix (16381 blocks) must be valid");
+  TEST_ASSERT(isMatrixBlockCountValid(4095UL, 4UL, false), "4095x4 real matrix (65521 blocks) must be valid");
+  TEST_ASSERT(!isMatrixBlockCountValid(4095UL, 5UL, false), "4095x5 real matrix (81901 blocks) must be rejected");
+  TEST_ASSERT(!isMatrixBlockCountValid(4095UL, 4095UL, false), "4095x4095 real matrix must be rejected");
+  TEST_ASSERT(!isMatrixBlockCountValid(16383UL, 1UL, false), "16383x1 real matrix (exceeding 4095 rows) must be rejected");
+  TEST_ASSERT(!isMatrixBlockCountValid(1UL, 16383UL, false), "1x16383 real matrix (exceeding 4095 cols) must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(16384UL, 1UL, false), "16384x1 real matrix (65537 blocks) must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(1UL, 16384UL, false), "1x16384 real matrix (65537 blocks) must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(128UL, 128UL, false), "128x128 real matrix (65537 blocks) must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(200UL, 200UL, false), "200x200 real matrix (160001 blocks) must be rejected");
 
-  // 4. Complex matrix exact uint16_t block boundaries (rows * cols * 8 + 1 <= 65535).
+  // 4. Complex matrix 12-bit dimension and uint16_t block boundaries (rows, cols <= 4095 and rows * cols * 8 + 1 <= 65535).
   TEST_ASSERT(isMatrixBlockCountValid(1UL, 1UL, true), "1x1 complex matrix (9 blocks) must be valid");
   TEST_ASSERT(isMatrixBlockCountValid(90UL, 90UL, true), "90x90 complex matrix (64801 blocks) must be valid");
   TEST_ASSERT(isMatrixBlockCountValid(91UL, 91UL, false), "91x91 real matrix (33125 blocks) must be valid");
   TEST_ASSERT(!isMatrixBlockCountValid(91UL, 91UL, true), "91x91 complex matrix (66249 blocks) must be rejected");
-  TEST_ASSERT(isMatrixBlockCountValid(8191UL, 1UL, true), "8191x1 complex matrix (65529 blocks) must be valid");
-  TEST_ASSERT(isMatrixBlockCountValid(1UL, 8191UL, true), "1x8191 complex matrix (65529 blocks) must be valid");
+  TEST_ASSERT(isMatrixBlockCountValid(4095UL, 1UL, true), "4095x1 complex matrix (32761 blocks) must be valid");
+  TEST_ASSERT(isMatrixBlockCountValid(1UL, 4095UL, true), "1x4095 complex matrix (32761 blocks) must be valid");
+  TEST_ASSERT(isMatrixBlockCountValid(4095UL, 2UL, true), "4095x2 complex matrix (65521 blocks) must be valid");
+  TEST_ASSERT(!isMatrixBlockCountValid(4095UL, 3UL, true), "4095x3 complex matrix (98281 blocks) must be rejected");
+  TEST_ASSERT(!isMatrixBlockCountValid(8191UL, 1UL, true), "8191x1 complex matrix (exceeding 4095 rows) must be rejected");
+  TEST_ASSERT(!isMatrixBlockCountValid(1UL, 8191UL, true), "1x8191 complex matrix (exceeding 4095 cols) must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(8192UL, 1UL, true), "8192x1 complex matrix (65537 blocks) must be rejected");
   TEST_ASSERT(!isMatrixBlockCountValid(1UL, 8192UL, true), "1x8192 complex matrix (65537 blocks) must be rejected");
 
@@ -3741,6 +3755,22 @@ static void runMatrixPasteBlockBoundsChecks(void) {
               "200x200 matrix paste must report ERROR_NOT_ENOUGH_MEMORY_FOR_NEW_MATRIX");
   TEST_ASSERT(mock_realloc_call_count == 0 && mock_lift_stack_count == 0,
               "Oversized real matrix paste must neither lift stack nor call reallocateRegister");
+
+  resetMatrixPasteMocks(true);
+  setSystemFlag(FLAG_ASLIFT);
+  TEST_ASSERT(tryPasteMatrix("4096x1\n42"), "4096x1 real matrix paste with body must be consumed as a matrix error");
+  TEST_ASSERT(mock_error_count == 1 && mock_last_error_code == ERROR_NOT_ENOUGH_MEMORY_FOR_NEW_MATRIX,
+              "4096x1 real matrix paste must report ERROR_NOT_ENOUGH_MEMORY_FOR_NEW_MATRIX");
+  TEST_ASSERT(mock_realloc_call_count == 0 && mock_lift_stack_count == 0,
+              "4096x1 real matrix paste must leave stack untouched and reallocateRegister uncalled");
+
+  resetMatrixPasteMocks(true);
+  setSystemFlag(FLAG_ASLIFT);
+  TEST_ASSERT(tryPasteMatrix("1x4096\n42"), "1x4096 real matrix paste with body must be consumed as a matrix error");
+  TEST_ASSERT(mock_error_count == 1 && mock_last_error_code == ERROR_NOT_ENOUGH_MEMORY_FOR_NEW_MATRIX,
+              "1x4096 real matrix paste must report ERROR_NOT_ENOUGH_MEMORY_FOR_NEW_MATRIX");
+  TEST_ASSERT(mock_realloc_call_count == 0 && mock_lift_stack_count == 0,
+              "1x4096 real matrix paste must leave stack untouched and reallocateRegister uncalled");
 
   resetMatrixPasteMocks(true);
   TEST_ASSERT(tryPasteMatrix("16384x1\n42"), "16384x1 real matrix paste with body must be consumed as a matrix error");
@@ -5252,8 +5282,19 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
               "ITM_PCMG (%MG) must have PTP_NONE status and be available on Android");
   TEST_ASSERT((indexOfItems[ITM_PCAER].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_PCAER),
               "ITM_PCAER (%AER) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_USBSND].status & PTP_STATUS) == PTP_NUMBER_8 && !itemNotAvail(ITM_USBSND),
+              "ITM_USBSND (S.SEND) must have PTP_NUMBER_8 status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_USBRCV].status & PTP_STATUS) == PTP_NUMBER_8 && !itemNotAvail(ITM_USBRCV),
+              "ITM_USBRCV (S.RCV) must have PTP_NUMBER_8 status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_SET_USBMOD].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_SET_USBMOD),
+              "ITM_SET_USBMOD (S.MOD) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_GET_USBMOD].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_GET_USBMOD),
+              "ITM_GET_USBMOD (S.MOD#) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_SERCON].status & PTP_STATUS) == PTP_DISABLED &&
+              (indexOfItems[ITM_GRFRHS].status & PTP_STATUS) == PTP_DISABLED,
+              "ITM_SERCON (S.CON) and ITM_GRFRHS (GRFRHS) must have PTP_DISABLED status");
 
-  // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), XSD#, %HPR, %MG, and %AER.
+  // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), XSD#, %HPR, %MG, %AER, and S.* commands.
   const char *upstrListing =
     "LBL 'UPSTR'\n"
     "DELP 'MYLBL'\n"
@@ -5269,6 +5310,10 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     "%HPR\n"
     "%MG\n"
     "%AER\n"
+    "S.SEND 02\n"
+    "S.RCV 03\n"
+    "S.MOD\n"
+    "S.MOD#\n"
     "END\n";
 
 #define OP2_BYTES(itm) (uint8_t)(((itm) >> 8) | 0x80u), (uint8_t)((itm) & 0xffu)
@@ -5288,26 +5333,34 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     OP2_BYTES(ITM_PCHPR),
     OP2_BYTES(ITM_PCMG),
     OP2_BYTES(ITM_PCAER),
+    OP2_BYTES(ITM_USBSND), 2u,
+    OP2_BYTES(ITM_USBRCV), 3u,
+    OP2_BYTES(ITM_SET_USBMOD),
+    OP2_BYTES(ITM_GET_USBMOD),
     OP2_BYTES(ITM_END)
   };
   // clang-format on
 #undef OP2_BYTES
 
-  TEST_ASSERT(runPemLiteralCase(upstrProgBuf, sizeof(upstrProgBuf), upstrListing, "DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER compilation"),
-              "parseAndPasteProgram must compile DELP, READP, IMPORTr, XSD, XSD#, %HPR, %MG, and %AER cleanly");
+  TEST_ASSERT(runPemLiteralCase(upstrProgBuf, sizeof(upstrProgBuf), upstrListing, "DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER/S.* compilation"),
+              "parseAndPasteProgram must compile DELP, READP, IMPORTr, XSD, XSD#, %HPR, %MG, %AER, and S.* commands cleanly");
   size_t compiledLen = (size_t)(endOfCurrentProgram - upstrProgBuf);
   TEST_ASSERT(compiledLen == sizeof(expectedBytes),
-              "Compiled DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER program must match expected byte length");
+              "Compiled DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER/S.* program must match expected byte length");
   TEST_ASSERT(memcmp(upstrProgBuf, expectedBytes, sizeof(expectedBytes)) == 0,
-              "Compiled DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER bytecode must match expected C47 opcodes and big-endian 16-bit operands");
+              "Compiled DELP/READP/IMPORTr/XSD/XSD#/%HPR/%MG/%AER/S.* bytecode must match expected C47 opcodes and big-endian 16-bit operands");
 
-  // 3. Negative compilation checks: missing required arguments and non-programmable DELPALL.
+  // 3. Negative compilation checks: missing required arguments and non-programmable DELPALL / S.CON / GRFRHS.
   checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD1'\nDELP\nEND\n",
                           "requires an argument", "DELP without an argument must be refused");
   checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD2'\nXSD\nEND\n",
                           "requires an argument", "XSD without an argument must be refused");
   checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD3'\nDELPALL\nEND\n",
                           "DELPALL", "DELPALL (PTP_DISABLED) must remain rejected as non-programmable");
+  checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD4'\nS.CON\nEND\n",
+                          "S.CON", "S.CON (PTP_DISABLED) must be rejected as non-programmable");
+  checkRejectedPemListing(upstrProgBuf, sizeof(upstrProgBuf), "LBL 'BAD5'\nGRFRHS\nEND\n",
+                          "GRFRHS", "GRFRHS (PTP_DISABLED) must be rejected as non-programmable");
 }
 
 // --------------------------------------------------------------------------

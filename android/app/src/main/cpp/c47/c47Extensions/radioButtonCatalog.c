@@ -128,6 +128,13 @@ TO_QSPI const radiocb_t indexOfRadioCbEepromItems[] = {
 //  {ITM_TRACE,            FLAG_TRACE ,            CB_JC},  // SFL_TRACE
   {ITM_ERPN,             FLAG_ERPN   ,           CB_JC},  //SetSetting
   {ITM_TOPFX,            FLAG_TOPFX  ,           CB_JC},  //SetSetting
+  {ITM_SERCON,           FLAG_SERCON ,           CB_JC},  //SetSetting
+  #if defined(OPTION_SERCON)
+    {ITM_SNDSCR,           USBMOD_LCD,             CB_USB}, //fnUsbModeBit
+    {ITM_SNDKEY,           USBMOD_KEYS,            CB_USB}, //fnUsbModeBit
+    {ITM_SNDPRF,           USBMOD_PRINTF,          CB_USB}, //fnUsbModeBit
+    {ITM_SNDIR,            USBMOD_IR,              CB_USB}, //fnUsbModeBit
+  #endif // OPTION_SERCON
   {ITM_M_ALL,            FLAG_M_ALL  ,           CB_JC},  //SetSetting
   {ITM_CARRY,            FLAG_CARRY  ,           CB_JC},  //SetSetting
   {ITM_OVERFLOW,         FLAG_OVERFLOW,          CB_JC},  //SetSetting
@@ -157,6 +164,7 @@ TO_QSPI const radiocb_t indexOfRadioCbEepromItems[] = {
   {ITM_DREAL,            FLAG_DREAL       ,      CB_JC},  //
   {ITM_CPXMULT,          FLAG_CPXMULT,           CB_JC},  //
   {ITM_AUTOVALID,        FLAG_AUTOVALID,         CB_JC},  //SetSetting
+  {ITM_GRFRHS,           FLAG_GRFRHS,            CB_JC},  //SetSetting
 
 
   {CHR_case,             JC_UC,                  CB_JC},  //
@@ -291,6 +299,7 @@ TO_QSPI const uint16_t systemFlagParams[] = {  // CB_JC CHECK BOX System flags c
   FLAG_PRTACT,
   FLAG_ERPN,
   FLAG_TOPFX,
+  FLAG_SERCON,
   FLAG_M_ALL,
   FLAG_CARRY,
   FLAG_OVERFLOW,
@@ -327,7 +336,8 @@ TO_QSPI const uint16_t systemFlagParams[] = {  // CB_JC CHECK BOX System flags c
   FLAG_3DPHYS,
   FLAG_3DXYZ,
   FLAG_TRACE,
-  FLAG_AUTOVALID
+  FLAG_AUTOVALID,
+  FLAG_GRFRHS
 };
 
 
@@ -441,6 +451,12 @@ int8_t fnCbIsSet(int16_t item) {
                        cb_param = (drgConfig >> param) & 1;
                        break;
         #endif // OPTION_DRG_CFG
+
+        #if defined(OPTION_SERCON)
+          case CB_USB: is_cb = true;
+                       cb_param = (usbMode & param) != 0;
+                       break;
+        #endif // OPTION_SERCON
 
         case RB_KY:  rb_param = calcModel;
                      if(itemNr == ITM_USER_R47) {
@@ -612,6 +628,9 @@ int16_t fnItemShowValue(int16_t item) {
   #if defined(OPTION_ATEXT_FONTS)
     case ITM_SET_GRFNT: result = graFont;                                         break;
   #endif // OPTION_ATEXT_FONTS
+  #if defined(OPTION_SERCON)
+    case ITM_SET_USBMOD:result = usbMode;                                           break;
+  #endif // OPTION_SERCON
   #if defined(OPTION_LP_DP_TIMING)
     case ITM_SET_LPFCT: result = (10000 + longPressFactor) / 100;                   break;  // factor in percent: 3 digits fit beside the label
     case ITM_SET_DPFCT: result = (10000 + doublePressFactor) / 100;                 break;

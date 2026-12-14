@@ -508,7 +508,6 @@ int solver(calcRegister_t variable, const real34_t *y, const real34_t *x, real34
     REAL_T_ALLOC(secantSlopeB,      75);
     REAL_T_ALLOC(deltaB,            75);
     REAL_T_ALLOC(smb,               75);
-    REAL_T_ALLOC(tol,               75);
     REAL_T_ALLOC(fbp1,              75);
     REAL_T_ALLOC(tmp,               75);
     REAL_T_ALLOC(tolAlmostZero,     75);
@@ -534,7 +533,7 @@ int solver(calcRegister_t variable, const real34_t *y, const real34_t *x, real34
     #endif //OPTION_TVM_NEWTON
 
     if(aa == NULL || bb == NULL || bb1 == NULL || bb2 == NULL || faa == NULL || fbb == NULL || fbb1 == NULL || mm == NULL || ss == NULL || secantSlopeA == NULL ||
-       secantSlopeB == NULL || deltaB == NULL || smb == NULL || tol == NULL || fbp1 == NULL || tmp == NULL || tolAlmostZero == NULL || tol1 == NULL ||
+       secantSlopeB == NULL || deltaB == NULL || smb == NULL || fbp1 == NULL || tmp == NULL || tolAlmostZero == NULL || tol1 == NULL ||
        minBracketSpacing == NULL || antiLevel == NULL || bracketWidth == NULL || resXr == NULL || resZr == NULL
        #if defined(OPTION_TVM_NEWTON)
          || newton_x == NULL || prev_fx == NULL || prev_x == NULL || brent_best_x == NULL || brent_best_fx == NULL || relativeWidth == NULL || fullBracket == NULL ||
@@ -556,12 +555,12 @@ int solver(calcRegister_t variable, const real34_t *y, const real34_t *x, real34
     bool_t extremum = false;
     bool_t was_inting = getSystemFlag(FLAG_INTING);
     int loop = 0;
+    int32_t tolExponent;
     int16_t getOutOfLevel = 17;
     bool_t fbIsAlmostZero = false;
     bool_t zeroSampled = false;
     if(currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION) {
-      realSetOne(tol);
-      tol->exponent -= (significantDigits == 0 || significantDigits == 34) ? solverTvmTol : significantDigits;
+      tolExponent = -((significantDigits == 0 || significantDigits == 34) ? solverTvmTol : significantDigits);
 
       realSetOne(tolAlmostZero);
       tolAlmostZero->exponent -= (significantDigits == 0 || significantDigits == 34) ? solverTvmZer : (significantDigits + 1);
@@ -572,20 +571,13 @@ int solver(calcRegister_t variable, const real34_t *y, const real34_t *x, real34
     else if(graphAccActive) {
       // graphAccActive (true only inside execute_rpn_function_graphAcc) means contexts are narrowed to significantDigitsForEqnGraphs+3.
       // follow the grapher: converge to graph precision. Set/cleared with the reduction.
-      realSetOne(tol);
-      tol->exponent -= significantDigitsForEqnGraphs;
+      tolExponent = -significantDigitsForEqnGraphs;
       realSetOne(minBracketSpacing);
       minBracketSpacing->exponent -= significantDigitsForEqnGraphs;
       realCopy(const_1e_34, tolAlmostZero);   // residual floor stays at real34 precision
     }
     else {
-      if(significantDigits == 0 || significantDigits >= 34) {
-        realCopy(const_1e_37, tol);
-      }
-      else {
-        realSetOne(tol);
-        tol->exponent -= significantDigits;
-      }
+      tolExponent = (significantDigits == 0 || significantDigits >= 34) ? -37 : -significantDigits;
       realCopy(const_1e_34, tolAlmostZero);
       realCopy(const_1e_32, minBracketSpacing);
     }
@@ -1268,13 +1260,13 @@ retryLevel:
       // Calculate convergence flags (needed for exit conditions)
       bool_t bb_bb1_converged;
       if((currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION) || graphAccActive) {
-        bb_bb1_converged = WP34S_RelativeError(bb, bb1, tol, &ctxtSolver);
+        bb_bb1_converged = WP34S_RelativeError(bb, bb1, tolExponent, &ctxtSolver);
       }
       else if(realCompareAbsLessThan(bb, bb1)) {
-        bb_bb1_converged = WP34S_RelativeError(bb1, bb, tol, &ctxtSolver);
+        bb_bb1_converged = WP34S_RelativeError(bb1, bb, tolExponent, &ctxtSolver);
       }
       else {
-        bb_bb1_converged = WP34S_RelativeError(bb, bb1, tol, &ctxtSolver);
+        bb_bb1_converged = WP34S_RelativeError(bb, bb1, tolExponent, &ctxtSolver);
       }
       bool_t b1_b2_Equal = realCompareEqual(bb1, bb2);
       bool_t b_b1_Equal  = realCompareEqual(bb,  bb1);
@@ -1374,10 +1366,10 @@ retryLevel:
       bool_t positionConverged = bb_bb1_converged;
       if(!(currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION) && !graphAccActive && !extendRange) {
         if(realCompareAbsLessThan(bb, aa)) {
-          positionConverged = WP34S_RelativeError(aa, bb, tol, &ctxtSolver);
+          positionConverged = WP34S_RelativeError(aa, bb, tolExponent, &ctxtSolver);
         }
         else {
-          positionConverged = WP34S_RelativeError(bb, aa, tol, &ctxtSolver);
+          positionConverged = WP34S_RelativeError(bb, aa, tolExponent, &ctxtSolver);
         }
       }
 
@@ -1554,7 +1546,6 @@ freeWork:
     REAL_T_FREE(secantSlopeB,      75);
     REAL_T_FREE(deltaB,            75);
     REAL_T_FREE(smb,               75);
-    REAL_T_FREE(tol,               75);
     REAL_T_FREE(fbp1,              75);
     REAL_T_FREE(tmp,               75);
     REAL_T_FREE(tolAlmostZero,     75);

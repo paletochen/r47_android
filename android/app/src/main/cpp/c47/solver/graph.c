@@ -1130,6 +1130,10 @@ bool_t detectTrueDiscontinuityWithAsymptote(const real_t *y0, const real_t *y1, 
     int32ToReal(SCREEN_WIDTH_GRAPH, tmpB);
     realDivide(tmpA, tmpB, tmpA, ctxtGraphs);
     realMultiply(tmpA, const_10, dx0, ctxtGraphs);
+    if(getSystemFlag(FLAG_CPXPLOT)) {                // complex plot: 100 equal steps across the x range
+      realSubtract(x_max_r, x_min_r, tmpA, ctxtGraphs);
+      realDivide(tmpA, const_100, dx0, ctxtGraphs);
+    }
     realCopy(dx0, dx);
     realSetOne(grad2);
     realSetOne(grad1);
@@ -2930,8 +2934,15 @@ void fnEqSolvGraph (uint16_t func) {
 
           ++engineNestingDepth;                                // one engine level for the whole sweep
           ++plotEngineActive;
-          eqnDrawLhsOnly = true;                               // Draw on an equation plots its left hand side; an expression has no = and plots unchanged
+          if(getSystemFlag(FLAG_GRFRHS)) {
+            eqnDrawRhsOnly = true;                               // Draw on an equation plots its right hand side; an expression has no = and plots unchanged
+            eqnDrawLhsOnly = false;                              // Draw on an equation plots its left hand side; an expression has no = and plots unchanged
+          } else {
+            eqnDrawRhsOnly = false;                              // Draw on an equation plots its right hand side; an expression has no = and plots unchanged
+            eqnDrawLhsOnly = true;                               // Draw on an equation plots its left hand side; an expression has no = and plots unchanged            
+          }
           graph_eqn(noInitDrwMx);
+          eqnDrawRhsOnly = false;
           eqnDrawLhsOnly = false;
           --plotEngineActive;
           --engineNestingDepth;

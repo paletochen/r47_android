@@ -1377,8 +1377,8 @@
 #define ITM_DRM                     1335
 #define ITM_SET_DRM                 1336
 #define ITM_GET_DRM                 1337
-#define ITM_1338                    1338 // General items / any items spare
-#define ITM_1339                    1339 // General items / any items spare
+#define ITM_USBSND                  1338
+#define ITM_USBRCV                  1339
 #define ITM_ATEXT                   1340
 #define ITM_GET_GRFNT               1341
 #define ITM_SET_GRFNT               1342
@@ -1419,16 +1419,16 @@
 #define ITM_1377                    1377 // General items / any items spare
 #define ITM_1378                    1378 // General items / any items spare
 #define ITM_1379                    1379 // General items / any items spare
-#define ITM_1380                    1380 // General items / any items spare
-#define ITM_1381                    1381 // General items / any items spare
-#define ITM_1382                    1382 // General items / any items spare
-#define ITM_1383                    1383 // General items / any items spare
-#define ITM_1384                    1384 // General items / any items spare
-#define ITM_1385                    1385 // General items / any items spare
-#define ITM_1386                    1386 // General items / any items spare
-#define ITM_1387                    1387 // General items / any items spare
-#define ITM_1388                    1388 // General items / any items spare
-#define ITM_1389                    1389 // General items / any items spare
+#define ITM_SERCON                  1380
+#define ITM_SET_USBMOD              1381
+#define ITM_USBSND_B                1382
+#define ITM_USBSND_P                1383
+#define ITM_USBRCV_P                1384
+#define ITM_SNDSCR                  1385
+#define ITM_SNDKEY                  1386
+#define ITM_SNDPRF                  1387
+#define ITM_SNDIR                   1388
+#define ITM_GET_USBMOD              1389
 #define ITM_1390                    1390 // General items / any items spare
 #define ITM_1391                    1391 // General items / any items spare
 #define ITM_1392                    1392 // General items / any items spare
@@ -1948,7 +1948,7 @@
 #define ITM_N_KEY_ALPHA             1898
 #define ITM_DREAL                   1899
 #define ITM_N_KEY_GSH               1900
-#define ITM_1901                    1901 // General items / any items spare
+#define ITM_GRFRHS                  1901
 #define ITM_GLUStoFZUS              1902
 #define ITM_FZUStoGLUS              1903
 #define ITM_N_KEY_USER              1904
@@ -2352,8 +2352,8 @@
 #define SFL_M_ALL                   2300
 #define SFL_PL_2L                   2301
 #define SFL_TOPFX                   2302
-#define SFL_2303                    2303
-#define SFL_2304                    2304
+#define SFL_GRFRHS                  2303
+#define SFL_SERCON                  2304
 #define SFL_2305                    2305
 #define SFL_2306                    2306
 #define SFL_2307                    2307
@@ -3288,7 +3288,7 @@
 #define ITM_3165                    3165 // General items / any items spare (reserved: Menus)
 #define ITM_3166                    3166 // General items / any items spare (reserved: Menus)
 #define ITM_3167                    3167 // General items / any items spare (reserved: Menus)
-#define ITM_3168                    3168 // General items / any items spare (reserved: Menus)
+#define MNU_USB                     3168
 #define ITM_3169                    3169 // General items / any items spare (reserved: Menus)
 #define ITM_3170                    3170 // General items / any items spare (reserved: Menus)
 #define ITM_3171                    3171 // General items / any items spare (reserved: Menus)

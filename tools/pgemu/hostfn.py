@@ -549,9 +549,40 @@ def _key_noop(emu):
   return None
 
 
-@dmcp('sys_timer_disable', 'sys_critical_start', 'sys_critical_end', 'sys_delay')
+@dmcp('sys_timer_disable', 'sys_critical_start', 'sys_critical_end')
 def _sys_noop(emu):
   return None
+
+
+@dmcp('start_buzzer_freq')
+def _start_buzzer_freq(emu):
+  emu.sounding = True
+  return None
+
+
+@dmcp('stop_buzzer')
+def _stop_buzzer(emu):
+  emu.sounding = False
+  return None
+
+
+@dmcp('sys_delay')
+def _sys_delay(emu):
+  """Wait the delay the firmware asks for, and take the script's next step here as a sleep takes it, except while the buzzer sounds.
+
+  PAUSE with any count but 99 never reaches sys_sleep: fnPause in src/c47/programming/input.c calls key_pop and then sys_delay(100) once per tenth of a second, so a
+  key the script gives while a program pauses reaches it only here. Once the script has nothing left the run ends here as it does at sys_sleep, which is where a
+  program that polls with PAUSE and KEY? waits for ever; a program that goes on after its PAUSE needs wait rounds or --idle to get there. Between start_buzzer_freq and
+  stop_buzzer the delay is the length of a note, from TONE, BEEP or BUZZ among others, and no key is waited for, so a note only advances the clock.
+  """
+  ms = emu.arg(0)
+  if emu.sounding:
+    emu.idle_for(ms)
+    return None
+  began = time.monotonic()
+  answer = _waited(emu, 'sys_delay')
+  emu.idle_for(ms - (time.monotonic() - began) * 1000)
+  return answer
 
 
 @dmcp('sys_timer_start')
@@ -577,12 +608,12 @@ def _sys_sleep(emu):
   person really does take seconds, measuring the time that person took.
   """
   began = time.monotonic()
-  answer = _waited(emu)
+  answer = _waited(emu, 'sys_sleep')
   emu.idle_for(emu.sleep_ms - (time.monotonic() - began) * 1000)
   return answer
 
 
-def _waited(emu):
+def _waited(emu, entry):
   """Wait for a key, and report whether the run continues.
 
   On hardware a key or a timer wakes the processor. A headless run has nothing to wake it with, so the run would otherwise spend its whole instruction budget in
@@ -602,7 +633,7 @@ def _waited(emu):
   if emu.idle_budget > 0:
     emu.idle_budget -= 1
     return None
-  emu.stop('the firmware reached sys_sleep with no key left to take')
+  emu.stop('the firmware reached %s with no key left to take' % entry)
   return None
 
 
@@ -621,7 +652,7 @@ def _sys_current_ms(emu):
 
   Everything the firmware times arrives here: TICKS# and the stopwatch through getUptimeMs in src/c47/timer.c, and every timeout beside them. So what comes back has
   to advance with the time a person waits. A count of the calls does not, because a whole start makes six of them, which is why tools/bench measured nothing and the
-  stopwatch moved in whole seconds. The sleeps the run did not really wait out are added on top, which sys_sleep accounts for. --ms-per-tick puts the counted clock back
+  stopwatch moved in whole seconds. The sleeps and delays the run did not really wait out are added on top, which sys_sleep and sys_delay account for. --ms-per-tick puts the counted clock back
   where a run has to repeat exactly, and a stopwatch means nothing under it.
   """
   if emu.ms_per_tick:

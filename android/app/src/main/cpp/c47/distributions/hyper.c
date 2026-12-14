@@ -606,7 +606,7 @@
     }
     realMultiply(k0, n, &mean, &ctxtReal75);
     realDivide(&mean, n0, &mean, &ctxtReal75);
-    realToIntegralValue(&mean, res, DEC_ROUND_CEILING, realContext);
+    realToIntegralValue(&mean, res, DEC_ROUND_FLOOR, realContext);  // at a half-integral mean the lower probability of its floor is exactly one half
     return true;
   }
 
@@ -782,7 +782,7 @@
 
 
   void qf_Hypergeometric(const real_t *x, const real_t *k0, const real_t *n, const real_t *n0, real_t *res, realContext_t *realContext) {
-    real_t cdf, high, low, lower, mean, midpoint, step, tolerance, upper, width;
+    real_t high, low, lower, mean, midpoint, step, upper, width;
 
     if(realIsNaN(x) || !hyperParametersAreValid(k0, n, n0) || realCompareLessThan(x, const_0) || realCompareGreaterThan(x, const_1)) {
       realSetNaN(res);
@@ -800,8 +800,7 @@
     if(realCompareEqual(x, const_1on2) && hyperSymmetricMedian(k0, n, n0, res, realContext)) {
       return;
     }
-    cdf_Hypergeometric2(&lower, k0, n, n0, &cdf, &ctxtReal75);
-    if(realCompareGreaterEqual(&cdf, x)) {
+    if(!qfDiscreteBelow(QF_DISCRETE_CDF_HYPERGEOMETRIC, &lower, x, k0, n, n0)) {  // the CDF is rounded to 43 digits, so an exact tie meets x
       realCopy(&lower, res);
       return;
     }
@@ -816,8 +815,7 @@
     }
     realCopy(&lower, &low);
     for(int32_t iteration=0; iteration<64; iteration++) {
-      cdf_Hypergeometric2(&high, k0, n, n0, &cdf, &ctxtReal75);
-      if(realCompareGreaterEqual(&cdf, x)) {
+      if(!qfDiscreteBelow(QF_DISCRETE_CDF_HYPERGEOMETRIC, &high, x, k0, n, n0)) {
         break;
       }
       realSubtract(&high, &low, &step, &ctxtReal39);
@@ -831,14 +829,13 @@
         break;
       }
     }
-    WP34S_SetPowerOfTen(-37, &tolerance);
     for(int32_t iteration=0; iteration<200; iteration++) {
       realSubtract(&high, &low, &width, &ctxtReal39);
       if(realCompareLessEqual(&width, const_1)) {
         realCopy(&high, res);
         return;
       }
-      if(!realIsZero(&low) && WP34S_RelativeError(&low, &high, &tolerance, &ctxtReal39)) {
+      if(!realIsZero(&low) && WP34S_RelativeError(&low, &high, -37, &ctxtReal39)) {
         realAdd(&low, &high, &midpoint, &ctxtReal39);
         realMultiply(&midpoint, const_1on2, &midpoint, &ctxtReal39);
         realCopy(&midpoint, res);
@@ -847,8 +844,7 @@
       realAdd(&low, &high, &midpoint, &ctxtReal39);
       realMultiply(&midpoint, const_1on2, &midpoint, &ctxtReal39);
       realToIntegralValue(&midpoint, &midpoint, DEC_ROUND_FLOOR, &ctxtReal39);
-      cdf_Hypergeometric2(&midpoint, k0, n, n0, &cdf, &ctxtReal75);
-      if(realCompareGreaterEqual(&cdf, x)) {
+      if(!qfDiscreteBelow(QF_DISCRETE_CDF_HYPERGEOMETRIC, &midpoint, x, k0, n, n0)) {
         realCopy(&midpoint, &high);
       }
       else {

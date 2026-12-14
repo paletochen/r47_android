@@ -2333,14 +2333,11 @@ void WP34S_Ln(const real_t *xin, real_t *res, realContext_t *realContext) {
   realMultiply(&v, &v, &m, realContext);
   realCopy(const_3, &i);
 
-  int32ToReal(1 - realContext->digits, &t); // t is the exponent
-  realPower10(&t, &z, realContext); // z is the max error
-
   for(;;) {
     realMultiply(&m, &n, &n, realContext);
     realDivide(&n, &i, &e, realContext);
     realAdd(&v, &e, &w, realContext);
-    if(WP34S_RelativeError(&w, &v, &z, realContext)) {
+    if(WP34S_RelativeError(&w, &v, 1 - realContext->digits, realContext)) {
       break;
     }
     realCopy(&w, &v);
@@ -2397,29 +2394,29 @@ void WP34S_Logxy(const real_t *yin, const real_t *xin, real_t *res, realContext_
 }
 
 
-bool_t WP34S_RelativeError(const real_t *x, const real_t *y, const real_t *tol, realContext_t *realContext) {
+bool_t WP34S_RelativeError(const real_t *x, const real_t *y, int32_t tolExponent, realContext_t *realContext) {
   real_t a;
+  const real_t *b = x;
 
   if(realIsZero(x)) {
-    realCopyAbs(y, &a);
-    return realCompareLessThan(&a, tol);
+    realCopy(y, &a);
+    b = const_1;
   }
-
-  realSubtract(x, y, &a, realContext);
-  realDivide(&a, x, &a, realContext);
-  realSetPositiveSign(&a);
-  return realCompareLessThan(&a, tol);
+  else {
+    realSubtract(x, y, &a, realContext);
+  }
+  return errorBelowTolerance(&a, b, tolExponent);
 }
 
 
-bool_t WP34S_AbsoluteError(const real_t *x, const real_t *y, const real_t *tol, realContext_t *realContext) {
+bool_t WP34S_AbsoluteError(const real_t *x, const real_t *y, int32_t tolExponent, realContext_t *realContext) {
   real_t a;
   realSubtract(x, y, &a, realContext);
-  return realCompareAbsLessThan(&a, tol);
+  return errorBelowTolerance(&a, const_1, tolExponent);
 }
 
 
-bool_t WP34S_ComplexRelativeError(const cplx_t *x, const cplx_t *y, const real_t *tol, realContext_t *realContext) {
+bool_t WP34S_ComplexRelativeError(const cplx_t *x, const cplx_t *y, int32_t tolExponent, realContext_t *realContext) {
   cplx_t a;
 
   if(realIsZero(&x->Real) && realIsZero(&x->Imag)) {
@@ -2431,17 +2428,17 @@ bool_t WP34S_ComplexRelativeError(const cplx_t *x, const cplx_t *y, const real_t
     divComplexComplex(&a, x, &a, realContext);
     complexMagnitude(&a, &a.Real, realContext);
   }
-  return realCompareLessThan(&a.Real, tol);
+  return errorBelowTolerance(&a.Real, const_1, tolExponent);
 }
 
 
-bool_t WP34S_ComplexAbsError(const cplx_t *x, const cplx_t *y, const real_t *tol, realContext_t *realContext) {
+bool_t WP34S_ComplexAbsError(const cplx_t *x, const cplx_t *y, int32_t tolExponent, realContext_t *realContext) {
   real_t r;
   cplx_t a;
 
   realSubtract(&x->Real, &y->Real, &a.Real, realContext), realSubtract(&x->Imag, &y->Imag, &a.Imag, realContext);
   complexMagnitude(&a, &r, realContext);
-  return realCompareLessThan(&r, tol);
+  return errorBelowTolerance(&r, const_1, tolExponent);
 }
 
 
@@ -3538,7 +3535,7 @@ static void betaFractionStep(const real_t *coefficient, real_t *d, real_t *c, re
  */
 bool_t WP34S_BetaFraction(const real_t *a, const real_t *b, const real_t *x, int32_t convergenceExponent, int32_t iterationMax, real_t *res,
                           realContext_t *realContext) {
-  real_t coefficient, c, d, ab, am1, ap1, m, twiceM, old, term, tolerance, u, v, w;
+  real_t coefficient, c, d, ab, am1, ap1, m, twiceM, old, term, u, v, w;
   int32_t index, monitor = 0;
 
   realAdd(a, const_1, &ap1, realContext);
@@ -3551,8 +3548,6 @@ bool_t WP34S_BetaFraction(const real_t *a, const real_t *b, const real_t *x, int
   realDivide(const_1, &term, &d, realContext);
   realCopy(&d, res);
   realSetZero(&m);
-  realSetOne(&tolerance);
-  tolerance.exponent = convergenceExponent;
 
   for(index=0; index<iterationMax; index++) {
     realCopy(res, &old);
@@ -3583,7 +3578,7 @@ bool_t WP34S_BetaFraction(const real_t *a, const real_t *b, const real_t *x, int
     realMultiply(&d, &c, &term, realContext);
     realMultiply(res, &term, res, realContext);
 
-    if(realCompareEqual(&old, res) || WP34S_RelativeError(&old, res, &tolerance, realContext)) {
+    if(realCompareEqual(&old, res) || WP34S_RelativeError(&old, res, convergenceExponent, realContext)) {
       return true;
     }
     if(monitorExit(&monitor, "Iter: ")) {
@@ -3811,7 +3806,7 @@ void WP34S_Zeta(const real_t *x, real_t *res, realContext_t *realContext) {
 void WP34S_LambertW(const real_t *x, real_t *res, bool_t negativeBranch, realContext_t *realContext) {
   real_t e, p, q, r, reg0, reg1, reg2;
   bool_t converged = false;
-  const real_t *tolerance = realContext->digits <= 39 ? const_1e_37 : const_1e_49;
+  const int32_t tolerance = realContext->digits <= 39 ? -37 : -49;
 
   if(realIsNaN(x)) {
     realSetNaN(res);
@@ -3943,7 +3938,6 @@ void WP34S_ComplexLambertW(const cplx_t *x, cplx_t *res, realContext_t *realCont
   cplx_t p, q, z, w, t, delta;
   const real_t *piConstant = realContext->digits <= 39 ? const39_pi : const75_pi;
   const real_t *piOn2Constant = realContext->digits <= 39 ? const39_piOn2 : const75_piOn2;
-  const real_t *tolerance = const_1e_37;
   const bool_t negativeImaginarySide = realIsNegative(&x->Imag);
   int32_t iteration = 0;
   int32_t flat = 0;
@@ -4018,13 +4012,13 @@ void WP34S_ComplexLambertW(const cplx_t *x, cplx_t *res, realContext_t *realCont
       realSetNaN(&w.Imag);
       break;
     }
-    if(WP34S_RelativeError(&w.Real, &p.Real, tolerance, realContext) && WP34S_RelativeError(&w.Imag, &p.Imag, tolerance, realContext)) {
+    if(WP34S_RelativeError(&w.Real, &p.Real, -37, realContext) && WP34S_RelativeError(&w.Imag, &p.Imag, -37, realContext)) {
       break;
     }
     realSubtract(&w.Real, &p.Real, &delta.Real, realContext), realSubtract(&w.Imag, &p.Imag, &delta.Imag, realContext);
     complexMagnitude(&delta, &d, realContext);
     // Near the branch point the step settles into a two-cycle at the working precision.
-    if(realCompareGreaterEqual(&d, &dPrev) && WP34S_ComplexRelativeError(&w, &p, const_1e_34, realContext)) {
+    if(realCompareGreaterEqual(&d, &dPrev) && WP34S_ComplexRelativeError(&w, &p, -34, realContext)) {
       flat++;
       if(flat >= 2) {
         break;

@@ -11,6 +11,7 @@
   #include "jm.h"
   #include "keyboardTweak.h"
   #include "radioButtonCatalog.h"
+  #include "serialConsole.h"
   #include "textfiles.h"
   #include "xeqm.h"
 

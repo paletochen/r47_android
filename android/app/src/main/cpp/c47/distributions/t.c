@@ -510,7 +510,7 @@
 
 
   static void studentTSmallNuInverse(const real_t *probability, const real_t *nu, real_t *res, realContext_t *realContext) {
-    real_t a, aBeta, logAOverA, delta, target, q, r, series, boundary, low, high, midpoint, value, tolerance, oneMinusQ, rootNu, denominator;
+    real_t a, aBeta, logAOverA, delta, target, q, r, series, boundary, low, high, midpoint, value, oneMinusQ, rootNu, denominator;
     real_t logTwoP, logTwoPOverA, base, lowS, highS, estimate, derivative, step, lnNu, limit, maximum, exponentTerm;
     int32_t iterations;
 
@@ -526,7 +526,6 @@
       return;
     }
     realMultiply(&r, &series, &boundary, &ctxtReal51);
-    WP34S_SetPowerOfTen(-40, &tolerance);
 
     if(realCompareLessEqual(&target, &boundary)) {
       realSetZero(&low);
@@ -546,7 +545,7 @@
         else {
           realCopy(&midpoint, &high);
         }
-        if(WP34S_RelativeError(&high, &low, &tolerance, &ctxtReal51)) {
+        if(WP34S_RelativeError(&high, &low, -40, &ctxtReal51)) {
           break;
         }
       }
@@ -623,7 +622,7 @@
       else {
         realCopy(&estimate, &highS);
       }
-      if(WP34S_RelativeError(&highS, &lowS, &tolerance, &ctxtReal51)) {
+      if(WP34S_RelativeError(&highS, &lowS, -40, &ctxtReal51)) {
         realAdd(&lowS, &highS, &estimate, &ctxtReal51);
         realMultiply(&estimate, const_1on2, &estimate, &ctxtReal51);
         break;
@@ -648,7 +647,7 @@
 
   void WP34S_Qf_T(const real_t *x, const real_t *nu, real_t *res, realContext_t *realContext) {
     real_t probability, logProbability, logNu, logBeta, logEstimate, estimate, normalEstimate, test, low, high, value, density, residual, step, correction,
-           denominator, midpoint, tolerance, maximum, delta;
+           denominator, midpoint, maximum, delta;
     bool_t neg = false, useBisection;
     int32_t iterations;
     realContext_t *workContext = &ctxtReal39;
@@ -754,7 +753,6 @@
     }
 
     realCopy(&estimate, &value);
-    WP34S_SetPowerOfTen(-37, &tolerance);
     for(iterations=0; iterations<160; iterations++) {
       studentTInverseResidual(&value, nu, &logBeta, &probability, &delta, &residual, workContext);
       if(realIsNaN(&residual)) {
@@ -771,7 +769,7 @@
       else {
         realCopy(&value, &high);
       }
-      if(WP34S_RelativeError(&high, &low, &tolerance, workContext)) {
+      if(WP34S_RelativeError(&high, &low, -37, workContext)) {
         realAdd(&low, &high, &midpoint, workContext);
         realMultiply(&midpoint, const_1on2, res, workContext);
         goto qf_t_exit;

@@ -411,7 +411,9 @@ TO_QSPI const int16_t menu_PLOTTING[]    = { ITM_SIGMAPLUS,                 ITM_
                                              ITM_SIGMAMINUS,                ITM_SIGMAylnx,             ITM_SIGMAlnxy,             ITM_SIGMAxlny,         ITM_SIGMAx2lny,              ITM_SIGMAx2ony,
                                              ITM_NSIGMA,                    ITM_NULL,                  ITM_NULL,                  ITM_SIGMAlnyonx,       ITM_NULL,                    ITM_CLSIGMA                   };
 
-TO_QSPI const int16_t menu_GRAPHS[]      = { VAR_LX,                        VAR_UX,                    VAR_LY,                    VAR_UY,                ITM_DRAW_LU,                 ITM_DRAW,                     };
+TO_QSPI const int16_t menu_GRAPHS[]      = { VAR_LX,                        VAR_UX,                    VAR_LY,                    VAR_UY,                ITM_DRAW_LU,                 ITM_DRAW,
+                                             ITM_NULL,                      ITM_NULL,                  ITM_NULL,                  ITM_NULL,              ITM_GRFRHS,                  ITM_NULL                      };
+
 
 TO_QSPI const int16_t menu_PLOT_SCATR[]  = {
                                              ITM_PLOT_CENTRL,               ITM_SMI,                    ITM_NULL,                 ITM_NULL,              ITM_NULL,                    ITM_NULL,
@@ -777,7 +779,7 @@ TO_QSPI const int16_t menu_alphaMisc[]    ={ ITM_CR,                        ITM_
 
 
 TO_QSPI const int16_t menu_EQN[]         = { ITM_EQ_NEW,                    ITM_EQ_EDI,                  -MNU_2NDDERIV,                -MNU_1STDERIV,                -MNU_Sf,                      -MNU_Solver,
-                                             ITM_EQ_DEL,                    ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                    -MNU_Grapher               };
+                                             ITM_EQ_DEL,                    ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_GRFRHS,                  -MNU_Grapher               };
 
 TO_QSPI const int16_t menu_ADV[]         = { ITM_SIGMAn,                    ITM_PIn,                       ITM_PLTf,                   -MNU_Sfdx,                     ITM_SOLVE,                    ITM_F1DRV,
                                              ITM_iSIGMAn,                   ITM_iPIn,                      ITM_PGMPLT,                  ITM_PGMINT,                   ITM_PGMSLV,                   ITM_PGMDRV,
@@ -821,9 +823,18 @@ TO_QSPI const int16_t menu_Solver_TOOL[] = { ITM_SETSIG2,                   ITM_
 TO_QSPI const int16_t menu_AUDIO[]       = { ITM_BEEP,                      ITM_TONE,                     ITM_BUZZ,                    ITM_PLAY,                      ITM_VOLPLUS,                  ITM_VOLMINUS,
                                              ITM_NULL,                      ITM_NULL,                     ITM_NULL,                    ITM_NULL,                      ITM_NULL,                     ITM_VOL                   };
 
+#if defined(OPTION_SERCON)
+TO_QSPI const int16_t menu_USB[]         = { ITM_SERCON,                    ITM_USBSND,                   ITM_USBRCV,                  ITM_USBSND_P,                  ITM_USBRCV_P,                 ITM_USBSND_B,
+                                             ITM_GET_USBMOD,                ITM_NULL,                     ITM_NULL,                    ITM_NULL,                      ITM_NULL,                     ITM_NULL,
+                                             ITM_SET_USBMOD,                ITM_NULL,                     ITM_SNDIR,                   ITM_SNDPRF,                    ITM_SNDKEY,                   ITM_SNDSCR                 };
+  #define USB_M -MNU_USB
+#else // !OPTION_SERCON
+  #define USB_M ITM_NULL
+#endif // OPTION_SERCON
+
 TO_QSPI const int16_t menu_IO[]          = { ITM_WRITEP,                    ITM_SAVEST,                   ITM_SAVE,                    ITM_LOADP,                     ITM_LOADR,                    ITM_LOADV,
-                                             ITM_READP,                     ITM_LOADST,                   ITM_LOAD,                    ITM_LOADSIGMA,                 ITM_LOADSS,                  -MNU_PRINT,
-                                             ITM_EXPORTP,                   ITM_WRXPALL,                  ITM_SAVEAUT,                 ITM_NULL,                      ITM_SNAP,                    -MNU_AUDIO,
+                                             ITM_READP,                     ITM_LOADST,                   ITM_LOAD,                    ITM_LOADSIGMA,                 ITM_LOADSS,                   USB_M,
+                                             ITM_EXPORTP,                   ITM_WRXPALL,                  ITM_SAVEAUT,                 ITM_SNAP,                     -MNU_AUDIO,                   -MNU_PRINT,
                                              ITM_EXPX,                      ITM_EXPSTK,                   ITM_EXPATOW,                 ITM_EXPNREG,                   ITM_XEXPORT,                  ITM_IMPREGS,
                                              ITM_EXPFLN,                    ITM_EXPLFLN,                  ITM_EXPSFL,                  ITM_NULL,                      ITM_NULL,                     ITM_NULL                  };
 
@@ -1318,6 +1329,9 @@ TO_QSPI const softmenu_t softmenu[] = {
 #if defined(OPTION_DRG_CFG)
 /* 221 */  {.menuItem = -MNU_DRG,           .numItems = sizeof(menu_DRG           )/sizeof(int16_t), .softkeyItem = menu_DRG            },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references.
 #endif // OPTION_DRG_CFG
+#if defined(OPTION_SERCON)
+/* 222 */  {.menuItem = -MNU_USB,           .numItems = sizeof(menu_USB           )/sizeof(int16_t), .softkeyItem = menu_USB            },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references.
+#endif // OPTION_SERCON
 
 #if defined(OPTION_XFN_1000) || defined(OPTION_FIN12C)
 /* 222 */  {.menuItem = -MNU_KEYSETS,       .numItems = sizeof(menu_KEYSETS       )/sizeof(int16_t), .softkeyItem = menu_KEYSETS        },       // KEYSETS submenu, added at the end per the Wiki-reference numbering rule

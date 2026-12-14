@@ -586,6 +586,9 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
     #if defined(OPTION_ATEXT_FONTS)
       saveStateValue(&graFont,                        sizeof(graFont),                                             "graFont",                        "uint8");
     #endif // OPTION_ATEXT_FONTS
+    #if defined(OPTION_SERCON)
+      saveStateValue(&usbMode,                        sizeof(usbMode),                                             "usbMode",                        "uint8");
+    #endif // OPTION_SERCON
     saveStateValue(&longPressFactor,                sizeof(longPressFactor),                                     "longPressFactor",                "int16");
     saveStateValue(&doublePressFactor,              sizeof(doublePressFactor),                                   "doublePressFactor",              "int16");
 
@@ -1001,6 +1004,13 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
       restoreStateValue(&graFont,                        sizeof(graFont),                                             "graFont",                        "uint8"); // a file without the key leaves 20, the standard font
       graFontCheck();
     #endif // OPTION_ATEXT_FONTS
+    #if defined(OPTION_SERCON)
+      usbMode = USBMOD_DEFAULT;
+      restoreStateValue(&usbMode,                        sizeof(usbMode),                                             "usbMode",                        "uint8"); // An older file without this key keeps USBMOD_DEFAULT
+      if(usbMode > USBMOD_MAX) {
+        usbMode = USBMOD_DEFAULT;
+      }
+    #endif // OPTION_SERCON
     restoreStateValue(&longPressFactor,                sizeof(longPressFactor),                                     "longPressFactor",                "int16"); // a file without the key leaves 0, factor 1
     restoreStateValue(&doublePressFactor,              sizeof(doublePressFactor),                                   "doublePressFactor",              "int16");
     // The size argument is what stops the reader writing off the end, so it is the room the destination has, the way every other call here passes a sizeof().
@@ -1687,5 +1697,6 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
     if(temporaryInformation == TI_SHOWNOTHING) {   // a SHOW page is painted once and nothing holds it, so the restore paints it again, on the register it was on
       fnC47Show(ITM_NOP);
     }
+    serialConsoleApply();                          // Applies the restored S.CON and S.MOD, as doLoad() does
   }
 #endif // PC_BUILD

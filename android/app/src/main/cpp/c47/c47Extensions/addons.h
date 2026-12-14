@@ -11,7 +11,7 @@ void fnCFGsettings  (uint16_t unusedButMandatoryParameter);
 void fnShoiXRepeats (uint16_t numberOfRepeats);
 void fnTo_ms        (uint16_t unusedButMandatoryParameter);
 void fnFrom_ms      (uint16_t unusedButMandatoryParameter);
-void fnFrom_msRegister(calcRegister_t regist);
+void fnFrom_msRegister(calcRegister_t regist, bool_t ignoreTDisp);
 void fnMultiplySI   (uint16_t multiplier);
 void   convertIntRegisterToReal(calcRegister_t regist);
 bool_t convertIntRegisterToRealOrError(calcRegister_t regist);

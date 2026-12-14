@@ -110,6 +110,11 @@
   void     keyPushClick             (const char *data, uint8_t button);
 
   /**
+   * Returns in k1 the key of the last press, 0 after a release, and 0 in k2, because the simulator keyboard has only one key down at a time.
+   */
+  void     sys_last_scan            (int *k1, int *k2);
+
+  /**
    * Pushes a PC keyboard event as a host event.
    */
   void     keyPushPcEvent           (const GdkEventKey *event, bool_t press);

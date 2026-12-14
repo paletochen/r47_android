@@ -85,12 +85,19 @@
   // so quitting silently there would let a crafted file hide an overlong label behind one. A step the walker cannot otherwise decode ends the screening,
   // without refusing, because scanLabelsAndPrograms() truncates the program area there anyway.
 
+  static const uint8_t *programBytes = NULL;  // When not NULL, _readFileProgramByte() takes the program bytes from here, one per call, instead of from the open file
+
   static bool_t _readFileProgramByte(uint32_t *remaining, uint8_t *value) {
     if(*remaining == 0) {
       return false;
     }
-    readLine(tmpString, TMP_STR_LENGTH);
-    *value = stringToUint8(tmpString);
+    if(programBytes != NULL) {
+      *value = *(programBytes++);
+    }
+    else {
+      readLine(tmpString, TMP_STR_LENGTH);
+      *value = stringToUint8(tmpString);
+    }
     (*remaining)--;
     return true;
   }
@@ -188,6 +195,64 @@
     while(remaining > 0 && _screenFileStep(&remaining, &refuse, true)) {
     }
     return refuse;
+  }
+
+
+  // Refuse what cannot fit, before reserving anything. The second bound is the program area's own accounting: freeProgramBytes is a uint16_t,
+  // and _addSpaceAfterPrograms() takes a uint16_t size, so a larger claim would reserve only its low 16 bits while the read loop writes them all.
+  static bool_t _programTooLarge(uint32_t pgmSizeInByte) {
+    return (uint64_t)pgmSizeInByte + 2 > (uint64_t)freeProgramBytes + getFreeRamMemory() || (uint64_t)pgmSizeInByte + 2 > UINT16_MAX;
+  }
+
+
+  // Copies the program bytes after the last program, from the open file or from programBytes, and makes the loaded program the current one.
+  static void _insertProgram(uint32_t pgmSizeInByte) {
+    uint32_t remaining = pgmSizeInByte;
+    uint8_t *startOfProgram;
+
+    if(_addEndNeeded()) {
+      _addSpaceAfterPrograms(2);
+      *(firstFreeProgramByte - 2) = (ITM_END >> 8) | 0x80;
+      *(firstFreeProgramByte - 1) =  ITM_END       & 0xff;
+      *(firstFreeProgramByte    ) = 0xffu;
+      *(firstFreeProgramByte + 1) = 0xffu;
+      scanLabelsAndPrograms();
+    }
+    if(_delEndNeeded()) {
+      firstFreeProgramByte -= 2;
+      freeProgramBytes += 2;
+      *(firstFreeProgramByte    ) = 0xffu;
+      *(firstFreeProgramByte + 1) = 0xffu;
+    }
+
+    _addSpaceAfterPrograms(pgmSizeInByte);
+    startOfProgram = firstFreeProgramByte - pgmSizeInByte;
+    for(uint32_t i=0; i<pgmSizeInByte; i++) {
+      _readFileProgramByte(&remaining, startOfProgram + i); // One byte
+    }
+
+    *(firstFreeProgramByte    ) = 0xffu;
+    *(firstFreeProgramByte + 1) = 0xffu;
+    scanLabelsAndPrograms();
+
+    if(programRunStop != PGM_RUNNING) {
+      dynamicMenuItem = -1;
+      goToGlobalStep(programList[numberOfPrograms - 1].step);   // Set active program to the loaded program and display the first step
+    }
+  }
+
+
+  static void _programLoaded(void) {
+    temporaryInformation = TI_PROGRAM_LOADED;
+
+    #if defined(OPTION_STRUCTURED_PGM)
+      if(getSystemFlag(FLAG_AUTOVALID)) {
+        fnValid(NOPARAM); // the load leaves its own program open, so the setting numbers and checks it here, as it does on leaving the program editor
+        if(lastErrorCode == ERROR_NONE) { // VALID clears the confirmation as it leaves, so put it back; where it found a fault that message stands instead
+          temporaryInformation = TI_PROGRAM_LOADED;
+        }
+      }
+    #endif // OPTION_STRUCTURED_PGM
   }
 
 
@@ -724,7 +789,6 @@ void fnLoadProgram(uint16_t unusedButMandatoryParameter) {
     ioFilePath_t path;
     uint32_t pgmSizeInByte;
     uint32_t i;
-    uint8_t *startOfProgram;
     int ret;
 
     temporaryInformation = TI_NO_INFO; // only a completed load sets TI_PROGRAM_LOADED, so a refusal cannot leave the previous load's value standing.
@@ -787,9 +851,7 @@ void fnLoadProgram(uint16_t unusedButMandatoryParameter) {
       return;
     }
 
-    // Refuse what cannot fit, before reserving anything. The second bound is the program area's own accounting: freeProgramBytes is a uint16_t,
-    // and _addSpaceAfterPrograms() takes a uint16_t size, so a larger claim would reserve only its low 16 bits while the read loop writes them all.
-    if((uint64_t)pgmSizeInByte + 2 > (uint64_t)freeProgramBytes + getFreeRamMemory() || (uint64_t)pgmSizeInByte + 2 > UINT16_MAX) {
+    if(_programTooLarge(pgmSizeInByte)) {
       displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
       ioFileClose();
       return;
@@ -805,36 +867,8 @@ void fnLoadProgram(uint16_t unusedButMandatoryParameter) {
       readLine(tmpString, TMP_STR_LENGTH);
     }
 
-    if(_addEndNeeded()) {
-      _addSpaceAfterPrograms(2);
-      *(firstFreeProgramByte - 2) = (ITM_END >> 8) | 0x80;
-      *(firstFreeProgramByte - 1) =  ITM_END       & 0xff;
-      *(firstFreeProgramByte    ) = 0xffu;
-      *(firstFreeProgramByte + 1) = 0xffu;
-      scanLabelsAndPrograms();
-    }
-    if(_delEndNeeded()) {
-      firstFreeProgramByte -= 2;
-      freeProgramBytes += 2;
-      *(firstFreeProgramByte    ) = 0xffu;
-      *(firstFreeProgramByte + 1) = 0xffu;
-    }
+    _insertProgram(pgmSizeInByte);
 
-    _addSpaceAfterPrograms(pgmSizeInByte);
-    startOfProgram = firstFreeProgramByte - pgmSizeInByte;
-    for(i=0; i<pgmSizeInByte; i++) {
-      readLine(tmpString, TMP_STR_LENGTH); // One byte
-      startOfProgram[i] = stringToUint8(tmpString);
-    }
-
-    *(firstFreeProgramByte    ) = 0xffu;
-    *(firstFreeProgramByte + 1) = 0xffu;
-    scanLabelsAndPrograms();
-
-    if(programRunStop != PGM_RUNNING) {
-      dynamicMenuItem = -1;
-      goToGlobalStep(programList[numberOfPrograms - 1].step);   // Set active program to the loaded program and display the first step
-    }
     ioFileClose();
 
     if(loadedVersion < OLDEST_COMPATIBLE_PROGRAM_VERSION) { // Program incompatibility
@@ -847,14 +881,132 @@ void fnLoadProgram(uint16_t unusedButMandatoryParameter) {
       return;
     }
 
-    temporaryInformation = TI_PROGRAM_LOADED;
+    _programLoaded();
+}
 
-    #if defined(OPTION_STRUCTURED_PGM)
-      if(getSystemFlag(FLAG_AUTOVALID)) {
-        fnValid(NOPARAM); // the load leaves its own program open, so the setting numbers and checks it here, as it does on leaving the program editor
-        if(lastErrorCode == ERROR_NONE) { // VALID clears the confirmation as it leaves, so put it back; where it found a fault that message stands instead
-          temporaryInformation = TI_PROGRAM_LOADED;
-        }
-      }
-    #endif // OPTION_STRUCTURED_PGM
+
+// Finds the bytes of the program that contains a global label, the same bytes WRITEP writes after its PROGRAM line, and refuses the same cases as WRITEP. *start
+// points into the program memory, which does not move until the next program change. Returns the byte count, or 0 with the error shown when the program is refused.
+uint32_t programBytesOfLabel(uint16_t label, const uint8_t **start, uint32_t *version) {
+  editorPosition_t savedPosition;
+  uint32_t pgmSizeInByte;
+
+  if(calcMode == CM_PEM) { // As in _saveProgram: _selectProgram calls fnGoto, which would insert a GTO step while the editor is open
+    displayCalcErrorMessage(ERROR_OPERATION_UNDEFINED, ERR_REGISTER_LINE);
+    return 0;
+  }
+  _saveEditorPosition(&savedPosition);
+  _selectProgram(label);
+  if(structProgramHasUnnumbered()) {
+    displayCalcErrorMessage(ERROR_STRUCTURE_NOT_NUMBERED, ERR_REGISTER_LINE);
+    _restoreEditorPosition(&savedPosition);
+    return 0;
+  }
+  pgmSizeInByte = endOfCurrentProgram - ((currentProgramNumber == numberOfPrograms) ? 2 : 0) - beginOfCurrentProgram;
+  *start = beginOfCurrentProgram;
+  *version = PROGRAM_VERSION;
+  _restoreEditorPosition(&savedPosition);
+  return pgmSizeInByte;
+}
+
+
+// The space given by reserveProgramBytes() is the free program memory after the last program, starting PROGRAM_ROOM_GAP bytes after firstFreeProgramByte. The gap
+// leaves room for _insertProgram() to write an END and the 0xff 0xff end mark. It then copies the program bytes down to firstFreeProgramByte, a lower address, one
+// byte at a time, so each byte is copied before it is overwritten. The request counts the gap twice, so the space ends inside the program memory.
+#define PROGRAM_ROOM_GAP 4
+
+static uint16_t roomSavedBlocks = 0;       // Program memory size in blocks before reserveProgramBytes(), used by releaseProgramBytes()
+static uint16_t roomSavedFreeBytes = 0;    // freeProgramBytes before reserveProgramBytes()
+
+
+// After resizeProgramMemory() has moved the program memory, updates the pointers into it as _addSpaceAfterPrograms() does, and rebuilds the label and program lists.
+static void _programMemoryMoved(const uint8_t *oldBeginOfProgramMemory) {
+  currentStep           = currentStep           - oldBeginOfProgramMemory + beginOfProgramMemory;
+  firstDisplayedStep    = firstDisplayedStep    - oldBeginOfProgramMemory + beginOfProgramMemory;
+  beginOfCurrentProgram = beginOfCurrentProgram - oldBeginOfProgramMemory + beginOfProgramMemory;
+  endOfCurrentProgram   = endOfCurrentProgram   - oldBeginOfProgramMemory + beginOfProgramMemory;
+  scanLabelsAndPrograms();
+}
+
+
+// Makes the program memory large enough for a program of pgmSizeInByte bytes after the last one, and returns the free space where the bytes can be received for
+// loadProgramBytes(), so the program needs no second copy in RAM. firstFreeProgramByte and the programs are not changed, so releaseProgramBytes() can give the space
+// back. Returns NULL, with ERROR_RAM_FULL shown and nothing changed, when the program does not fit.
+uint8_t *reserveProgramBytes(uint32_t pgmSizeInByte) {
+  uint32_t claim = pgmSizeInByte + 2 * PROGRAM_ROOM_GAP;
+  const uint8_t *oldBeginOfProgramMemory = beginOfProgramMemory;
+
+  // _addSpaceAfterPrograms() takes a uint16_t size, and freeProgramBytes, also a uint16_t, must have room for the request plus up to one block of rounding
+  if((uint64_t)claim > (uint64_t)freeProgramBytes + getFreeRamMemory() || claim + TO_BYTES(1) > UINT16_MAX) {
+    displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+    return NULL;
+  }
+  roomSavedBlocks = RAM_SIZE_IN_BLOCKS - TO_C47MEMPTR(beginOfProgramMemory);
+  roomSavedFreeBytes = freeProgramBytes;
+  _addSpaceAfterPrograms(claim);
+  firstFreeProgramByte -= claim;
+  freeProgramBytes += claim;
+  if(beginOfProgramMemory != oldBeginOfProgramMemory) {
+    scanLabelsAndPrograms(); // _insertProgram() finds the last program through programList
+  }
+  return firstFreeProgramByte + PROGRAM_ROOM_GAP;
+}
+
+
+// Gives back the part of the memory reserved by reserveProgramBytes() that the loaded program does not use. The program memory then has the same size as after
+// READP: the blocks the programs need, and never fewer blocks than before reserveProgramBytes().
+void trimProgramBytes(void) {
+  const uint8_t *oldBeginOfProgramMemory = beginOfProgramMemory;
+  uint16_t blocks = RAM_SIZE_IN_BLOCKS - TO_C47MEMPTR(beginOfProgramMemory);
+  uint16_t needed = max(roomSavedBlocks, (uint16_t)TO_BLOCKS(TO_BYTES(blocks) - freeProgramBytes));
+
+  if(needed < blocks) {
+    freeProgramBytes -= TO_BYTES(blocks - needed);
+    resizeProgramMemory(needed);
+    if(beginOfProgramMemory != oldBeginOfProgramMemory) {
+      _programMemoryMoved(oldBeginOfProgramMemory);
+    }
+  }
+}
+
+
+// Gives back the memory reserved by reserveProgramBytes() when the program is not loaded, so the program memory is as it was before.
+void releaseProgramBytes(void) {
+  const uint8_t *oldBeginOfProgramMemory = beginOfProgramMemory;
+
+  freeProgramBytes = roomSavedFreeBytes;
+  resizeProgramMemory(roomSavedBlocks);
+  if(beginOfProgramMemory != oldBeginOfProgramMemory) {
+    _programMemoryMoved(oldBeginOfProgramMemory);
+  }
+}
+
+
+// Loads a program from its bytes in memory, with the same checks as READP: the program file version, the free space, and the check of every step. The program is
+// added after the last one and becomes the current program. Returns false, with the error shown and the program memory unchanged, when the program is refused.
+bool_t loadProgramBytes(const uint8_t *bytes, uint32_t pgmSizeInByte, uint32_t version) {
+  temporaryInformation = TI_NO_INFO;
+  if(version < OLDEST_COMPATIBLE_PROGRAM_VERSION) {
+    displayCalcErrorMessage(ERROR_INVALID_CORRUPTED_DATA, ERR_REGISTER_LINE);
+    #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+      moreInfoOnError("In function loadProgramBytes:", "the program version is too old.", NULL, NULL);
+    #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+    return false;
+  }
+  if(_programTooLarge(pgmSizeInByte)) {
+    displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+    return false;
+  }
+  programBytes = bytes;
+  bool_t refused = _programFileRefused(pgmSizeInByte);
+  programBytes = NULL;
+  if(refused) {
+    displayCalcErrorMessage(ERROR_INVALID_CORRUPTED_DATA, ERR_REGISTER_LINE);
+    return false;
+  }
+  programBytes = bytes;
+  _insertProgram(pgmSizeInByte);
+  programBytes = NULL;
+  _programLoaded();
+  return true;
 }

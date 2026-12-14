@@ -60,7 +60,26 @@
         #define printf(...)
       #endif
 
+      // dmcp.h includes qrcode.h, the QR code library of the DMCP5 SDK. qrcode.h also defines bool, false and true, and these clash with bool, false and true from
+      // <stdbool.h>, which is included above. C47 does not use the QR code functions. It includes dmcp.h for the other DMCP functions, such as the serial console.
+      // To avoid the clash, bool, false and true are renamed to qrcodeBool, qrcodeFalse and qrcodeTrue while dmcp.h is included, so these names are used only by the QR
+      // code part of dmcp.h. Before C23, <stdbool.h> defines bool, false and true as macros, so they must be undefined before they can be renamed.
+      #undef bool
+      #undef false
+      #undef true
+      #define bool  qrcodeBool
+      #define false qrcodeFalse
+      #define true  qrcodeTrue
       #include <dmcp.h>
+      // After dmcp.h, bool, false and true go back to their <stdbool.h> meaning. From C23 on they are keywords, so they need no macro here.
+      #undef bool
+      #undef false
+      #undef true
+      #if !defined(__STDC_VERSION__) || (__STDC_VERSION__ < 202311L)
+        #define bool  _Bool
+        #define false 0
+        #define true  1
+      #endif // !defined(__STDC_VERSION__) || (__STDC_VERSION__ < 202311L)
     #endif // DMCP_BUILD
 
     #include "defines.h"
@@ -340,6 +359,7 @@
   extern bool_t                 graphAccActive;
   extern bool_t                 updateOldConstants;
   extern bool_t                 eqnDrawLhsOnly;
+  extern bool_t                 eqnDrawRhsOnly;
 
 
   extern realContext_t          ctxtReal4;    //   Limited digits: used for high speed internal calcs
@@ -598,6 +618,7 @@
   extern uint32_t               denMax;
   extern uint8_t                graMod;
   extern uint8_t                graFont;
+  extern uint8_t                usbMode;                       // S.MOD, the serial console streams, one bit per stream: 0 to USBMOD_MAX
   extern int16_t                longPressFactor;               // LPFCT minus 1, times 10000
   extern int16_t                doublePressFactor;             // DPFCT minus 1, times 10000
   extern uint32_t               lastDenominator;

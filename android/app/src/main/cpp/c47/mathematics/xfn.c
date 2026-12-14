@@ -271,6 +271,7 @@ void decomposeReal(const real_t *x, longInteger_t integerPart, real_t *fractiona
       longIntegerMultiplyUInt(integerPart, 1000, integerPart);
       longIntegerAddUInt(integerPart, (uint32_t)mantissa->lsu[uIdx], integerPart);
     }
+    realSetUnadjustedExponent(mantissa, 0);                   // mantissa = integerPart, in the form convertLongIntegerToReal gives it
 
     if(actualExponent >= 0 && actualExponent <= 34 && fullIntLen > actualExponent && redDigits < actualExponent + 1) {
       uint32_t padZeros = (uint32_t)(actualExponent + 1 - redDigits);
@@ -279,14 +280,10 @@ void decomposeReal(const real_t *x, longInteger_t integerPart, real_t *fractiona
       longIntegerPowerUIntUInt(10, padZeros, tenPad);
       mpz_mul(integerPart, integerPart, tenPad);
       longIntegerFree(tenPad);
+      convertLongIntegerToReal(integerPart, mantissa, c);
     }
 
-    if(longIntegerIsZero(integerPart)) {
-      goto returnUnity;
-    }
-    REAL_T_PTR(integerAsReal, 1071);
-    convertLongIntegerToReal(integerPart, integerAsReal, c);
-    realDivide(x, integerAsReal, fractionalPart, c);
+    realDivide(x, mantissa, fractionalPart, &ctxtReal75);     // the only caller rounds the quotient to 75 digits
     return;
 
 returnUnity:

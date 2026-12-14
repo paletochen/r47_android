@@ -7,11 +7,11 @@
 #if !defined(COMPARISONREALS_H)
 #define COMPARISONREALS_H
 
-// Return a convergence tolerance based on the current display setting
-void convergenceTolerence(real_t *tol);
 void fractionTolerence(real_t *tol);
 void irfractionTolerence(int32_t ii, real_t *tol);
 int32_t realGetExponentComp(const real_t *val);
+bool_t  errorBelowTolerance         (real_t *error, const real_t *scale, int32_t tolExponent);
+bool_t  errorAtOrBelowTolerance     (real_t *error, const real_t *scale, int32_t tolExponent);
 bool_t compareFiniteReal34LongIntegerRegisters(calcRegister_t first, calcRegister_t second, int32_t *comparison);
 
 bool_t  real34CompareAbsGreaterThan (const real34_t *number1, const real34_t *number2);

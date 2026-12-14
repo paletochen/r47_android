@@ -152,9 +152,7 @@ static void bessel_asymptotic_large_x(const real_t *alpha, const real_t *x, bool
       realSubtract(k % 2 ? &q : &p, &nm, k % 2 ? &q : &p, realContext);
     }
 
-    realSetOne(&tmp);
-    tmp.exponent -= 73;
-    if(WP34S_RelativeError(&p, &pp, &tmp, realContext) && WP34S_RelativeError(&q, &qq, &tmp, realContext)) {
+    if(WP34S_RelativeError(&p, &pp, -73, realContext) && WP34S_RelativeError(&q, &qq, -73, realContext)) {
       break;
     }
   }
@@ -243,9 +241,7 @@ static void Sigma_u_k(const real_t *nu, const cplx_t *t, int32_t odd, int32_t ev
              realAdd(&res->Real, &tmp.Real, &res->Real, realContext);
              realAdd(&res->Imag, &tmp.Imag, &res->Imag, realContext);
            }
-           realSetOne(&tmp.Real);
-           tmp.Real.exponent -= 73;
-           if(WP34S_RelativeError(&res->Real, &prev_r, &tmp.Real, realContext) && WP34S_RelativeError(&res->Imag, &prev_i, &tmp.Real, realContext)) {
+           if(WP34S_RelativeError(&res->Real, &prev_r, -73, realContext) && WP34S_RelativeError(&res->Imag, &prev_i, -73, realContext)) {
              break;
            }
            realCopy(&res->Real, &prev_r);

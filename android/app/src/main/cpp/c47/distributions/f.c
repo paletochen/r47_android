@@ -79,23 +79,28 @@
   }
 
 
+  /********************************************//**
+   * \brief True when u and v are both at least leading times 1E5.
+   ***********************************************/
+  static bool_t fBothAtLeastE5(const real_t *u, const real_t *v, int32_t leading) {
+    real_t threshold;
+
+    int32ToReal(leading, &threshold);
+    threshold.exponent = 5;
+    return realCompareGreaterEqual(u, &threshold) && realCompareGreaterEqual(v, &threshold);
+  }
+
+
   static void fLogitToBetaPair(const real_t *logit, real_t *y, real_t *z, realContext_t *realContext) {
     real_t exponential, denominator, value;
+    real_t *larger = realIsNegative(logit) ? z : y, *smaller = realIsNegative(logit) ? y : z;
 
-    realCopy(logit, &value);
-    if(realIsNegative(&value)) {
-      realExp(&value, &exponential, realContext);
-      realAdd(const_1, &exponential, &denominator, realContext);
-      realDivide(const_1, &denominator, z, realContext);
-      realMultiply(&exponential, z, y, realContext);
-    }
-    else {
-      realChangeSign(&value);
-      realExp(&value, &exponential, realContext);
-      realAdd(const_1, &exponential, &denominator, realContext);
-      realDivide(const_1, &denominator, y, realContext);
-      realMultiply(&exponential, y, z, realContext);
-    }
+    realCopyAbs(logit, &value);
+    realSetNegativeSign(&value);
+    realExp(&value, &exponential, realContext);
+    realAdd(const_1, &exponential, &denominator, realContext);
+    realDivide(const_1, &denominator, larger, realContext);
+    realMultiply(&exponential, larger, smaller, realContext);
   }
 
 
@@ -177,15 +182,12 @@
   }
 
 
-  static void fLargeBetaDensity(const real_t *scaledValue, const real_t *scale, const real_t *a, const real_t *b, const real_t *modePrefix,
+  static void fLargeBetaDensity(const real_t *scaledValue, const real_t *scale, const real_t *a, const real_t *b, const real_t *modeLogit, const real_t *modePrefix,
                                 real_t *res, realContext_t *realContext) {
     real_t value, logit, y, z, sum, termA, termB, ratioA, ratioB, relativeA, relativeB, factor, n, old, divergence, total, small;
 
     realMultiply(scaledValue, scale, &value, realContext);
-    WP34S_Ln(a, &logit, realContext);
-    realAdd(&value, &logit, &logit, realContext);
-    WP34S_Ln(b, &value, realContext);
-    realSubtract(&logit, &value, &logit, realContext);
+    realAdd(&value, modeLogit, &logit, realContext);
     fLogitToBetaPair(&logit, &y, &z, realContext);
     realAdd(a, b, &total, realContext);
     realDivide(a, &total, &ratioA, realContext);
@@ -237,7 +239,7 @@
   static void fLargeBetaPair(const real_t *a, const real_t *b, const real_t *y, const real_t *logit, real_t *lower, real_t *upper,
                              realContext_t *realContext) {
     real_t total, ratioA, ratioB, modeLogit, modePrefix, scale, value, scaledValue, left, right, midpoint, halfWidth;
-    real_t h, u, sinhU, coshU, argument, tanhArgument, coshArgument, node, jacobian, density, term, sum, bound;
+    real_t h, u, sinhU, coshU, argument, tanhArgument, coshArgument, node, jacobian, density, sum, bound;
     int32_t k;
     bool_t calculateLower;
 
@@ -279,7 +281,7 @@
     int32ToReal(32, &value);
     realDivide(const_1, &value, &h, realContext);
     realSetZero(&sum);
-    for(k=-192; k<=192; k++) {
+    for(k=0; k<=192; k++) {  // the nodes at -k and k share their weight and the magnitude of their tanh
       int32ToReal(k, &u);
       realMultiply(&u, &h, &u, realContext);
       WP34S_SinhCosh(&u, &sinhU, &coshU, realContext);
@@ -294,9 +296,14 @@
       realMultiply(&halfWidth, const75_piOn2, &jacobian, realContext);
       realMultiply(&jacobian, &coshU, &jacobian, realContext);
       realDivide(&jacobian, &value, &jacobian, realContext);
-      fLargeBetaDensity(&node, &scale, a, b, &modePrefix, &density, realContext);
-      realMultiply(&density, &jacobian, &term, realContext);
-      realAdd(&sum, &term, &sum, realContext);
+      fLargeBetaDensity(&node, &scale, a, b, &modeLogit, &modePrefix, &density, realContext);
+      realFMA(&density, &jacobian, &sum, &sum, realContext);
+      if(k > 0) {
+        realChangeSign(&tanhArgument);
+        realFMA(&halfWidth, &tanhArgument, &midpoint, &node, realContext);
+        fLargeBetaDensity(&node, &scale, a, b, &modeLogit, &modePrefix, &density, realContext);
+        realFMA(&density, &jacobian, &sum, &sum, realContext);
+      }
     }
     realMultiply(&sum, &h, &sum, realContext);
     if(calculateLower) {
@@ -312,7 +319,10 @@
 
   static bool_t fBetaPair(const real_t *a, const real_t *b, const real_t *y, const real_t *z, const real_t *logit, real_t *lower, real_t *upper,
                           realContext_t *realContext) {
-    real_t fraction, largeThreshold, logPrefix, threshold, value, term, wideY, wideZ;
+    real_t fraction, logPrefix, threshold, value, term, wideY, wideZ;
+    const real_t *first, *second;
+    real_t *tail, *other;
+    bool_t lowerTail;
 
     if(realIsZero(y)) {
       realSetZero(lower);
@@ -329,9 +339,7 @@
       realCopy(const_1on2, upper);
       return true;
     }
-    realSetOne(&largeThreshold);
-    largeThreshold.exponent = 5;
-    if(realCompareGreaterEqual(a, &largeThreshold) && realCompareGreaterEqual(b, &largeThreshold)) {
+    if(fBothAtLeastE5(a, b, 1)) {
       fLargeBetaPair(a, b, y, logit, lower, upper, realContext);
       return true;
     }
@@ -342,30 +350,24 @@
     realAdd(&term, const_2, &term, realContext);
     realAdd(a, const_1, &threshold, realContext);
     realDivide(&threshold, &term, &threshold, realContext);
-    if(realCompareLessThan(y, &threshold)) {  // next to 1 a step of the fraction cancels as many digits as the larger shape has: past about 5E14 it settles at p75 only
-      if(!WP34S_BetaFraction(a, b, y, -42, 1000, &fraction, realContext)) {
-        // The retry cancels its argument against 1 as well, which leaves the digits below its leading nines, so it takes y from the logit at p75. For a shape of
-        // 5E39 its change stalls between 1E-41 and 1E-39 while the value is good to 1E-35, so it settles at 1E-39.
-        fLogitToBetaPair(logit, &wideY, &wideZ, &ctxtReal75);
-        if(!WP34S_BetaFraction(a, b, &wideY, -39, 1000, &fraction, &ctxtReal75)) {
-          return false;
-        }
+    // next to 1 a step of the fraction cancels as many digits as the larger shape has: past about 5E14 it settles at p75 only
+    lowerTail = realCompareLessThan(y, &threshold);
+    first = lowerTail ? a : b;  // the upper tail takes the shapes swapped and z in place of y, here and in the retry
+    second = lowerTail ? b : a;
+    tail = lowerTail ? lower : upper;
+    other = lowerTail ? upper : lower;
+    // Within 1E-12 of 1 the argument keeps under 39 digits of its complement in p51 and each step of the fraction cancels about as many, yet it converges.
+    if(realCompareLessThan(lowerTail ? z : y, const_1e_12) || !WP34S_BetaFraction(first, second, lowerTail ? y : z, -42, 1000, &fraction, realContext)) {
+      // The retry cancels its argument against 1 as well, which leaves the digits below its leading nines, so it takes y from the logit at p75. For a shape of
+      // 5E39 its change stalls between 1E-41 and 1E-39 while the value is good to 1E-35, so it settles at 1E-39.
+      fLogitToBetaPair(logit, &wideY, &wideZ, &ctxtReal75);
+      if(!WP34S_BetaFraction(first, second, lowerTail ? &wideY : &wideZ, -39, 1000, &fraction, &ctxtReal75)) {
+        return false;
       }
-      realDivide(&fraction, a, &fraction, realContext);
-      realMultiply(&value, &fraction, lower, realContext);
-      realSubtract(const_1, lower, upper, realContext);
     }
-    else {
-      if(!WP34S_BetaFraction(b, a, z, -42, 1000, &fraction, realContext)) {
-        fLogitToBetaPair(logit, &wideY, &wideZ, &ctxtReal75);  // z to 75 digits and 1E-39, as for the lower tail
-        if(!WP34S_BetaFraction(b, a, &wideZ, -39, 1000, &fraction, &ctxtReal75)) {
-          return false;
-        }
-      }
-      realDivide(&fraction, b, &fraction, realContext);
-      realMultiply(&value, &fraction, upper, realContext);
-      realSubtract(const_1, upper, lower, realContext);
-    }
+    realDivide(&fraction, first, &fraction, realContext);
+    realMultiply(&value, &fraction, tail, realContext);
+    realSubtract(const_1, tail, other, realContext);
     return true;
   }
 
@@ -389,12 +391,10 @@
 
 
   static bool_t fEvaluate(const real_t *x, const real_t *d1, const real_t *d2, real_t *lower, real_t *upper, real_t *logPrefix) {
-    real_t a, b, logit, term, y, z, largeThreshold;
+    real_t a, b, logit, term, y, z;
     realContext_t *calculationContext = &ctxtReal51;
 
-    int32ToReal(2, &largeThreshold);
-    largeThreshold.exponent = 5;
-    if(realCompareGreaterEqual(d1, &largeThreshold) && realCompareGreaterEqual(d2, &largeThreshold)) {
+    if(fBothAtLeastE5(d1, d2, 2)) {
       calculationContext = &ctxtReal75;
     }
     WP34S_Ln(x, &logit, calculationContext);
@@ -447,60 +447,44 @@
   }
 
 
-  void WP34S_Cdfu_F(const real_t *x, const real_t *d1, const real_t *d2, real_t *res, realContext_t *realContext) {
+  /********************************************//**
+   * \brief Computes the upper or the lower F probability at x.
+   ***********************************************/
+  static void fTail(const real_t *x, const real_t *d1, const real_t *d2, real_t *res, realContext_t *realContext, bool_t upperTail) {
     real_t lower, upper;
 
     if(realIsNaN(x) || !fParametersAreValid(d1, d2) || realIsNegative(x)) {
       realSetNaN(res);
       return;
     }
-    if(realIsZero(x)) {
-      realSetOne(res);
-      return;
-    }
-    if(realIsInfinite(x)) {
-      realSetZero(res);
+    if(realIsZero(x) || realIsInfinite(x)) {  // the upper tail is 1 at 0 and 0 at infinity, the lower tail the reverse
+      realCopy(realIsZero(x) == upperTail ? const_1 : const_0, res);
       return;
     }
     if(!fEvaluate(x, d1, d2, &lower, &upper, NULL)) {
       realSetNaN(res);
       return;
     }
-    realPlus(&upper, res, realContext);
+    realPlus(upperTail ? &upper : &lower, res, realContext);
+  }
+
+
+  void WP34S_Cdfu_F(const real_t *x, const real_t *d1, const real_t *d2, real_t *res, realContext_t *realContext) {
+    fTail(x, d1, d2, res, realContext, true);
   }
 
 
   void WP34S_Cdf_F(const real_t *x, const real_t *d1, const real_t *d2, real_t *res, realContext_t *realContext) {
-    real_t lower, upper;
-
-    if(realIsNaN(x) || !fParametersAreValid(d1, d2) || realIsNegative(x)) {
-      realSetNaN(res);
-      return;
-    }
-    if(realIsZero(x)) {
-      realSetZero(res);
-      return;
-    }
-    if(realIsInfinite(x)) {
-      realSetOne(res);
-      return;
-    }
-    if(!fEvaluate(x, d1, d2, &lower, &upper, NULL)) {
-      realSetNaN(res);
-      return;
-    }
-    realPlus(&lower, res, realContext);
+    fTail(x, d1, d2, res, realContext, false);
   }
 
 
   static bool_t fInverseLower(const real_t *target, const real_t *d1, const real_t *d2, real_t *res) {
-    real_t a, accuracy, b, bound, derivative, estimateTolerance, high, largeThreshold, logD1, logD2, logit, low, lower, upper, midpoint, proposal, residual, step, tolerance, value, width, y, z;
+    real_t a, accuracy, b, bound, derivative, high, logD1, logD2, logit, low, lower, upper, midpoint, proposal, residual, step, tolerance, value, width, y, z;
     realContext_t *calculationContext = &ctxtReal51;
     int32_t i;
 
-    int32ToReal(2, &largeThreshold);
-    largeThreshold.exponent = 5;
-    if(realCompareGreaterEqual(d1, &largeThreshold) && realCompareGreaterEqual(d2, &largeThreshold)) {
+    if(fBothAtLeastE5(d1, d2, 2)) {
       calculationContext = &ctxtReal75;
     }
     realMultiply(d1, const_1on2, &a, calculationContext);
@@ -513,8 +497,6 @@
     realSetZero(&value);
     realSetOne(&tolerance);
     tolerance.exponent = -40;
-    realSetOne(&estimateTolerance);
-    estimateTolerance.exponent = -38;
 
     for(i=0; i<320; i++) {
       realAdd(&value, &logD1, &logit, calculationContext);
@@ -547,18 +529,24 @@
       realExp(&derivative, &derivative, calculationContext);
       realAdd(&low, &high, &midpoint, calculationContext);
       realMultiply(&midpoint, const_1on2, &midpoint, calculationContext);
-      if(i >= 24 || realIsZero(&derivative)) {
+      if(i >= 24 || realIsZero(&derivative) || realIsZero(&lower)) {
         realCopy(&midpoint, &proposal);
       }
-      else {
-        realDivide(&residual, &derivative, &step, calculationContext);
+      else {  // the step on log(P) is log(P/p)*P/(dP/dw), the step on P next to the root; log(P) is concave in w, so a deep tail takes a few steps
+        realDivide(&residual, target, &step, calculationContext);
+        WP34S_Ln1P(&step, &step, calculationContext);
+        realMultiply(&step, &lower, &step, calculationContext);
+        realDivide(&step, &derivative, &step, calculationContext);
         realSubtract(&value, &step, &proposal, calculationContext);
-        if(realCompareLessEqual(&proposal, &low) || realCompareGreaterEqual(&proposal, &high)) {
+        if(realCompareLessEqual(&proposal, &low) && realCompareAbsEqual(&low, &bound)) {  // a root below the starting end rounds to zero: that end is evaluated once
+          realCopy(&low, &proposal);
+        }
+        else if(realCompareLessEqual(&proposal, &low) || realCompareGreaterEqual(&proposal, &high)) {
           realCopy(&midpoint, &proposal);
         }
       }
       realSubtract(&proposal, &value, &step, calculationContext);
-      if(realCompareAbsLessThan(&step, &estimateTolerance)) {
+      if(errorBelowTolerance(&step, const_1, -38)) {
         realExp(&proposal, res, calculationContext);
         return true;
       }
@@ -604,17 +592,11 @@
     real_t p, q;
     real_t r_p, r_low, r_high, r_maxstep, r_r, r_z, r_w;
     uint32_t r_iterations;
-    bool_t f_discrete = false, f_nonnegative = false, f_nobisect = false, f_limitjump = false;
+    bool_t f_nonnegative = false, f_nobisect = false, f_limitjump = false;
 
     // qf_newton
     realCopy(target, &r_p);
     realCopy(estimate, &r_r);
-
-    /* Set flags based on distribution */
-    // f_newton_setflags
-    if(r_dist != QF_NEWTON_F) {
-      f_discrete = true; // Poisson or Binomial
-    }
 
     // qf_f_flags
     realMultiply(const_3on2, const_1on2, &p, realContext);
@@ -648,11 +630,8 @@
       // qf_newton_no_bisect
       /* Dispatch to the CDF of the distribution being searched */
       switch(r_dist) { // qf_newton_cdf
-        case QF_NEWTON_F:              WP34S_Cdf_F(&r_r, p1, p2, &r_w, realContext);             break;
-        case QF_NEWTON_POISSON:        WP34S_Cdf_Poisson2(&r_r, p1, &r_w, realContext);          break;
         case QF_NEWTON_BINOMIAL:       WP34S_Cdf_Binomial2(&r_r, p1, p2, &r_w, realContext);     break;
         case QF_NEWTON_NEGBINOM:       cdf_NegBinomial2(&r_r, p1, p2, &r_w, realContext);        break;
-        case QF_NEWTON_HYPERGEOMETRIC: cdf_Hypergeometric2(&r_r, p1, p2, p3, &r_w, &ctxtReal75); break;
       }
       realSubtract(&r_w, &r_p, &r_z, realContext);
       if(realCompareGreaterEqual(&r_z, const_0)) { // qf_newton_fix_high
@@ -679,11 +658,8 @@
   qf_newton_fixed:
       /* Dispatch to the PDF of the distribution being searched */
       switch(r_dist) { // qf_newton_pdf
-        case QF_NEWTON_F:              WP34S_Pdf_F(&r_r, p1, p2, &q, realContext);            break;
-        case QF_NEWTON_POISSON:        WP34S_Pdf_Poisson(&r_r, p1, &q, realContext);          break;
         case QF_NEWTON_BINOMIAL:       WP34S_Pdf_Binomial(&r_r, p1, p2, &q, realContext);     break;
         case QF_NEWTON_NEGBINOM:       pdf_NegBinomial(&r_r, p1, p2, &q, realContext);        break;
-        case QF_NEWTON_HYPERGEOMETRIC: pdf_Hypergeometric(&r_r, p1, p2, p3, &q, realContext); break;
       }
       if(realIsZero(&q)) {
         goto qf_newton_done; /* Function is flat -- can't estimate */
@@ -710,7 +686,7 @@
 
       /* If our upper and lower limits are close enough together we give up searching */
       // qf_newton_nosign
-      if(!realIsSpecial(&r_high) && !realIsSpecial(&r_low) && WP34S_RelativeError(&r_low, &r_high, const_1e_37, realContext)) {
+      if(!realIsSpecial(&r_high) && !realIsSpecial(&r_low) && WP34S_RelativeError(&r_low, &r_high, -37, realContext)) {
         // qf_newton_bounds_cnvg
         realAdd(&r_high, &r_low, &p, realContext);
         realMultiply(&p, const_1on2, &p, realContext);
@@ -718,35 +694,25 @@
       }
       /* Check for convergence of the estimates */
       else { // qf_newton_nobounds
-        if(f_discrete) { // qf_newton_dis_end
-          /* Check for discrete distribution convergence */
-          realSubtract(&r_z, &r_r, &p, realContext);
-          realSetPositiveSign(&p);
-          if(realCompareGreaterThan(const_1on10, &p)) {
-            goto qf_newton_done;
-          }
-        }
-        /* Check for continuous distribution convergence */
-        else if(WP34S_RelativeError(&r_r, &r_z, const_1e_37, realContext)) {
+        // qf_newton_dis_end
+        /* Check for discrete distribution convergence */
+        realSubtract(&r_z, &r_r, &p, realContext);
+        realSetPositiveSign(&p);
+        if(realCompareGreaterThan(const_1on10, &p)) {
           goto qf_newton_done;
         }
       }
       // qf_newton_again
     } while(--r_iterations > 0);
-    if(f_discrete) {
-      goto qf_newton_done;  // the final search reaches the integer from wherever the iteration stops
-    }
-    realSetNaN(res);
-    return;
+    // the final search reaches the integer from wherever the iteration stops
 
     /* Finished.  For discrete distributions, there is a bit more to do */
   qf_newton_done:
     realCopy(&r_r, &p);
   qf_newton_done2:
-    if(f_discrete) { // qf_discrete_exit
-      realToIntegralValue(&p, &q, DEC_ROUND_FLOOR, realContext);
-      WP34S_qf_discrete_final(r_dist - 1, &q, &r_p, p1, p2, p3, &p, realContext);
-    }
+    // qf_discrete_exit
+    realToIntegralValue(&p, &q, DEC_ROUND_FLOOR, realContext);
+    WP34S_qf_discrete_final(r_dist - 1, &q, &r_p, p1, p2, p3, &p, realContext);
     realCopy(&p, res);
     return;
   }

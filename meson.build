@@ -37,6 +37,7 @@ if get_option('RPI_LCD_ONLY')
 endif
 
 if get_option('DECNUMBER_FASTMUL')
+  add_project_arguments('-DDECNUMBER_FASTMUL=1',  native : true, language : 'c')
   add_project_arguments('-DDECNUMBER_FASTMUL=1',  native : false, language : 'c')
 endif
 

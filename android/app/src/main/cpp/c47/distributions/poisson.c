@@ -246,7 +246,7 @@
 
 
   void WP34S_Qf_Poisson(const real_t *x, const real_t *lambda, real_t *res, realContext_t *realContext) {
-    real_t probability, low, high, width, midpoint, difference, tolerance, largeLambda, value;
+    real_t probability, low, high, width, midpoint, difference, largeLambda, value;
 
     if(realIsNaN(x) || !WP34S_IsPositiveFinite(lambda) || realCompareLessThan(x, const_0) || realCompareGreaterThan(x, const_1)) {
       realSetNaN(res);
@@ -300,14 +300,13 @@
       }
     }
 
-    WP34S_SetPowerOfTen(-37, &tolerance);
     for(int32_t iteration=0; iteration<200; iteration++) {
       realSubtract(&high, &low, &width, &ctxtReal39);
       if(realCompareLessEqual(&width, const_1)) {
         realCopy(&high, res);
         return;
       }
-      if(!realIsZero(&low) && WP34S_RelativeError(&low, &high, &tolerance, &ctxtReal39)) {
+      if(!realIsZero(&low) && WP34S_RelativeError(&low, &high, -37, &ctxtReal39)) {
         realAdd(&low, &high, &value, &ctxtReal39);
         realMultiply(&value, const_1on2, &value, &ctxtReal39);
         realCopy(&value, res);

@@ -757,10 +757,10 @@ static bool documentHasLineNumbers(const char *text) {
 }
 
 /**
- * Returns true when rows and cols are in 1..0xFFFFu and the matrix header plus element storage fits in 0xFFFFu C47 blocks.
+ * Returns true when rows and cols are in 1..4095 and the matrix header plus element storage fits in 0xFFFFu C47 blocks.
  */
 bool isMatrixBlockCountValid(unsigned long rows, unsigned long cols, bool isComplex) {
-  if(rows == 0 || cols == 0 || rows > 0xFFFFu || cols > 0xFFFFu) {
+  if(rows == 0 || cols == 0 || rows > 4095u || cols > 4095u) {
     return false;
   }
   const uint64_t elemBlocks = isComplex ? (uint64_t)COMPLEX34_SIZE_IN_BLOCKS : (uint64_t)REAL34_SIZE_IN_BLOCKS;

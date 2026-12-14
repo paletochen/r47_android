@@ -1433,6 +1433,14 @@ bool_t isFunctionOldParam16(uint16_t func) {
   void fnPoint                     (uint16_t unusedButMandatoryParameter) {}
   void fnAGraph                    (uint16_t unusedButMandatoryParameter) {}
   void fnAText                     (uint16_t unusedButMandatoryParameter) {}
+  void fnUsbSend                   (uint16_t unusedButMandatoryParameter) {}
+  void fnUsbReceive                (uint16_t unusedButMandatoryParameter) {}
+  void fnUsbSendBytes              (uint16_t unusedButMandatoryParameter) {}
+  void fnUsbSendProgram            (uint16_t unusedButMandatoryParameter) {}
+  void fnUsbReceiveProgram         (uint16_t unusedButMandatoryParameter) {}
+  void fnUsbMode                   (uint16_t unusedButMandatoryParameter) {}
+  void fnGetUsbMode                (uint16_t unusedButMandatoryParameter) {}
+  void fnUsbModeBit                (uint16_t unusedButMandatoryParameter) {}
   void fnSetLoBin                  (uint16_t unusedButMandatoryParameter) {}
   void fnSetHiBin                  (uint16_t unusedButMandatoryParameter) {}
   void fnSetNBins                  (uint16_t unusedButMandatoryParameter) {}
@@ -1859,6 +1867,36 @@ bool_t isFunctionOldParam16(uint16_t func) {
   #define INF_FNCT           CAT_NONE
   #define INF_TM             NOPARAM
 #endif //OPTION_INFSUMS
+
+#if defined(OPTION_SERCON)
+  #define SER_fnGetFlag      fnGetSystemFlag
+  #define SER_SetSetting     SetSetting
+  #define SER_fnUsbSend      fnUsbSend
+  #define SER_fnUsbReceive   fnUsbReceive
+  #define SER_fnUsbSendBytes    fnUsbSendBytes
+  #define SER_fnUsbSendProgram  fnUsbSendProgram
+  #define SER_fnUsbReceiveProgram fnUsbReceiveProgram
+  #define SER_fnUsbMode      fnUsbMode
+  #define SER_fnGetUsbMode   fnGetUsbMode
+  #define SER_fnUsbModeBit   fnUsbModeBit
+  #define SER_CAT            CAT_SYFL
+  #define SER_FNCT           CAT_FNCT
+  #define SER_MENU           CAT_MENU
+#else //OPTION_SERCON
+  #define SER_fnGetFlag      itemToBeCoded
+  #define SER_SetSetting     itemToBeCoded
+  #define SER_fnUsbSend      itemToBeCoded
+  #define SER_fnUsbReceive   itemToBeCoded
+  #define SER_fnUsbSendBytes    itemToBeCoded
+  #define SER_fnUsbSendProgram  itemToBeCoded
+  #define SER_fnUsbReceiveProgram itemToBeCoded
+  #define SER_fnUsbMode      itemToBeCoded
+  #define SER_fnGetUsbMode   itemToBeCoded
+  #define SER_fnUsbModeBit   itemToBeCoded
+  #define SER_CAT            CAT_NONE
+  #define SER_FNCT           CAT_NONE
+  #define SER_MENU           CAT_NONE
+#endif //OPTION_SERCON
 
 #if defined(OPTION_EML)
   #define EML_fnEML          fnEML
@@ -3306,8 +3344,8 @@ TO_QSPI const item_t indexOfItems[] = {
 /* 1335 */  { fnSetDisplayRoundingModeM,       NOPARAM,                     "DRMODE",                                      "DRM",                                         (0 << TAM_MAX_BITS) |     0, CAT_NONE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 1336 */  { fnSetDisplayRoundingModeRegist,  REGISTER_X,                  "DRM",                                         "DRM",                                         (0 << TAM_MAX_BITS) |    99, CAT_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
 /* 1337 */  { fnGetDisplayRoundingMode,        NOPARAM,                     "DRM#",                                        "DRM#",                                        (0 << TAM_MAX_BITS) |     0, CAT_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
-/* 1338 */  { itemToBeCoded,                   NOPARAM,                     "1338",                                        "1338",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1339 */  { itemToBeCoded,                   NOPARAM,                     "1339",                                        "1339",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 1338 */  { SER_fnUsbSend,                   TM_VALUE,                    "S.SEND",                                      "SEND",                                        (2 << TAM_MAX_BITS) |     9, SER_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_NUMBER_8     | HG_ENABLED         },
+/* 1339 */  { SER_fnUsbReceive,                TM_VALUE,                    "S.RCV",                                       "RCV",                                         (2 << TAM_MAX_BITS) |     3, SER_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NUMBER_8     | HG_ENABLED         | RESULT_IN_X },
 /* 1340 */  { ATX_fnAText,                     ATX_TM,                      "ATEXT",                                       "ATEXT",                                       (0 << TAM_MAX_BITS) |    99, ATX_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_REGISTER     | HG_ENABLED         },
 /* 1341 */  { ATF_fnGetGRFNT,                  NOPARAM,                     "GRFNT#",                                      "GRFNT#",                                      (0 << TAM_MAX_BITS) |     0, ATF_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
 /* 1342 */  { ATF_fnSetGRFNT,                  REGISTER_X,                  "GRFNT",                                       "GRFNT",                                       (0 << TAM_MAX_BITS) |    99, ATF_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
@@ -3348,16 +3386,16 @@ TO_QSPI const item_t indexOfItems[] = {
 /* 1377 */  { itemToBeCoded,                   NOPARAM,                     "1377",                                        "1377",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 1378 */  { itemToBeCoded,                   NOPARAM,                     "1378",                                        "1378",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 1379 */  { itemToBeCoded,                   NOPARAM,                     "1379",                                        "1379",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1380 */  { itemToBeCoded,                   NOPARAM,                     "1380",                                        "1380",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1381 */  { itemToBeCoded,                   NOPARAM,                     "1381",                                        "1381",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1382 */  { itemToBeCoded,                   NOPARAM,                     "1382",                                        "1382",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1383 */  { itemToBeCoded,                   NOPARAM,                     "1383",                                        "1383",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1384 */  { itemToBeCoded,                   NOPARAM,                     "1384",                                        "1384",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1385 */  { itemToBeCoded,                   NOPARAM,                     "1385",                                        "1385",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1386 */  { itemToBeCoded,                   NOPARAM,                     "1386",                                        "1386",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1387 */  { itemToBeCoded,                   NOPARAM,                     "1387",                                        "1387",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1388 */  { itemToBeCoded,                   NOPARAM,                     "1388",                                        "1388",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 1389 */  { itemToBeCoded,                   NOPARAM,                     "1389",                                        "1389",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 1380 */  { SER_SetSetting,                  FLAG_SERCON,                 "S.CON",                                       "S.CON",                                       (0 << TAM_MAX_BITS) |     0, SER_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 1381 */  { SER_fnUsbMode,                   REGISTER_X,                  "S.MOD",                                       "MODE",                                        (0 << TAM_MAX_BITS) |    99, SER_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
+/* 1382 */  { SER_fnUsbSendBytes,              TM_VALUE,                    "S.SEND" STD_SUB_b,                            "SEND" STD_SUB_b,                              (2 << TAM_MAX_BITS) |     9, SER_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_NUMBER_8     | HG_ENABLED         },
+/* 1383 */  { SER_fnUsbSendProgram,            TM_VALUE,                    "S.SEND" STD_SUB_p,                            "SEND" STD_SUB_p,                              (2 << TAM_MAX_BITS) |     9, SER_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_NUMBER_8     | HG_ENABLED         },
+/* 1384 */  { SER_fnUsbReceiveProgram,         TM_VALUE,                    "S.RCV" STD_SUB_p,                             "RCV" STD_SUB_p,                               (2 << TAM_MAX_BITS) |     3, SER_FNCT | SLS_UNCHANGED | US_CANCEL    | EIM_DISABLED | PTP_NUMBER_8     | HG_ENABLED         },
+/* 1385 */  { SER_fnUsbModeBit,                USBMOD_LCD,                  STD_RIGHT_ARROW "LCD",                         STD_RIGHT_ARROW "LCD",                         (0 << TAM_MAX_BITS) |     0, SER_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 1386 */  { SER_fnUsbModeBit,                USBMOD_KEYS,                 STD_RIGHT_ARROW "KEY",                         STD_RIGHT_ARROW "KEY",                         (0 << TAM_MAX_BITS) |     0, SER_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 1387 */  { SER_fnUsbModeBit,                USBMOD_PRINTF,               STD_RIGHT_ARROW "PRT",                         STD_RIGHT_ARROW "PRT",                          (0 << TAM_MAX_BITS) |     0, SER_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 1388 */  { SER_fnUsbModeBit,                USBMOD_IR,                   STD_RIGHT_ARROW "IR",                          STD_RIGHT_ARROW "IR",                          (0 << TAM_MAX_BITS) |     0, SER_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 1389 */  { SER_fnGetUsbMode,                NOPARAM,                     "S.MOD#",                                      "MODE#",                                       (0 << TAM_MAX_BITS) |     0, SER_FNCT | SLS_ENABLED   | US_ENABLED   | EIM_DISABLED | PTP_NONE         | HG_ENABLED         | RESULT_IN_X },
 /* 1390 */  { itemToBeCoded,                   NOPARAM,                     "1390",                                        "1390",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 1391 */  { itemToBeCoded,                   NOPARAM,                     "1391",                                        "1391",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 1392 */  { itemToBeCoded,                   NOPARAM,                     "1392",                                        "1392",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
@@ -3875,7 +3913,7 @@ TO_QSPI const item_t indexOfItems[] = {
 /* 1898 */  { fnSigmaAssign,                   16384+ITM_AIM,               "",                                            STD_RIGHT_DASHARROW STD_SPACE_4_PER_EM STD_alpha, (0 << TAM_MAX_BITS)|   0, CAT_NONE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_NONE         | HG_ENABLED         },
 /* 1899 */  { SetSetting,                      ITM_DREAL,                   "d" STD_INTEGER_Z ".0",                        "d" STD_INTEGER_Z ".0",                        (0 << TAM_MAX_BITS) |     0, CAT_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },//JM INPUT DEFAULT
 /* 1900 */  { fnSigmaAssign,                   16384+ITM_SHIFTg,            "",                                            STD_RIGHT_DASHARROW STD_SPACE_4_PER_EM "g",    (0 << TAM_MAX_BITS) |     0, CAT_NONE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_NONE         | HG_ENABLED         },
-/* 1901 */  { itemToBeCoded,                   NOPARAM,                     "1901",                                        "1901",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 1901 */  { SetSetting,                      FLAG_GRFRHS,                 "GRFRHS",                                      "GRFRHS",                                      (0 << TAM_MAX_BITS) |     0, CAT_FNCT | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },//JM eRPN
 /* 1902 */  UNIT_CONV(constFactorGlusFzus    , multiply         ,            "gal"       STD_US                   STD_RIGHT_ARROW                                                ,            "gal"       STD_US                   STD_RIGHT_ARROW                                                ),
 /* 1903 */  UNIT_CONV(constFactorFzusGlus    , divide           ,            "floz"      STD_US                   STD_RIGHT_ARROW                                                ,            "floz"      STD_US                   STD_RIGHT_ARROW                                                ),
 /* 1904 */  { fnSigmaAssign,                   16384+ITM_USERMODE,          "",                                            STD_RIGHT_DASHARROW STD_SPACE_4_PER_EM "USER", (0 << TAM_MAX_BITS) |     0, CAT_NONE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_NONE         | HG_ENABLED         },
@@ -4280,8 +4318,8 @@ TO_QSPI const item_t indexOfItems[] = {
 /* 2300 */  { fnGetSystemFlag,                 FLAG_M_ALL,                  "M.ALL",                                       "M.ALL",                                       (0 << TAM_MAX_BITS) |     0, CAT_SYFL | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 2301 */  { fnGetSystemFlag,                 FLAG_PL_2L,                  "PL2lin",                                      "PL2lin",                                      (0 << TAM_MAX_BITS) |     0, CAT_SYFL | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 2302 */  { fnGetSystemFlag,                 FLAG_TOPFX,                  STD_RIGHT_ARROW "PFX",                         STD_RIGHT_ARROW "PFX",                         (0 << TAM_MAX_BITS) |     0, CAT_SYFL | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 2303 */  { itemToBeCoded,                   NOPARAM,                     "2303",                                        "2303",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
-/* 2304 */  { itemToBeCoded,                   NOPARAM,                     "2304",                                        "2304",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 2303 */  { fnGetSystemFlag,                 FLAG_GRFRHS,                 "GRFRHS",                                      "GRFRHS",                                      (0 << TAM_MAX_BITS) |     0, CAT_SYFL | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
+/* 2304 */  { SER_fnGetFlag,                   FLAG_SERCON,                 "S.CON",                                       "S.CON",                                       (0 << TAM_MAX_BITS) |     0, SER_CAT | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 2305 */  { itemToBeCoded,                   NOPARAM,                     "2305",                                        "2305",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 2306 */  { itemToBeCoded,                   NOPARAM,                     "2306",                                        "2306",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 2307 */  { itemToBeCoded,                   NOPARAM,                     "2307",                                        "2307",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_ENABLED   | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
@@ -5185,7 +5223,7 @@ TO_QSPI const item_t indexOfItems[] = {
 /* 3165 */  { itemToBeCoded,                   NOPARAM,                     "3165",                                        "3165",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         }, // reserved: Menus
 /* 3166 */  { itemToBeCoded,                   NOPARAM,                     "3166",                                        "3166",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         }, // reserved: Menus
 /* 3167 */  { itemToBeCoded,                   NOPARAM,                     "3167",                                        "3167",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         }, // reserved: Menus
-/* 3168 */  { itemToBeCoded,                   NOPARAM,                     "3168",                                        "3168",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         }, // reserved: Menus
+/* 3168 */  { itemToBeCoded,                   NOPARAM,                     "USB",                                         "USB",                                         (0 << TAM_MAX_BITS) |     0, SER_MENU | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         },
 /* 3169 */  { itemToBeCoded,                   NOPARAM,                     "3169",                                        "3169",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         }, // reserved: Menus
 /* 3170 */  { itemToBeCoded,                   NOPARAM,                     "3170",                                        "3170",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         }, // reserved: Menus
 /* 3171 */  { itemToBeCoded,                   NOPARAM,                     "3171",                                        "3171",                                        (0 << TAM_MAX_BITS) |     0, CAT_FREE | SLS_UNCHANGED | US_UNCHANGED | EIM_DISABLED | PTP_DISABLED     | HG_ENABLED         }, // reserved: Menus

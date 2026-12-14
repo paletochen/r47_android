@@ -630,7 +630,7 @@ static void _ellipticFE_lambda_mu(const cplx_t *amplitude, const real_t *m, cplx
 static void carlsonRF(const real_t *x0, const real_t *y0, const real_t *z0, real_t *res, realContext_t *realContext) {
   // Carlson RF via duplication, DLMF 19.26.17: RF(x,y,z) = 1/sqrt(A) at convergence
   real_t x, y, z, sx, sy, sz, lam, lam4;
-  const real_t *tol = (realContext->digits <= 39) ? const_1e_37 : const_1e_49;
+  const int32_t tol = (realContext->digits <= 39) ? -37 : -49;
   realCopy(x0, &x);
   realCopy(y0, &y);
   realCopy(z0, &z);
@@ -654,7 +654,7 @@ static void carlsonRD(const real_t *x0, const real_t *y0, const real_t *z0, real
   // Carlson RD via duplication algorithm, Carlson 1995 eq. 2.7
   // RD(x,y,z) = 3*sum_{k} fac_k/(sz_k*(z_k+lam_k)) + fac_n/A^(3/2)
   real_t x, y, z, sx, sy, sz, lam, lam4, sum, fac, t;
-  const real_t *tol = (realContext->digits <= 39) ? const_1e_37 : const_1e_49;
+  const int32_t tol = (realContext->digits <= 39) ? -37 : -49;
   realCopy(x0, &x);
   realCopy(y0, &y);
   realCopy(z0, &z);
@@ -710,7 +710,7 @@ static void carlsonRC1p(const real_t *x, real_t *res, realContext_t *realContext
  */
 static void carlsonRJ(const real_t *x0, const real_t *y0, const real_t *z0, const real_t *p0, real_t *res, realContext_t *realContext) {
   real_t x, y, z, p, sx, sy, sz, sp, lam, dm, em, rc, sum, fac, a, b, delta;
-  const real_t *tol = realContext->digits <= 39 ? const_1e_37 : const_1e_49;
+  const int32_t tol = realContext->digits <= 39 ? -37 : -49;
 
   realCopy(x0, &x);
   realCopy(y0, &y);

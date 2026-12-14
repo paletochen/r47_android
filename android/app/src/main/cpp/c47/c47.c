@@ -70,6 +70,7 @@ bool_t                 solverEstimatesUsed = false;
 bool_t                 graphAccActive = false;
 bool_t                 updateOldConstants;
 bool_t                 eqnDrawLhsOnly = false;
+bool_t                 eqnDrawRhsOnly = false;
 
 
 realContext_t          ctxtReal4;    //   limited digits: used for higher speed internal real calcs
@@ -324,6 +325,7 @@ uint32_t               firstGregorianDay;
 uint32_t               denMax;
 uint8_t                graMod;
 uint8_t                graFont;
+uint8_t                usbMode;
 int16_t                longPressFactor;
 int16_t                doublePressFactor;
 uint32_t               lastDenominator = 4;
@@ -847,6 +849,13 @@ uint32_t               nextScreenRefresh; // timer substitute for refreshLcd(), 
       lastItem = SCREENDUMP;
     }
 
+    #if defined(SERIAL_CONSOLE_AVAILABLE)
+      if(key == SERCON_KEY_REDRAW) {                        // The PC sent L: lcd_forced_refresh() sends every screen row on the serial console
+        lcd_forced_refresh();
+        key = -1;
+      }
+    #endif // SERIAL_CONSOLE_AVAILABLE
+
                                                 #if defined(JMSHOWCODES)
                                                   fnDisplayStack(1);
                                                   //Show key codes
@@ -1002,6 +1011,9 @@ uint32_t               nextScreenRefresh; // timer substitute for refreshLcd(), 
 
     //** ** ** MAIN LOOP START ** ** **
     while(!backToDMCP) {
+      #if defined(OPTION_SERCON)
+        serialConsoleRequestPoll();                                            // Answers the requests from the PC on the serial console, while S.CON is set
+      #endif // OPTION_SERCON
                           #if defined(DM42_POWERMARK_KEYPRESS)
                             powerMarkerMsF(1, 1000);
                           #endif //DM42_POWERMARK_KEYPRESS
@@ -1028,7 +1040,18 @@ uint32_t               nextScreenRefresh; // timer substitute for refreshLcd(), 
                                                       lcd_refresh_wait();
                                                     }
                                                   #endif // TMR_OBSERVE
+          #if defined(OPTION_SERCON)
+            bool_t requestWake = serialConsoleRequestWake();
+            if(requestWake) {                                                  // Wake up to answer the requests from the PC
+              sys_timer_start(TIMER_IDX_REFRESH_SLEEP, SERCON_REQUEST_POLL_MS);
+            }
+          #endif // OPTION_SERCON
           sys_sleep();
+          #if defined(OPTION_SERCON)
+            if(requestWake) {
+              sys_timer_disable(TIMER_IDX_REFRESH_SLEEP);
+            }
+          #endif // OPTION_SERCON
         }
         else {                                                                 // timeout available
           //uint32_t timeoutTime = max(1, nextTimerRefresh - sys_current_ms());
@@ -1060,6 +1083,11 @@ uint32_t               nextScreenRefresh; // timer substitute for refreshLcd(), 
           if(fnTimerGetStatus(TO_FN_EXEC) == TMR_RUNNING) {
             timeoutTime = min(timeoutTime, 15);
           }
+          #if defined(OPTION_SERCON)
+            if(serialConsoleRequestWake()) {
+              timeoutTime = min(timeoutTime, SERCON_REQUEST_POLL_MS);
+            }
+          #endif // OPTION_SERCON
           if(fnTimerGetStatus(TO_CL_DROP) == TMR_RUNNING || fnTimerGetStatus(TO_FN_LONG) == TMR_RUNNING || fnTimerGetStatus(TO_CL_LONG) == TMR_RUNNING) {
             timeoutTime = min(timeoutTime, 10);
           }

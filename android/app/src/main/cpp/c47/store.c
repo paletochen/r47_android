@@ -630,7 +630,7 @@ void fnStoreVector(uint16_t regist) {
 
 void fnStoreVectorX(uint16_t regist) {
   uint32_t cols;
-  if(!getSingleDimension(REGISTER_X, &cols)) {                            // the count in X sizes the vector: 1 to 4096
+  if(!getSingleDimension(REGISTER_X, &cols)) {                            // the count in X sizes the vector: 1 to 4095
     return;
   }
   if(!saveLastX()) {

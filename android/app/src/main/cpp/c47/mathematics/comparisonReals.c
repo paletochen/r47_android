@@ -7,11 +7,6 @@
 
 #include "c47.h"
 
-void convergenceTolerence(real_t *tol) {
-  realSetOne(tol);
-  tol->exponent -= (significantDigits == 0 || significantDigits >= 32) ? 32 : significantDigits;
-}
-
 void irfractionTolerence(int32_t ii, real_t *tol) {
   int32ToReal((int32_t)ii, tol);
   tol->exponent -= ((fractionDigits == 0 || fractionDigits >= 34) ? 34 : fractionDigits);
@@ -230,6 +225,34 @@ bool_t realCompareAbsGreaterEqual(const real_t *number1, const real_t *number2) 
 
 bool_t realCompareAbsLessThan(const real_t *number1, const real_t *number2) {
   return realCompareAbs(number1, number2) == -1;
+}
+
+
+/**
+ * \brief Tests |error| < 10^tolExponent |scale| without rounding, by moving the exponent of error.
+ *
+ * \param[in,out] error Error to test, its exponent is changed
+ * \param[in] scale Value the error is relative to, const_1 for an absolute test
+ * \param[in] tolExponent Exponent of the tolerance
+ * \return true when the error is below the tolerance
+ */
+bool_t errorBelowTolerance(real_t *error, const real_t *scale, int32_t tolExponent) {
+  realAdjustExponent(error, -tolExponent);
+  return realCompareAbsLessThan(error, scale);
+}
+
+
+/********************************************//**
+ * \brief Tests |error| <= 10^tolExponent |scale| without rounding, by adjusting the exponent of error
+ *
+ * \param[in,out] error Error to test, its exponent is changed
+ * \param[in] scale Value the error is relative to, const_1 for an absolute test
+ * \param[in] tolExponent Exponent of the tolerance
+ * \return true when the error is at or below the tolerance
+ ***********************************************/
+bool_t errorAtOrBelowTolerance(real_t *error, const real_t *scale, int32_t tolExponent) {
+  realAdjustExponent(error, -tolExponent);
+  return !realCompareAbsGreaterThan(error, scale);
 }
 
 

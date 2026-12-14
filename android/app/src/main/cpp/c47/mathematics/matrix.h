@@ -175,6 +175,9 @@
    */
   bool_t   recallStatsMatrix              (void);
 
+  // True for 1 to 4095 rows and 1 to 4095 columns: matrixRows and matrixColumns are 12-bit fields, and a matrix has at least one row and one column.
+  #define MATRIX_DIMENSIONS_VALID(rows, cols) ((rows) != 0 && (cols) != 0 && (rows) <= 4095 && (cols) <= 4095)
+
   /**
    * Initialize a real matrix.
    *

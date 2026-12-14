@@ -29,6 +29,13 @@ dmcp_linkargs = [
   '-fdata-sections',
 ]
 
+# src/c47/c47Extensions/serialConsole.c provides S.CON and S.MOD, using the serial console of the DMCP5 firmware, version 3.58 or newer
+dmcp_cargs += ['-DSERCON_DMCP5']
+
+# The ELF targets compile dep/DMCP5_SDK/dmcp/sys/pgm_syscalls.c. Its dmcp.h includes qrcode.h, which defines bool with a typedef; from C23 on bool is a
+# keyword, so these targets are built as gnu17
+elf_override_options = ['debug=false', 'optimization=s', 'c_std=gnu17']
+
 gmp_build_dir = meson.project_build_root() / 'subprojects' / 'gmp-6.2.1' / 'build'
 gmp_lib_dir = meson.project_build_root() / 'subprojects' / 'gmp-6.2.1' / 'build' / '.libs'
 
@@ -70,7 +77,7 @@ c47_pre_elf = executable('C47_pre.elf',
   link_with           : c47_lib,
   include_directories : [c47_inc, dmcp_inc],
   pie                 : false,
-  override_options    : ['debug=false', 'optimization=s']
+  override_options    : elf_override_options
 )
 
 c47_pre_qspi_incorrect_crc = custom_target(
@@ -107,7 +114,7 @@ c47_elf = executable('C47.elf',
   link_with           : c47_lib,
   include_directories : [c47_inc, dmcp_inc],
   pie                 : false,
-  override_options    : ['debug=false', 'optimization=s']
+  override_options    : elf_override_options
 )
 
 c47_flash = custom_target(
@@ -189,7 +196,7 @@ r47_pre_elf = executable('R47_pre.elf',
   link_with           : r47_lib,
   include_directories : [c47_inc, dmcp_inc],
   pie                 : false,
-  override_options    : ['debug=false', 'optimization=s']
+  override_options    : elf_override_options
 )
 
 r47_pre_qspi_incorrect_crc = custom_target(
@@ -226,7 +233,7 @@ r47_elf = executable('R47.elf',
   link_with           : r47_lib,
   include_directories : [c47_inc, dmcp_inc],
   pie                 : false,
-  override_options    : ['debug=false', 'optimization=s']
+  override_options    : elf_override_options
 )
 
 r47_flash = custom_target(

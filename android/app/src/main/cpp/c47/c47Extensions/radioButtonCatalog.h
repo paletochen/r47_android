@@ -80,6 +80,10 @@ char*    figlabel              (const char* label, const char* showText, int16_t
 //Not strictly needed to follow on numerically from RB/CB types above, but why not
 #define JC_ITM_TST             180    //dr
 
+#if defined(OPTION_SERCON)
+  #define CB_USB               179 // USB menu: a stream of S.MOD. Temporary number: 169 to 178 are left free for the open merge requests
+#endif // OPTION_SERCON
+
 #define JC_NL                  197
 #define JC_UC                  198
 #define JC_LINEAR_FITTING      199

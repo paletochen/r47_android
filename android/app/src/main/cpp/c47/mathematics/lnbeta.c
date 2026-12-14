@@ -49,10 +49,22 @@ void C47_LnBetaPositiveReal(const real_t *x, const real_t *y, real_t *res) {
   real_t a, b, logA, logRa, logRb, logRatio, ra, rb, sumAB, t, u;
   realContext_t *realContext = &ctxtReal75;
 
-  if(realIsAnInteger(x) && realCompareLessEqual(x, const_205)) {
+  if(realIsAnInteger(x) && realCompareLessEqual(x, const_1000)) {
     bool_t error;
     int n = realToInt32C47(x, &error);
 
+    if(y->exponent <= 900) {  // below about 1E975 the product stays inside the p75 exponent range, and it takes one logarithm in place of one per unit of x
+      realCopy(y, &u);
+      for(int k = 1; k < n; k++) {  // u = y C(y + k, k), an integer for an integral y
+        int32ToReal(k, &t);
+        realAdd(y, &t, &a, realContext);
+        realMultiply(&u, &a, &u, realContext);
+        realDivide(&u, &t, &u, realContext);
+      }
+      WP34S_Ln(&u, res, realContext);
+      realChangeSign(res);
+      return;
+    }
     WP34S_Gamma(x, &t, realContext);
     WP34S_Ln(&t, res, realContext);
     WP34S_Ln(y, &t, realContext);
@@ -66,7 +78,7 @@ void C47_LnBetaPositiveReal(const real_t *x, const real_t *y, real_t *res) {
     }
     return;
   }
-  if(realIsAnInteger(y) && realCompareLessEqual(y, const_205)) {
+  if(realIsAnInteger(y) && realCompareLessEqual(y, const_1000)) {
     C47_LnBetaPositiveReal(y, x, res);
     return;
   }

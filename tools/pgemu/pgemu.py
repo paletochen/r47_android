@@ -204,6 +204,7 @@ class Emulator:
     self.ms_calls = 0
     self.sleep_ms = 0                                         # the wake the firmware last armed, which is how long the sleep after it lasts on hardware
     self.idle_ms = 0                                          # emulated milliseconds for the part of those sleeps the host did not really wait out
+    self.sounding = False                                     # between start_buzzer_freq and stop_buzzer, where a sys_delay is the length of a note
     self.idle_budget = idle_budget
     self.stack_watermark = stack_watermark
     self.script = []
@@ -1022,7 +1023,7 @@ class Emulator:
     """Wait for a key to go down and give back its code, which is what DMCP's runner_get_key does.
 
     A firmware callback relies on that: load_statefile and show_warning in src/c47-dmcp5/hal/io.c repeat it until ENTER or EXIT. The other key entries answer at
-    once with -1 on an empty buffer, and a callback repeating one of those never gets back to sys_sleep, which is where a served run takes its keys from the page
+    once with -1 on an empty buffer, and a callback repeating one of those never gets back to sys_sleep or sys_delay, which are where a served run takes its keys from the page
     and a scripted run takes its next step. So both are taken here. A script with no press left gets EXIT, so a callback asking for more than the script gives is
     left rather than waited on for ever, and a served run goes to the page once its script has run out.
     """

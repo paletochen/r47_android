@@ -7,7 +7,8 @@ c47_gtk_src = files(
   'hal/io.c',
   'hal/keys.c',
   'hal/print_ir.c',
-  'hal/printerWindow.c')
+  'hal/printerWindow.c',
+  'hal/tport.c') + usbcon_src                    # usbcon_src: the serial console for S.CON and S.MOD, over a pseudo-terminal and a TCP port
 
 override_opts = ['b_coverage=false']
 cflags        = []
@@ -37,7 +38,7 @@ endif
 #
 
 deps = [gtk_dep, gmp_dep, m_dep, pulse_dep, t47_dep]
-_c_args = []
+_c_args = ['-DSERCON_SIM']
 
 if host_machine.system() == 'linux'
   _c_args += ['-D_GNU_SOURCE']
@@ -45,6 +46,10 @@ endif
 
 have_dladdr = false
 cc = meson.get_compiler('c')
+
+if host_machine.system() == 'windows'
+  deps += cc.find_library('ws2_32')             # Needed by the TCP port of the serial console in hal/tport.c
+endif
 
 if cc.has_function('dladdr', prefix : '#include <dlfcn.h>')
   have_dladdr = true

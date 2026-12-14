@@ -37,10 +37,11 @@ import re
 
 
 class Layout:
-  def __init__(self, name, letters, shift, xeq, up, down, chs, eex):
+  def __init__(self, name, letters, shift, g, xeq, up, down, chs, eex):
     self.name = name
     self.letters = dict(zip('ABCDEFGHIJKLMNOPQRSTUVWXYZ', letters))
     self.shift = shift
+    self.g = g                                                # the presses that reach the g shift
     self.named = dict(NAMED_COMMON, XEQ=xeq, UP=up, DOWN=down, CHS=chs, EEX=eex)
 
 
@@ -59,11 +60,13 @@ NAMED_COMMON = {
 
 DIGITS = dict(zip('0123456789', (34, 29, 30, 31, 24, 25, 26, 19, 20, 21)))
 
+# On the C47 the shift is one key that takes two presses to reach the second set.
 C47 = Layout('C47', (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 19, 20, 21, 22, 24, 25, 26, 27, 29, 30, 31),
-             shift=28, xeq=6, up=18, down=23, chs=15, eex=16)
+             shift=28, g=(28, 28), xeq=6, up=18, down=23, chs=15, eex=16)
 # A to Z. The three in the middle are K, M then L in alpha_upper_transl and not in alphabetical order, so L is on 16 and M on 15, which a run confirms.
+# g is a key of its own, 12, and a second press of 28 is not g.
 R47 = Layout('R47', (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 16, 15, 19, 20, 21, 22, 24, 25, 26, 27, 29, 30, 31, 32, 34),
-             shift=28, xeq=11, up=18, down=23, chs=16, eex=15)
+             shift=28, g=(12,), xeq=11, up=18, down=23, chs=16, eex=15)
 
 BY_NAME = {'C47': C47, 'R47': R47}
 
@@ -117,7 +120,7 @@ def _keys(word, layout):
   if word == '@f':
     return [layout.shift]
   if word == '@g':
-    return [layout.shift, layout.shift]                                     # the shift is one key that takes two presses to reach the second set
+    return list(layout.g)
   match = KEY_RE.match(word)
   if match:
     code = int(match.group(1)) + 1                            # @k NN is the DMCP code less one
