@@ -4390,11 +4390,14 @@ void showSoftmenuCurrentPart(void) {
 void fnPseudoMenu(uint16_t target) {
   uint16_t menu = (int16_t)(target & 0x3fff);
   if(menu == MNU_PLOT_FUNC) {
-    if(!(graphToRemainOnScreen || (calcMode == CM_GRAPH))) {
+    if(!(graphToRemainOnScreen || (calcMode == CM_GRAPH) || (calcMode == CM_PLOT_STAT && plotStatMx[0] == 'H'))) {
       return;                              // no graph on screen
     }
     if(plotStatMx[0] == 'S') {
       menu = MNU_PLOT_STAT;
+    }
+    else if(plotStatMx[0] == 'H') {
+      menu = MNU_HPLOT;                    // a histogram is on screen: its menu, HNORM and -ZOOM
     }
     else if(plotStatMx[0] != 'D') {
       return;                              // graph up, tag neither D nor S

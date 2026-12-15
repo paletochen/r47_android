@@ -399,6 +399,9 @@ void calcSigma(uint16_t maxOffset) {
         printStatus(0, aa, timed);
         real34ToReal(&stats.matrixElements[i * cols    ], &x);
         real34ToReal(&stats.matrixElements[i * cols + 1], &y);
+        if(statMx[0] == 'H' && realIsZero(&y)) {                                   // a bin with a count of zero has no logarithm: it is left out of the Gauss fit of HNORM
+          continue;
+        }
         addSigma(&x, &y);
       }
     }

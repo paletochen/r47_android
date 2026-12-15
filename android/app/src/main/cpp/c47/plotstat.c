@@ -3,6 +3,10 @@
 
 #include "c47.h"
 
+// Histogram_limits_3sd, default off. Defined: the x range of a histogram plot is the mean of the bins +- 3 standard deviations, each bin weighted by its count, for HPLOT
+// and for HNORM alike, so the bars are at the same pixels in both. Not defined: the x range is that of the bars, in both.
+//#define Histogram_limits_3sd
+
 
 void fnPlotRegressionLine(uint16_t plotMode);
 
@@ -1355,25 +1359,59 @@ currentKeyCode = 255;
 
     graph_Include0(PLOTSTAT, numberOfPlotPoints);
 
+    #if defined(Histogram_limits_3sd)
+      if(drawHistogram == 1) {
+        //the x range of HPLOT and of HNORM alike: the mean of the bins +- 3 standard deviations, each bin weighted by its count
+        real_t sw, swx, swxx, w;
+        realCopy(const_0, &sw);
+        realCopy(const_0, &swx);
+        realCopy(const_0, &swxx);
+        for(cnt = 0; cnt < numberOfPlotPoints; cnt++) {
+          grf_x_r(cnt, &xr);
+          grf_y_r(cnt, &yr);
+          realAdd(&sw, &yr, &sw, &ctxtReal39);
+          realMultiply(&xr, &yr, &w, &ctxtReal39);
+          realAdd(&swx, &w, &swx, &ctxtReal39);
+          realMultiply(&w, &xr, &w, &ctxtReal39);
+          realAdd(&swxx, &w, &swxx, &ctxtReal39);
+        }
+        if(realIsPositive(&sw) && !realIsZero(&sw)) {
+          realDivide(&swx, &sw, &swx, &ctxtReal39);                  // mean
+          realDivide(&swxx, &sw, &swxx, &ctxtReal39);
+          realMultiply(&swx, &swx, &w, &ctxtReal39);
+          realSubtract(&swxx, &w, &swxx, &ctxtReal39);               // variance
+          if(realIsPositive(&swxx) && !realIsZero(&swxx)) {
+            realSquareRoot(&swxx, &swxx, &ctxtReal39);
+            int32ToReal(3, &w);
+            realMultiply(&swxx, &w, &swxx, &ctxtReal39);             // 3 standard deviations
+            realSubtract(&swx, &swxx, x_min, &ctxtReal39);
+            realAdd(&swx, &swxx, x_max, &ctxtReal39);
+          }
+        }
+      }
+    #endif // Histogram_limits_3sd
+
     if(drawHistogram == 1 && selection == CF_GAUSS_FITTING) {
-      //HNORM window covers the fitted bell: x = a1 +- 3 sigma (1.1% of peak) unioned with the bar range, y_max clears the peak by 10%;
-      //a flipped fit (a2 >= 0) has no finite tails and keeps the bar range
-      real_t rr, smi, ga0, ga1, ga2, t, sig3;
+      //HNORM keeps the x range of the bars, so the bars are where HPLOT puts them; y_max clears the peak of the fitted bell by 10%
+      real_t rr, smi, ga0, ga1, ga2, t;
       processCurvefitSelection(selection, &rr, &smi, &ga0, &ga1, &ga2);
       if(!realIsNaN(&ga0) && !realIsNaN(&ga1) && !realIsNaN(&ga2) && realIsNegative(&ga2)) {
-        realMultiply(&ga2, const_1on2, &sig3, &ctxtReal39);          // sigma^2 = -a2/2
-        realSetPositiveSign(&sig3);
-        realSquareRoot(&sig3, &sig3, &ctxtReal39);                   // sigma
-        int32ToReal(3, &t);
-        realMultiply(&sig3, &t, &sig3, &ctxtReal39);                 // 3 sigma
-        realSubtract(&ga1, &sig3, &t, &ctxtReal39);                  // a1 - 3 sigma
-        if(realCompareLessThan(&t, x_min)) {
-          realCopy(&t, x_min);
-        }
-        realAdd(&ga1, &sig3, &t, &ctxtReal39);                       // a1 + 3 sigma
-        if(realCompareGreaterThan(&t, x_max)) {
-          realCopy(&t, x_max);
-        }
+        #if 0   //1: the HNORM window also covers the fitted bell, x = a1 +- 3 sigma (1.1% of peak) unioned with the bar range; the bars are then laid out over that wider range, not where HPLOT puts them
+          real_t sig3;
+          realMultiply(&ga2, const_1on2, &sig3, &ctxtReal39);          // sigma^2 = -a2/2
+          realSetPositiveSign(&sig3);
+          realSquareRoot(&sig3, &sig3, &ctxtReal39);                   // sigma
+          int32ToReal(3, &t);
+          realMultiply(&sig3, &t, &sig3, &ctxtReal39);                 // 3 sigma
+          realSubtract(&ga1, &sig3, &t, &ctxtReal39);                  // a1 - 3 sigma
+          if(realCompareLessThan(&t, x_min)) {
+            realCopy(&t, x_min);
+          }
+          realAdd(&ga1, &sig3, &t, &ctxtReal39);                       // a1 + 3 sigma
+          if(realCompareGreaterThan(&t, x_max)) {
+            realCopy(&t, x_max);
+          }
+        #endif // 0
         convertDoubleToReal(1.1, &t, &ctxtReal39);
         realMultiply(&ga0, &t, &t, &ctxtReal39);                     // 1.1 * a0
         if(realCompareGreaterThan(&t, y_max)) {
@@ -1947,6 +1985,20 @@ void fnPlotCloseSmi(uint16_t unusedButMandatoryParameter){
 //** Called from keyboard
 //** plotSelection = 0 means that no curve fit is plotted
 //
+#if defined(OPTION_GRAPHICS)
+  static void showHistoMenu(void) {             // the menu of a histogram plot: none under a programmed plot, as fnPlotSQ; PLTFCNS shows it there
+    if(programRunStop == PGM_RUNNING || programRunStop == PGM_PAUSED) {
+      if(currentMenu() != -MNU_SHOW) {
+        showSoftmenu(-MNU_SHOW);
+      }
+    }
+    else {
+      showSoftmenu(-MNU_HPLOT);
+    }
+  }
+#endif // OPTION_GRAPHICS
+
+
 void fnPlotStat(uint16_t plotMode){
 #if defined(OPTION_GRAPHICS)
   if(plotMode != PLOT_NXT && plotMode != PLOT_REV && statMx[0] != 'S') {
@@ -2054,14 +2106,14 @@ void fnPlotStat(uint16_t plotMode){
         switch(plotMode) {
           case H_PLOT:
           case H_NORM:
-            showSoftmenu(-MNU_HPLOT);
+            showHistoMenu();
             break;
           case PLOT_LR:
             if(drawHistogram == 0) {
               showSoftmenu(-MNU_PLOT_ASSESS);
             }
             else {
-              showSoftmenu(-MNU_HPLOT);
+              showHistoMenu();
             }
             break;
         case PLOT_NXT:
