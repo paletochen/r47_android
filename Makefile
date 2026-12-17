@@ -297,6 +297,8 @@ dist_install_DM$(PKG): build.rel/wiki
 	cp -r res/PROGRAMS $(_DIST_DIR_DM)
 	cp -r res/STATE $(_DIST_DIR_DM)
 	cp res/keymaps/keymap_DM42.bin $(_DIST_DIR_DM)/resources
+	mkdir -p $(_DIST_DIR_DM)/47view
+	cp tools/47view/47view.html tools/47view/SERIAL_CONSOLE_QUICKSTART.pdf $(_DIST_DIR_DM)/47view
 
 ifeq ($(FORCENEW_TESTPGMS),)
   DIST_TESTPGMS_DM = dist_testPgms_DM
