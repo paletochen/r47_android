@@ -1660,6 +1660,7 @@ void test_battery_and_disk_info(void) {
     TEST_ASSERT(TI_DISK_INFO == 254, "TI_DISK_INFO must equal 254 across core and HAL translation units");
     TEST_ASSERT(TI_DISK_INFO > TI_AER, "TI_DISK_INFO must stay above upstream TI_AER");
     TEST_ASSERT(TI_DISK_INFO > TI_USB_MODE_ONLY, "TI_DISK_INFO must stay above upstream TI_USB_MODE_ONLY");
+    TEST_ASSERT(EXTRA_FILE_CHECKS == 1, "EXTRA_FILE_CHECKS must stay enabled (1) on Android builds");
 
     extern void fnBatteryVoltage(uint16_t unused);
     extern void fnDiskInfo(uint16_t unused);
@@ -2818,10 +2819,11 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         }
     }
 
-    // Test 25: Scan all RPN program files (.p47u, .txt, and .rtf) in res/PROGRAMS, res/PROGRAMS/tvm, and PROGRAMS
+    // Test 25: Scan all RPN program files (.p47u, .txt, and .rtf) in res/PROGRAMS, res/PROGRAMS/tvm, res/PROGRAMS/r47, and PROGRAMS
     const char *progDirs[] = {
         "../../res/PROGRAMS",
         "../../res/PROGRAMS/tvm",
+        "../../res/PROGRAMS/r47",
         "../../PROGRAMS"
     };
     int totalScanned = 0;
@@ -2886,9 +2888,9 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         }
     }
     TEST_ASSERT(scanFailures == 0, "Every RPN program in res/PROGRAMS and PROGRAMS must paste without error");
-    printf("  Verified %d RPN program files (.p47u/.txt) and %d .rtf files across res/PROGRAMS, res/PROGRAMS/tvm, and PROGRAMS\n", totalScanned, totalRtfScanned);
-    TEST_ASSERT(totalScanned >= 90, "Must scan at least 90 RPN program files");
-    TEST_ASSERT(totalRtfScanned >= 69, "Must scan at least 69 RTF program files");
+    printf("  Verified %d RPN program files (.p47u/.txt) and %d .rtf files across res/PROGRAMS, res/PROGRAMS/tvm, res/PROGRAMS/r47, and PROGRAMS\n", totalScanned, totalRtfScanned);
+    TEST_ASSERT(totalScanned >= 96, "Must scan at least 96 RPN program files");
+    TEST_ASSERT(totalRtfScanned >= 75, "Must scan at least 75 RTF program files");
 
     // Test 26: User ROMAN program with U+2006 (SIX-PER-EM SPACE ' '), comma decimals (','), and U+2008 (' ') digit grouping
     const char *roman_u2006 =

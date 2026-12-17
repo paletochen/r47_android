@@ -880,6 +880,42 @@ uint8_t boundShortIntegerWordSize(uint8_t wordSize) {
 }
 
 
+#if (EXTRA_FILE_CHECKS == 1)
+// Bound an item number arriving from a file. It indexes indexOfItems[], a menu link is the negative of its item, and ITM_NULL is an unassigned key.
+int16_t boundItemNumber(int16_t item) {
+  return (item > -LAST_ITEM && item < LAST_ITEM) ? item : ITM_NULL;
+}
+
+
+// Bound the item numbers a file or a config register supplies: the user keyboard, the key menus, the user menus, the Norm key and the grouping items.
+void boundItemNumbers(void) {
+  int16_t *key = &kbd_usr[0].primary;                                            // calcKey_t is nine int16_t: keyId is a key number, the other eight are items
+  for(uint16_t k = 0; k < nbrOfElements(kbd_usr); k++, key += sizeof(calcKey_t) / sizeof(int16_t)) {
+    for(uint16_t f = 0; f < sizeof(calcKey_t) / sizeof(int16_t) - 1; f++) {
+      key[f] = boundItemNumber(key[f]);
+    }
+  }
+  for(uint16_t i = 0; i < nbrOfElements(userMenuItems); i++) {
+    userMenuItems[i].item  = boundItemNumber(userMenuItems[i].item);
+    userAlphaItems[i].item = boundItemNumber(userAlphaItems[i].item);
+  }
+  if(userMenus != NULL) {
+    uint16_t menusInPool = (uint16_t)((TO_BYTES(RAM_SIZE_IN_BLOCKS) - TO_BYTES(TO_C47MEMPTR(userMenus))) / sizeof(userMenu_t));
+    uint16_t numberOfMenus = numberOfUserMenus < menusInPool ? numberOfUserMenus : menusInPool;
+    for(uint16_t m = 0; m < numberOfMenus; m++) {
+      for(uint16_t i = 0; i < nbrOfElements(userMenus[m].menuItem); i++) {
+        userMenus[m].menuItem[i].item = boundItemNumber(userMenus[m].menuItem[i].item);
+      }
+    }
+  }
+  Norm_Key_00.func = boundItemNumber(Norm_Key_00.func);
+  gapItemLeft      = gapItemLeft  < LAST_ITEM ? gapItemLeft  : ITM_NULL;
+  gapItemRight     = gapItemRight < LAST_ITEM ? gapItemRight : ITM_NULL;
+  gapItemRadix     = gapItemRadix < LAST_ITEM ? gapItemRadix : ITM_PERIOD;
+}
+#endif // (EXTRA_FILE_CHECKS == 1)
+
+
 void updateShortIntegerMasks(void) {
   // Derive the word-size-dependent short-integer bit masks from the current shortIntegerWordSize. fnSetWordSize uses this when the size changes interactively;
   // code that assigns shortIntegerWordSize directly (state-file restore, which stores neither mask) must call it too, so that shortIntegerMask and

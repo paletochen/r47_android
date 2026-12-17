@@ -361,11 +361,21 @@ bool_t convertReal34ToScaledLongInteger(const real34_t *real34, longInteger_t co
   *exponent = real34GetExponent(real34);
 
   longIntegerInit(coefficient);
-  uInt32ToLongInteger(bcd[0], coefficient);
 
-  for(int i=1; i<DECQUAD_Pmax; i++) {
-    longIntegerMultiplyUInt(coefficient, 10, coefficient);
-    longIntegerAddUInt(coefficient, bcd[i], coefficient);
+  // The 34 digits go in as one group of 7 and three groups of 9, each group added after a multiplication by 10^9
+  uint32_t group = 0;
+  int i = 0;
+  for(; i<DECQUAD_Pmax % 9; i++) {
+    group = group * 10 + bcd[i];
+  }
+  uInt32ToLongInteger(group, coefficient);
+  while(i < DECQUAD_Pmax) {
+    group = 0;
+    for(int j=0; j<9; j++, i++) {
+      group = group * 10 + bcd[i];
+    }
+    longIntegerMultiplyUInt(coefficient, 1000000000u, coefficient);
+    longIntegerAddUInt(coefficient, group, coefficient);
   }
 
   if(sign) {

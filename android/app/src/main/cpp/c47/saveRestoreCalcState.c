@@ -3389,6 +3389,9 @@ static void doLoadDataFile(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d
   if(loadedVersion < 10000028) {                                                // menu items renumbered into one block: a data file is written with the Conf register descriptor
     convertOldMenuNumbers();
   }
+  #if (EXTRA_FILE_CHECKS == 1)
+    boundItemNumbers();
+  #endif // (EXTRA_FILE_CHECKS == 1)
 
   // Sanitise loaded short integers, as doLoad does. A normal data file carries no word size, so this is a no-op; but a hand-crafted file could include an
   // OTHER_CONFIGURATION_STUFF section that reassigns shortIntegerWordSize without rederiving the mask. Rederive the mask and sign bit from the current word
@@ -3550,6 +3553,9 @@ void doLoad(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d, uint16_t load
     if(loadedVersion < 10000028) {                                              // menu items renumbered into one block: move the stored menu links. Incl. LOADR and LOADV which restore a Conf register
       convertOldMenuNumbers();
     }
+    #if (EXTRA_FILE_CHECKS == 1)
+      boundItemNumbers();
+    #endif // (EXTRA_FILE_CHECKS == 1)
 
     // Set the user primary functions for the R47 yellow and blue shift keys to their standard default value
     //   to avoid discrepancies after loading key assignments

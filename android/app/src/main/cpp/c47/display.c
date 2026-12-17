@@ -3110,8 +3110,7 @@ void longIntegerToDisplayString(longInteger_t lgInt, char *displayString, int32_
 
 
 void longIntegerToAllocatedString(const longInteger_t lgInt, char *str, int32_t strLen) {
-  int32_t numberOfDigits, stringLen, counter;
-  longInteger_t x;
+  int32_t numberOfDigits, stringLen;
 
   str[0] = '0';
   str[1] = 0;
@@ -3119,11 +3118,9 @@ void longIntegerToAllocatedString(const longInteger_t lgInt, char *str, int32_t 
     return;
   }
 
-  //numberOfDigits = longIntegerBase10Digits(lgInt); // GMP documentation says the result can be 1 to big
-  numberOfDigits = mpz_sizeinbase(lgInt, 10); // GMP documentation says the result can be 1 to big
+  numberOfDigits = longIntegerBase10Digits(lgInt); // GMP documentation says the result can be 1 to big
   if(lgInt->_mp_size < 0) {
     stringLen = numberOfDigits + 2; // 1 for the trailing 0 and 1 for the minus sign
-    str[0] = '-';
   }
   else {
     stringLen = numberOfDigits + 1; // 1 for the trailing 0
@@ -3135,36 +3132,7 @@ void longIntegerToAllocatedString(const longInteger_t lgInt, char *str, int32_t 
     return;
   }
 
-  str[stringLen - 1] = 0;
-
-  //longIntegerInitSizeInBits(x, longIntegerBits(lgInt));
-  mpz_init2(x, mpz_sizeinbase(lgInt, 2));
-
-  //longIntegerAddUInt(lgInt, 0, x);
-  mpz_add_ui(x, lgInt, 0);
-
-  //longIntegerSetPositiveSign(x);
-  x->_mp_size =  abs(x->_mp_size);
-
-
-  stringLen -= 2; // set stringLen to the last digit of the base 10 representation
-  counter = numberOfDigits;
-  //while(!longIntegerIsZero(x)) {
-  while(x->_mp_size != 0) {
-    str[stringLen--] = '0' + mpz_tdiv_ui(x, 10);
-
-    //longIntegerDivideUInt(x, 10, x);
-    mpz_tdiv_q_ui(x, x, 10);
-
-    counter--;
-  }
-
-  if(counter == 1) { // digit was 1 too big
-    xcopy(str + stringLen, str + stringLen + 1, numberOfDigits);
-  }
-
-  //longIntegerFree(x);
-  mpz_clear(x);
+  longIntegerToString(lgInt, 10, str);
 }
 
 

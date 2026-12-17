@@ -293,6 +293,9 @@ void fnRecallConfig(uint16_t regist) {
       Norm_Key_00.funcParam[cut] = 0;                                         // a descriptor that carries its own terminator inside the field is unchanged
     }
     recallFromDtConfigDescriptor(Norm_Key_00.used);
+    #if (EXTRA_FILE_CHECKS == 1)
+      boundItemNumbers();
+    #endif // (EXTRA_FILE_CHECKS == 1)
     recallFromDtConfigDescriptor(grpGroupingHex);
     recallFromDtConfigDescriptor(grpGroupingBin);
     grpGroupingHexBinDefault();

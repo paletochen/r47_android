@@ -152,6 +152,19 @@ uint8_t  boundWeekday                 (uint8_t day, uint8_t defaultDay);
 uint8_t  boundShortIntegerWordSize    (uint8_t wordSize);
 
 /********************************************//**
+ * \brief Bounds an item number supplied by a file
+ *
+ * \param[in] item int16_t Item number, negative for a menu
+ * \return int16_t        The item number, ITM_NULL outside indexOfItems[]
+ ***********************************************/
+int16_t  boundItemNumber              (int16_t item);
+
+/********************************************//**
+ * \brief Bounds the item numbers of the user keyboard, the key menus, the user menus, the Norm key and the grouping items
+ ***********************************************/
+void     boundItemNumbers             (void);
+
+/********************************************//**
  * \brief Sets X to the amount of free flash memory
  *
  * \param[in] unusedButMandatoryParameter uint16_t

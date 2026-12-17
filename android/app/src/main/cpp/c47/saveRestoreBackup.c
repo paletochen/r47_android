@@ -1086,6 +1086,9 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
     restoreStateValue(&lastParam,                      sizeof(lastParam),                                           "lastParam",                      "int16");
     restoreStateValue(&tam.mode,                       sizeof(tam.mode),                                            "tam.mode",                       "uint16");
     restoreStateValue(&tam.function,                   sizeof(tam.function),                                        "tam.function",                   "int16");
+    if(tam.function < 0 || tam.function >= LAST_ITEM) {                          // tam.function indexes indexOfItems[] when the pending entry is completed
+      tam.function = ITM_NULL;
+    }
     restoreStateValue(&tam.alpha,                      sizeof(tam.alpha),                                           "tam.alpha",                      "bool");
     restoreStateValue(&tam.currentOperation,           sizeof(tam.currentOperation),                                "tam.currentOperation",           "int16");
     restoreStateValue(&tam.dot,                        sizeof(tam.dot),                                             "tam.dot",                        "bool");
@@ -1409,6 +1412,10 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
       lastFunc = ITM_NOP;                                                        // lastFunc and param cleared when the menu items replaced during upgrade
       lastParam = NOPARAM;
     }
+    #if (EXTRA_FILE_CHECKS == 1)
+      boundItemNumbers();
+      lastFunc = boundItemNumber(lastFunc);
+    #endif // (EXTRA_FILE_CHECKS == 1)
     // Ensure valid relations between FLAG_FRACT, FLAG_IRFRAC and FLAG_IRFRQ
     if(getSystemFlag(FLAG_FRACT)) {
       setSystemFlag(FLAG_FRACT);

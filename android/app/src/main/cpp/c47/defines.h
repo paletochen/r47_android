@@ -704,6 +704,11 @@
 //*********************************
 #define DEBUG_INSTEAD_STATUS_BAR         0 // Debug data instead of the status bar
 #define EXTRA_INFO_ON_CALC_ERROR         1 // Print extra information on the console about an error
+#define EXTRA_FILE_CHECKS                1 // Bound the item numbers a state file, a data file, a config register or backup.cfg supplies
+#if defined(DMCP_BUILD)                    // Cleared on hardware: 312 bytes in package 4, 328 in the DM42n and the R47. With OLD_HW here only the DM42 clears it
+  #undef  EXTRA_FILE_CHECKS
+  #define EXTRA_FILE_CHECKS              0
+#endif // DMCP_BUILD
 #define MMHG_PA_133_3224                 1 // mmHg to Pa conversion coefficient is 133.3224 and not 133.322387415
 #define MAX_LONG_INTEGER_SIZE_IN_BITS    3328 // 1001 decimal digits: 3328 ≃ log2(10^1001)
 #define MAX_LONG_INTEGER_DIGITS          ((int32_t)(0.301029995663 * MAX_LONG_INTEGER_SIZE_IN_BITS)) // 1001: decimal digits a long integer takes from a data file or the DSL nim
