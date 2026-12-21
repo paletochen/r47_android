@@ -138,6 +138,10 @@ Java_org_rpncalculators_r47_MainActivity_pasteProgramNative(JNIEnv *env,
                                                            jstring codeTextObj);
 bool isProgramMode(void);
 /**
+ * Returns true when the Android keypad should display the alpha (AIM) keycaps, matching core key dispatch in keyboard.c and simulator GUI transitions in calcMode.c.
+ */
+bool_t isAndroidAlphaKeyboardActive(void);
+/**
  * Returns true when rows and cols are in 1..0xFFFFu and the matrix header plus element storage fits in 0xFFFFu C47 blocks.
  */
 bool isMatrixBlockCountValid(unsigned long rows, unsigned long cols, bool isComplex);

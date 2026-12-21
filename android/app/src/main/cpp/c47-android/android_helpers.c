@@ -649,6 +649,15 @@ bool isProgramMode(void) {
   return (calcMode == CM_PEM);
 }
 
+bool_t isAndroidAlphaKeyboardActive(void) {
+  return (calcMode == CM_AIM) ||
+         (calcMode == CM_EIM) ||
+         (catalog != CATALOG_NONE && catalog != CATALOG_MVAR && calcMode != CM_NIM) ||
+         (tam.alpha != 0) ||
+         (calcMode == CM_ASSIGN && (previousCalcMode == CM_AIM || previousCalcMode == CM_EIM)) ||
+         (calcMode == CM_PEM && getSystemFlag(FLAG_ALPHA));
+}
+
 const char *stripProgramLinePrefix(const char *line) {
   while(*line == ' ' || *line == '\t') {
     line++;

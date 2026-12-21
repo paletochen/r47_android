@@ -58,6 +58,9 @@ real_t *statisticalSumsPointer = NULL;
 subroutineLevelHeader_t *currentSubroutineLevelData = NULL;
 
 uint8_t calcMode = CM_NORMAL;
+uint8_t previousCalcMode = CM_NORMAL;
+int16_t catalog = CATALOG_NONE;
+tamState_t tam = {0};
 uint16_t numberOfPrograms = 1;
 uint16_t currentProgramNumber = 1;
 static programList_t mock_program_list[16] = {{0}};
@@ -5390,6 +5393,119 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
 }
 
 // --------------------------------------------------------------------------
+// TEST 25: Alpha Keycap Mode Parity (GitHub Issue #9: EQN/MVAR vs AIM/EIM)
+// --------------------------------------------------------------------------
+static void resetAlphaKeyboardState(void) {
+  calcMode = CM_NORMAL;
+  previousCalcMode = CM_NORMAL;
+  catalog = CATALOG_NONE;
+  memset(&tam, 0, sizeof(tam));
+  clearSystemFlag(FLAG_ALPHA);
+}
+
+static void test_alpha_keyboard_active_mode_parity(void) {
+  // 1. Plain normal and numeric input modes use normal keycaps.
+  resetAlphaKeyboardState();
+  TEST_ASSERT(!isAndroidAlphaKeyboardActive(),
+              "CM_NORMAL with CATALOG_NONE must display normal keycaps");
+
+  calcMode = CM_NIM;
+  TEST_ASSERT(!isAndroidAlphaKeyboardActive(),
+              "CM_NIM with CATALOG_NONE must display normal keycaps");
+
+  // 2. EQN subfunctions (fsolve/Solver, Grapher, Sf, 1st/2nd deriv) and MVAR use CATALOG_MVAR with normal keycaps (Issue #9).
+  resetAlphaKeyboardState();
+  calcMode = CM_NORMAL;
+  catalog = CATALOG_MVAR;
+  TEST_ASSERT(!isAndroidAlphaKeyboardActive(),
+              "CM_NORMAL with CATALOG_MVAR (EQN subfunctions) must display normal keycaps");
+
+  calcMode = CM_NIM;
+  catalog = CATALOG_MVAR;
+  TEST_ASSERT(!isAndroidAlphaKeyboardActive(),
+              "CM_NIM with CATALOG_MVAR must display normal keycaps");
+
+  // 3. Entering alpha TAM (e.g., STO 'x') while inside an EQN/MVAR menu switches to alpha keycaps even if FLAG_ALPHA is cleared.
+  calcMode = CM_NORMAL;
+  catalog = CATALOG_MVAR;
+  tam.mode = TM_STORCL;
+  tam.alpha = true;
+  clearSystemFlag(FLAG_ALPHA);
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "tam.alpha inside CATALOG_MVAR must display alpha keycaps");
+
+  // 4. Numeric TAM (e.g., STO __) uses normal keycaps even if FLAG_ALPHA was stale.
+  resetAlphaKeyboardState();
+  tam.mode = TM_STORCL;
+  tam.alpha = false;
+  setSystemFlag(FLAG_ALPHA);
+  TEST_ASSERT(!isAndroidAlphaKeyboardActive(),
+              "Numeric TAM (tam.mode != 0, !tam.alpha) must display normal keycaps");
+
+  // 5. Searchable catalogs (FCNS, CONST, VAR, PROG, MENU) display alpha keycaps in CM_NORMAL, but not during CM_NIM.
+  resetAlphaKeyboardState();
+  const int16_t alphaCatalogs[] = {
+    CATALOG_CNST, CATALOG_FCNS, CATALOG_MENU, CATALOG_SYFL,
+    CATALOG_PROG, CATALOG_VAR, CATALOG_ALLVARS, CATALOG_FCNS_EIM
+  };
+  for(size_t i = 0; i < sizeof(alphaCatalogs) / sizeof(alphaCatalogs[0]); i++) {
+    calcMode = CM_NORMAL;
+    catalog = alphaCatalogs[i];
+    TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+                "Searchable catalog in CM_NORMAL must display alpha keycaps");
+
+    calcMode = CM_NIM;
+    TEST_ASSERT(!isAndroidAlphaKeyboardActive(),
+                "Searchable catalog during CM_NIM must display normal keycaps");
+  }
+
+  // 6. Alpha Input Mode (CM_AIM) and Equation Input Mode (CM_EIM) display alpha keycaps even without a catalog open.
+  resetAlphaKeyboardState();
+  calcMode = CM_AIM;
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "CM_AIM must display alpha keycaps");
+
+  resetAlphaKeyboardState();
+  calcMode = CM_EIM;
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "CM_EIM (equation editor) must display alpha keycaps");
+
+  // 7. Program Entry Mode (CM_PEM) displays alpha keycaps only when FLAG_ALPHA is set (or tam.alpha / searchable catalog).
+  resetAlphaKeyboardState();
+  calcMode = CM_PEM;
+  TEST_ASSERT(!isAndroidAlphaKeyboardActive(),
+              "CM_PEM without FLAG_ALPHA must display normal keycaps");
+
+  setSystemFlag(FLAG_ALPHA);
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "CM_PEM with FLAG_ALPHA must display alpha keycaps");
+
+  // 8. Assign Mode (CM_ASSIGN) matches previousCalcMode (AIM/EIM -> alpha, NORMAL -> normal unless tam.alpha).
+  resetAlphaKeyboardState();
+  calcMode = CM_ASSIGN;
+  previousCalcMode = CM_NORMAL;
+  TEST_ASSERT(!isAndroidAlphaKeyboardActive(),
+              "CM_ASSIGN from CM_NORMAL without tam.alpha must display normal keycaps");
+
+  tam.mode = TM_NEWMENU;
+  tam.alpha = true;
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "CM_ASSIGN with tam.alpha (NEWMENU) must display alpha keycaps");
+
+  resetAlphaKeyboardState();
+  calcMode = CM_ASSIGN;
+  previousCalcMode = CM_AIM;
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "CM_ASSIGN from CM_AIM must display alpha keycaps");
+
+  previousCalcMode = CM_EIM;
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "CM_ASSIGN from CM_EIM must display alpha keycaps");
+
+  resetAlphaKeyboardState();
+}
+
+// --------------------------------------------------------------------------
 // MAIN RUNNER
 // --------------------------------------------------------------------------
 int main(void) {
@@ -5427,6 +5543,7 @@ int main(void) {
     RUN_TEST(test_program_short_integer_base_validation);
     RUN_TEST(test_programmable_readp_importr_and_path_bounds);
     RUN_TEST(test_program_compilation_readp_delp_importr_xsd);
+    RUN_TEST(test_alpha_keyboard_active_mode_parity);
 
     printf("====================================================\n");
     printf("  Summary: %d Run, %d Passed, %d Failed\n", tests_run, tests_passed, tests_failed);
