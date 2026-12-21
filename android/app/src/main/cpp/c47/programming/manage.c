@@ -280,7 +280,6 @@ void fnClPAll(uint16_t confirmation) {
     // Remove assignments of all global labels, before deleting all programs
     removeUserItemAssignments(ITM_XEQ, "");   // Remove all labels assignments
 
-    bool_t wasInRam = (programList[currentProgramNumber - 1].step > 0);
     resizeProgramMemory(1); // 1 block for an empty program
     *(beginOfProgramMemory + 0)   = (ITM_END >> 8) | 0x80;
     *(beginOfProgramMemory + 1)   =  ITM_END       & 0xff;
@@ -291,14 +290,12 @@ void fnClPAll(uint16_t confirmation) {
     temporaryInformation          = TI_NO_INFO;
     programRunStop                = PGM_STOPPED;
 
-    if(wasInRam) { // Not in flash
-      currentStep                   = beginOfProgramMemory;
-      firstDisplayedStep            = beginOfProgramMemory;
-      firstDisplayedLocalStepNumber = 0;
-      currentLocalStepNumber        = 1;
-      beginOfCurrentProgram         = beginOfProgramMemory;
-      endOfCurrentProgram           = firstFreeProgramByte;
-    }
+    currentStep                   = beginOfProgramMemory;
+    firstDisplayedStep            = beginOfProgramMemory;
+    firstDisplayedLocalStepNumber = 0;
+    currentLocalStepNumber        = 1;
+    beginOfCurrentProgram         = beginOfProgramMemory;
+    endOfCurrentProgram           = firstFreeProgramByte;
 
     scanLabelsAndPrograms();
     if(programRunStop != PGM_RUNNING) {
@@ -566,8 +563,8 @@ void fnPem(uint16_t unusedButMandatoryParameter) {
       pemCursorIsZerothStep = false;
     }
 
-    currentStepNumber        = currentLocalStepNumber        + abs(programList[currentProgramNumber - 1].step) - 1;
-    firstDisplayedStepNumber = firstDisplayedLocalStepNumber + abs(programList[currentProgramNumber - 1].step) - 1;
+    currentStepNumber        = currentLocalStepNumber        + programList[currentProgramNumber - 1].step - 1;
+    firstDisplayedStepNumber = firstDisplayedLocalStepNumber + programList[currentProgramNumber - 1].step - 1;
     step                     = firstDisplayedStep;
     programListEnd           = false;
     lastProgramListEnd       = false;
@@ -608,7 +605,7 @@ void fnPem(uint16_t unusedButMandatoryParameter) {
       sprintf(tmpString, "%04d:" STD_SPACE_4_PER_EM, firstDisplayedLocalStepNumber + line - lineOffset + lineOffsetTam);
       if(firstDisplayedStepNumber + line - lineOffset == currentStepNumber) {
         tamOverPemYPos = Y_POSITION_OF_REGISTER_T_LINE + 21 * line;
-        vm = ((pemCursorIsZerothStep && !tam.mode && aimBuffer[0] == 0) || (tam.mode && (programList[currentProgramNumber - 1].step > 0))) ? vmNormal : vmReverse;
+        vm = ((pemCursorIsZerothStep && !tam.mode && aimBuffer[0] == 0) || tam.mode) ? vmNormal : vmReverse;
         showString(tmpString, &standardFont, pemLeftOffset(tamOverPemYPos), tamOverPemYPos, vm, false, true);
         if (vm == vmReverse) {
           lcd_fill_rect(pemLeftOffset(tamOverPemYPos) - noShiftOffset, tamOverPemYPos, noShiftOffset, 20, 1);
@@ -2129,6 +2126,6 @@ uint16_t getNumberOfSteps(void) {
     return numberOfSteps;
   }
   else {
-    return abs(programList[currentProgramNumber].step - programList[currentProgramNumber - 1].step);
+    return programList[currentProgramNumber].step - programList[currentProgramNumber - 1].step;
   }
 }

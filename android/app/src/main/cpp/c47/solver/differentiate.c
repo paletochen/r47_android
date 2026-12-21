@@ -10,9 +10,6 @@
 #define DERIV_FIRST_SHIFT       1   // h starts at x/10, the coarsest step a 15 point stencil is worth taking
 #define DERIV_LAST_SHIFT       16   // and stops at x*1e-16, the step this engine used for every stencil before the ladder
 #define DERIV_TOLERANCE_DIGITS 32   // digits a sample carries, less one for the coefficient sum, which is what two estimates are compared against
-#define DERIV_WORK_REALS       (8 + MAX_F_EVAL)   // calcDeriv's heap block: eight reals, then fx
-
-_Static_assert(sizeof(real_t) == REAL_SIZE_IN_BYTES(75), "fx is indexed as a real_t array");
 
 
 #if 0
@@ -429,25 +426,27 @@ static void calcFuncValues(calcRegister_t label, calcRegister_t variable, const 
 }
 
 
+#define DERIV_WORK(REAL, VALUE, ARRAY) \
+  REAL(x,        75)                                                                            \
+  REAL(h,        75)                                                                            \
+  REAL(scratch,  75) /* the MVAR probe, then working space for calcOneDeriv and deriv_agrees */ \
+  REAL(estimate, 75)                                                                            \
+  REAL(coarse,   75)                                                                            \
+  REAL(gap,      75)                                                                            \
+  REAL(best,     75)                                                                            \
+  REAL(bestGap,  75)                                                                            \
+  ARRAY(fx, real_t, MAX_F_EVAL) /* the samples */
+
 // Evaluate the function at stencil points and compute "best" estimate
 static void calcDeriv(calcRegister_t label, const FINITE_DIFF_COEFF *const *finDiff) {
   // One heap block for the working reals: this frame is on the stack under every sample and every nested derivative. Freed at freeWork.
-  uint8_t *const work = allocC47Blocks(DERIV_WORK_REALS * REAL_SIZE_IN_BLOCKS(75));
+  WORK_BLOCK(DERIV_WORK);
   if(work == NULL) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     return;
   }
   const uint8_t userRoundingMode = roundingMode;
   setRoundingMode(RM_ENGINE);  // the iteration takes no mode from RM
-  REAL_T_IN(work, 75, 0, x);
-  REAL_T_IN(work, 75, 1, h);
-  REAL_T_IN(work, 75, 2, scratch);   // the MVAR probe, then working space for calcOneDeriv and deriv_agrees
-  REAL_T_IN(work, 75, 3, estimate);
-  REAL_T_IN(work, 75, 4, coarse);
-  REAL_T_IN(work, 75, 5, gap);
-  REAL_T_IN(work, 75, 6, best);
-  REAL_T_IN(work, 75, 7, bestGap);
-  REAL_T_IN(work, 75, 8, fx);   // MAX_F_EVAL samples
   snap_t savedRegister;
   calcRegister_t variable = INVALID_VARIABLE;
   bool_t userStep = false, usesDelta = false;
@@ -600,5 +599,5 @@ finish:
 
 freeWork:
   setRoundingMode(userRoundingMode);
-  freeC47Blocks(work, DERIV_WORK_REALS * REAL_SIZE_IN_BLOCKS(75));
+  WORK_BLOCK_FREE;
 }

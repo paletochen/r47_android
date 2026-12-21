@@ -1634,7 +1634,7 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
     }
 
     scanLabelsAndPrograms();
-    defineCurrentProgramFromGlobalStepNumber(currentLocalStepNumber + abs(programList[currentProgramNumber - 1].step) - 1);
+    defineCurrentProgramFromGlobalStepNumber(currentLocalStepNumber + programList[currentProgramNumber - 1].step - 1);
     defineCurrentStep();
     defineFirstDisplayedStep();
     defineCurrentProgramFromCurrentStep();

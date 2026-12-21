@@ -35,6 +35,8 @@
    * \return bool_t true if valid
    ***********************************************/
   bool_t checkDateArgument     (calcRegister_t regist, real34_t *jd);
+  bool_t validateReal34ToDate  (const real34_t *value, calcRegister_t dst);   // plain-real date value to range-checked dtDate; for the 42-compat ops and the FIN-12C DATE module
+  bool_t read42ModuleDateJd    (calcRegister_t reg, real34_t *jd);   // plain-real module date register to its range-checked Julian Day
 
   /********************************************//**
    * \brief Check for leap year
@@ -162,6 +164,11 @@
   void fnWeekOfYear            (uint16_t unusedButMandatoryParameter);
   void fnSetWeekOfYearRule     (uint16_t param);
   void fnGetWeekOfYearRule     (uint16_t unusedButMandatoryParameter);
+
+  void fn42HmsAddSub           (uint16_t add);
+  void fn42DatePlus            (uint16_t unusedButMandatoryParameter);
+  void fn42DDays               (uint16_t unusedButMandatoryParameter);
+  void fn42Dow                 (uint16_t unusedButMandatoryParameter);
 
   #if defined(TESTSUITE_BUILD)
     extern bool_t testClockFrozen;                 // true only inside fnSNAP, so a stored capture hash does not move with the calendar

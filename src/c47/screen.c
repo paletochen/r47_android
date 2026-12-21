@@ -251,6 +251,15 @@ bool_t blockMonitoring = false;
     '\0'
   };
 
+  TO_QSPI static const char versionStrX[] = MODELTEXT " " VERSION1 " SHA " VERSION_SHORT;
+
+// Writes the model, release number and 8-hex commit id as a string to register X, lifting the stack.
+void versionToRegisterX(void) {
+  liftStack();
+  reallocateRegister(REGISTER_X, dtString, TO_BLOCKS(stringByteLength(versionStrX) + 1), amNone);
+  xcopy(REGISTER_STRING_DATA(REGISTER_X), versionStrX, stringByteLength(versionStrX) + 1);
+}
+
   /* Names of day of week */
 typedef struct {
   char     itemName[30];
@@ -5599,17 +5608,29 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
           else if(temporaryInformation == TI_VIEW_REGISTER) {          //X, Y, & Z, not T
             userTI(currentViewRegister, regist, prefix, &prefixWidth);
           }
-          else if(temporaryInformation == TI_DAY_OF_WEEK) {
+          else if(temporaryInformation == TI_DAY_OF_WEEK || temporaryInformation == TI_DAY_OF_WEEK_42) {
             if(regist == REGISTER_X) {
               int day;
               longInteger_t li;
               getRegisterAsLongInt(REGISTER_X, li, NULL); // Cannot fail as REGISTER_X is a dtLongInteger
               longIntegerToInt32(li, day);
               longIntegerFree(li);
-              if(day < 1 || day > 7) {
+              if(temporaryInformation == TI_DAY_OF_WEEK_42) {
+                if(day >= 0 && day <= 6) {
+                  if(day == 0) {
+                    day = 7;  // 0=Sun...6=Sat -> ISO 1=Mon...7=Sun, the indexing of nameOfWday_en
+                  }
+                }
+                else {
+                  day = 0;
+                }
+              }
+              else if(day < 1 || day > 7) {
                 day = 0;
               }
-              strcpy(prefix, "[ISO day] ");
+              if(temporaryInformation == TI_DAY_OF_WEEK) {
+                strcpy(prefix, "[ISO day] ");
+              }
               strcat(prefix, nameOfWday_en[day].itemName);
               prefixWidth = prefixWidthAt(prefix, indent);
             }

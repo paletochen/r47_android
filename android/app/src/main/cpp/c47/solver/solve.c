@@ -466,6 +466,48 @@ void _executeSolverReal(calcRegister_t variable, const real_t *val, real_t *res,
 
 
 
+#if defined(OPTION_TVM_NEWTON)
+  #define SOLVER_WORK_TVM(REAL, VALUE, ARRAY) \
+    REAL(newton_x,      75) \
+    REAL(prev_fx,       75) \
+    REAL(prev_x,        75) \
+    REAL(brent_best_x,  75) \
+    REAL(brent_best_fx, 75) \
+    REAL(relativeWidth, 75) \
+    REAL(fullBracket,   75) \
+    REAL(newton_trial,  75) \
+    REAL(newton_fx,     75) \
+    REAL(newton_deriv,  75) \
+    REAL(newton_step,   75) \
+    REAL(tol_converged, 75)
+#else
+  #define SOLVER_WORK_TVM(REAL, VALUE, ARRAY)
+#endif //OPTION_TVM_NEWTON
+#define SOLVER_WORK(REAL, VALUE, ARRAY) \
+  REAL(aa,                75) \
+  REAL(bb,                75) \
+  REAL(bb1,               75) \
+  REAL(bb2,               75) \
+  REAL(faa,               75) \
+  REAL(fbb,               75) \
+  REAL(fbb1,              75) \
+  REAL(mm,                75) \
+  REAL(ss,                75) \
+  REAL(secantSlopeA,      75) \
+  REAL(secantSlopeB,      75) \
+  REAL(deltaB,            75) \
+  REAL(smb,               75) \
+  REAL(fbp1,              75) \
+  REAL(tmp,               75) \
+  REAL(tolAlmostZero,     75) \
+  REAL(tol1,              75) \
+  REAL(minBracketSpacing, 75) \
+  REAL(antiLevel,         75) \
+  REAL(bracketWidth,      75) \
+  REAL(resXr,             75) \
+  REAL(resZr,             75) \
+  SOLVER_WORK_TVM(REAL, VALUE, ARRAY)
+
 // cp/a and pp/a solves run the inward seed scan below when both seeds take the same sign, so Brent gets a bracket instead of marching the top end onto the asymptote;
 // tvmScanOtherModes extends the scan to other solver variables and stays off, because their roots can take a negative value the positive inward step cannot reach.
 static bool_t tvmScanOtherModes = false;
@@ -495,51 +537,9 @@ int solver(calcRegister_t variable, const real34_t *y, const real34_t *x, real34
     // The working reals come from the heap, not the frame: thirty-five decNumbers at 60 bytes, and the frame remains allocated throughout the solve while every evaluation of the user
     // program or formula runs below it. Measured on the DM42 build the frame falls from 1952 bytes to 552. The reals declared inside the iteration loop are taken here as
     // well, so the loop allocates nothing; each is still written before it is read on every pass. Freed on every exit through freeWork.
-    REAL_T_ALLOC(aa,                75);
-    REAL_T_ALLOC(bb,                75);
-    REAL_T_ALLOC(bb1,               75);
-    REAL_T_ALLOC(bb2,               75);
-    REAL_T_ALLOC(faa,               75);
-    REAL_T_ALLOC(fbb,               75);
-    REAL_T_ALLOC(fbb1,              75);
-    REAL_T_ALLOC(mm,                75);
-    REAL_T_ALLOC(ss,                75);
-    REAL_T_ALLOC(secantSlopeA,      75);
-    REAL_T_ALLOC(secantSlopeB,      75);
-    REAL_T_ALLOC(deltaB,            75);
-    REAL_T_ALLOC(smb,               75);
-    REAL_T_ALLOC(fbp1,              75);
-    REAL_T_ALLOC(tmp,               75);
-    REAL_T_ALLOC(tolAlmostZero,     75);
-    REAL_T_ALLOC(tol1,              75);
-    REAL_T_ALLOC(minBracketSpacing, 75);
-    REAL_T_ALLOC(antiLevel,         75);
-    REAL_T_ALLOC(bracketWidth,      75);
-    REAL_T_ALLOC(resXr,             75);
-    REAL_T_ALLOC(resZr,             75);
-    #if defined(OPTION_TVM_NEWTON)
-      REAL_T_ALLOC(newton_x,        75);
-      REAL_T_ALLOC(prev_fx,         75);
-      REAL_T_ALLOC(prev_x,          75);
-      REAL_T_ALLOC(brent_best_x,    75);
-      REAL_T_ALLOC(brent_best_fx,   75);
-      REAL_T_ALLOC(relativeWidth,   75);
-      REAL_T_ALLOC(fullBracket,     75);
-      REAL_T_ALLOC(newton_trial,    75);
-      REAL_T_ALLOC(newton_fx,       75);
-      REAL_T_ALLOC(newton_deriv,    75);
-      REAL_T_ALLOC(newton_step,     75);
-      REAL_T_ALLOC(tol_converged,   75);
-    #endif //OPTION_TVM_NEWTON
+    WORK_BLOCK(SOLVER_WORK);
 
-    if(aa == NULL || bb == NULL || bb1 == NULL || bb2 == NULL || faa == NULL || fbb == NULL || fbb1 == NULL || mm == NULL || ss == NULL || secantSlopeA == NULL ||
-       secantSlopeB == NULL || deltaB == NULL || smb == NULL || fbp1 == NULL || tmp == NULL || tolAlmostZero == NULL || tol1 == NULL ||
-       minBracketSpacing == NULL || antiLevel == NULL || bracketWidth == NULL || resXr == NULL || resZr == NULL
-       #if defined(OPTION_TVM_NEWTON)
-         || newton_x == NULL || prev_fx == NULL || prev_x == NULL || brent_best_x == NULL || brent_best_fx == NULL || relativeWidth == NULL || fullBracket == NULL ||
-         newton_trial == NULL || newton_fx == NULL || newton_deriv == NULL || newton_step == NULL || tol_converged == NULL
-       #endif //OPTION_TVM_NEWTON
-       ) {
+    if(work == NULL) {
       displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
       result = SOLVER_RESULT_OTHER_FAILURE;
       goto freeWork;
@@ -1533,42 +1533,7 @@ solver_final_print:;
     }
 
 freeWork:
-    REAL_T_FREE(aa,                75);
-    REAL_T_FREE(bb,                75);
-    REAL_T_FREE(bb1,               75);
-    REAL_T_FREE(bb2,               75);
-    REAL_T_FREE(faa,               75);
-    REAL_T_FREE(fbb,               75);
-    REAL_T_FREE(fbb1,              75);
-    REAL_T_FREE(mm,                75);
-    REAL_T_FREE(ss,                75);
-    REAL_T_FREE(secantSlopeA,      75);
-    REAL_T_FREE(secantSlopeB,      75);
-    REAL_T_FREE(deltaB,            75);
-    REAL_T_FREE(smb,               75);
-    REAL_T_FREE(fbp1,              75);
-    REAL_T_FREE(tmp,               75);
-    REAL_T_FREE(tolAlmostZero,     75);
-    REAL_T_FREE(tol1,              75);
-    REAL_T_FREE(minBracketSpacing, 75);
-    REAL_T_FREE(antiLevel,         75);
-    REAL_T_FREE(bracketWidth,      75);
-    REAL_T_FREE(resXr,             75);
-    REAL_T_FREE(resZr,             75);
-    #if defined(OPTION_TVM_NEWTON)
-      REAL_T_FREE(newton_x,        75);
-      REAL_T_FREE(prev_fx,         75);
-      REAL_T_FREE(prev_x,          75);
-      REAL_T_FREE(brent_best_x,    75);
-      REAL_T_FREE(brent_best_fx,   75);
-      REAL_T_FREE(relativeWidth,   75);
-      REAL_T_FREE(fullBracket,     75);
-      REAL_T_FREE(newton_trial,    75);
-      REAL_T_FREE(newton_fx,       75);
-      REAL_T_FREE(newton_deriv,    75);
-      REAL_T_FREE(newton_step,     75);
-      REAL_T_FREE(tol_converged,   75);
-    #endif //OPTION_TVM_NEWTON
+    WORK_BLOCK_FREE;
     setRoundingMode(userRoundingMode);
     return result;
 }

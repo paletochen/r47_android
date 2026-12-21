@@ -5,8 +5,8 @@
 # Run the test suite as one testSuite process per entry of the list file, several processes at a time; make test and meson test run this. The entries are
 # queued in list order, and a process that finishes its entry is replaced by one for the next entry in the queue.
 #
-# Every entry starts from the state fnReset() sets, not from the state the entry before it left, and a GMP leak is reported against the entry that made it.
-# TESTSUITE_PROCESSES=1 runs the whole list in one testSuite process instead, each file starting from the state of the file before it.
+# testSuite resets the calculator before every entry, so an entry gives the same result in its own process as in the whole list, and a GMP leak is reported
+# against the entry that made it. TESTSUITE_PROCESSES=1 runs the whole list in one testSuite process instead.
 #
 # Each process runs in its own folder under <build>/src/testSuite/parallel, with a copy of res/testPgms/testPgms.bin, because the suite writes
 # backupTest.cfg, c47programTest.bin and the plot bitmaps to its working folder. The output of every entry is printed in list order, followed by the combined

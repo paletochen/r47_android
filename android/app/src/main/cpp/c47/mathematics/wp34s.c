@@ -896,6 +896,16 @@ static void doTaylorIterations(const real_t *a, real_t* angle, real_t* a2, real_
 }
 
 
+#define SIN_COS_TAN_TAYLOR_75_WORK(REAL, VALUE, ARRAY) \
+  REAL(angle,            75) \
+  REAL(a2,               75) \
+  REAL(t,                75) \
+  REAL(j,                75) \
+  REAL(z,                75) \
+  REAL(sin,              75) \
+  REAL(cos,              75) \
+  REAL(epsilonOrCompare, 75)
+
 // used by normal TRIG, used from externally from bessel.c
 // Calculate sin, cos by Taylor series and tan by division
 void C47_WP34S_SinCosTanTaylor_temp75(const real_t *a, bool_t swap, real_t *sinOut, real_t *cosOut, real_t *tanOut, realContext_t *realContext) { // a in radian
@@ -903,15 +913,8 @@ void C47_WP34S_SinCosTanTaylor_temp75(const real_t *a, bool_t swap, real_t *sinO
   int   epsilonDigits;
   // The eight working reals come from the heap, not the frame: eight decNumbers at 60 bytes is 480 of this function's 672 byte frame, and it sits on the integrand path
   // of a plotted integral. The 1071 digit twin below is untouched.
-  REAL_T_ALLOC(angle,            75);
-  REAL_T_ALLOC(a2,               75);
-  REAL_T_ALLOC(t,                75);
-  REAL_T_ALLOC(j,                75);
-  REAL_T_ALLOC(z,                75);
-  REAL_T_ALLOC(sin,              75);
-  REAL_T_ALLOC(cos,              75);
-  REAL_T_ALLOC(epsilonOrCompare, 75);
-  if(angle == NULL || a2 == NULL || t == NULL || j == NULL || z == NULL || sin == NULL || cos == NULL || epsilonOrCompare == NULL) {
+  WORK_BLOCK(SIN_COS_TAN_TAYLOR_75_WORK);
+  if(work == NULL) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     goto freeWork;
   }
@@ -956,14 +959,7 @@ void C47_WP34S_SinCosTanTaylor_temp75(const real_t *a, bool_t swap, real_t *sinO
   }
 
 freeWork:
-  REAL_T_FREE(angle,            75);
-  REAL_T_FREE(a2,               75);
-  REAL_T_FREE(t,                75);
-  REAL_T_FREE(j,                75);
-  REAL_T_FREE(z,                75);
-  REAL_T_FREE(sin,              75);
-  REAL_T_FREE(cos,              75);
-  REAL_T_FREE(epsilonOrCompare, 75);
+  WORK_BLOCK_FREE;
 }
 
 
@@ -1017,6 +1013,16 @@ void C47_WP34S_Cvt2RadSinCosTan(const real_t *an, angularMode_t angularMode, rea
 
 
 #if defined(OPTION_XFN_1000)
+#define SIN_COS_TAN_TAYLOR_1071_WORK(REAL, VALUE, ARRAY) \
+  REAL(angle,            1089) \
+  REAL(a2,               1089) \
+  REAL(t,                1089) \
+  REAL(j,                1089) \
+  REAL(z,                1089) \
+  REAL(sin,              1089) \
+  REAL(cos,              1089) \
+  REAL(epsilonOrCompare, 1089)
+
 // The context digits select this 1071 engine at the shared dispatch, so they are kept at 1071 and the working width is taken from xfnWorkingDigits(), the XSDIGS setting.
 // Reached only at a 1071 digit context, which only XFN produces.
 // A non-XFN sin, cos or tan arrives at 75 digits or fewer and takes the 75 digit Taylor, so the XSDIGS width narrows XFN alone.
@@ -1026,15 +1032,8 @@ void C47_WP34S_SinCosTanTaylor_temp1071(const real_t *a, bool_t swap, real_t *si
 
   // The eight working reals come from the heap, not the frame: eight 1071 digit decNumbers at 724 bytes is 5792 of this function's 5832 byte frame, on an arm build with
   // OPTION_XFN_1000 forced on. That frame is the stack reason XFN 1000 is kept off the DM42, defines.h:36.
-  REAL_T_ALLOC(angle,            1089);
-  REAL_T_ALLOC(a2,               1089);
-  REAL_T_ALLOC(t,                1089);
-  REAL_T_ALLOC(j,                1089);
-  REAL_T_ALLOC(z,                1089);
-  REAL_T_ALLOC(sin,              1089);
-  REAL_T_ALLOC(cos,              1089);
-  REAL_T_ALLOC(epsilonOrCompare, 1089);
-  if(angle == NULL || a2 == NULL || t == NULL || j == NULL || z == NULL || sin == NULL || cos == NULL || epsilonOrCompare == NULL) {
+  WORK_BLOCK(SIN_COS_TAN_TAYLOR_1071_WORK);
+  if(work == NULL) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     goto freeWork;
   }
@@ -1162,14 +1161,7 @@ void C47_WP34S_SinCosTanTaylor_temp1071(const real_t *a, bool_t swap, real_t *si
   }
 
 freeWork:
-  REAL_T_FREE(angle,            1089);
-  REAL_T_FREE(a2,               1089);
-  REAL_T_FREE(t,                1089);
-  REAL_T_FREE(j,                1089);
-  REAL_T_FREE(z,                1089);
-  REAL_T_FREE(sin,              1089);
-  REAL_T_FREE(cos,              1089);
-  REAL_T_FREE(epsilonOrCompare, 1089);
+  WORK_BLOCK_FREE;
 }
 #endif // OPTION_XFN_1000
 
@@ -1504,6 +1496,12 @@ static const real_t * const atanPoly[ATAN_COEFFICIENTS] = {
 };
 
 
+#define ATAN_TABLE_WORK(REAL, VALUE, ARRAY) \
+  REAL(a, 39) /* also the accumulator further down */ \
+  REAL(u, 39)                                         \
+  REAL(v, 39)                                         \
+  REAL(c, 39)
+
 /********************************************//**
  * \brief atan for requests at or below 39 digits
  *
@@ -1524,10 +1522,7 @@ static const real_t * const atanPoly[ATAN_COEFFICIENTS] = {
  * than the Taylor path it replaces.
  ***********************************************/
 static void WP34S_Atan_table_compute(const real_t *x, real_t *angle, realContext_t *realContext) {
-  REAL_T_ALLOC(a, 39);   // also the accumulator further down
-  REAL_T_ALLOC(u, 39);
-  REAL_T_ALLOC(v, 39);
-  REAL_T_ALLOC(c, 39);
+  WORK_BLOCK(ATAN_TABLE_WORK);
   bool_t neg, invert;
   int32_t j, k, top, exponent, savedContextDigits;
 
@@ -1535,7 +1530,7 @@ static void WP34S_Atan_table_compute(const real_t *x, real_t *angle, realContext
   #pragma GCC diagnostic push
   #pragma GCC diagnostic ignored "-Warray-bounds"
 
-  if(a == NULL || u == NULL || v == NULL || c == NULL) {
+  if(work == NULL) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     goto freeWork;
   }
@@ -1618,26 +1613,26 @@ static void WP34S_Atan_table_compute(const real_t *x, real_t *angle, realContext
   #pragma GCC diagnostic pop
 
 freeWork:
-  REAL_T_FREE(a, 39);
-  REAL_T_FREE(u, 39);
-  REAL_T_FREE(v, 39);
-  REAL_T_FREE(c, 39);
+  WORK_BLOCK_FREE;
 }
 
+
+#define ATAN_75_WORK(REAL, VALUE, ARRAY) \
+  REAL(a,       75)                                     \
+  REAL(b,       75)                                     \
+  REAL(a2,      75)                                     \
+  REAL(t,       75)                                     \
+  REAL(j,       75)                                     \
+  REAL(z,       75)                                     \
+  REAL(last,    75)                                     \
+  REAL(epsilon, 75) /* added epsilon for convergence */
 
 // The Taylor series with sqrt halving, now reached only for requests above 39 digits.
 static void WP34S_Atan_75_compute(const real_t *x, real_t *angle, realContext_t *realContext) {
   bool_t doEpsilon = false;
   // The eight working reals come from the heap, not the frame: 480 of this function's 656 bytes, on the integrand path of a plotted integral. The 1071 digit twin below
   // keeps its stack buffers untouched.
-  REAL_T_ALLOC(a,       75);
-  REAL_T_ALLOC(b,       75);
-  REAL_T_ALLOC(a2,      75);
-  REAL_T_ALLOC(t,       75);
-  REAL_T_ALLOC(j,       75);
-  REAL_T_ALLOC(z,       75);
-  REAL_T_ALLOC(last,    75);
-  REAL_T_ALLOC(epsilon, 75);   //-- added epsilon for convergence;
+  WORK_BLOCK(ATAN_75_WORK);
   int doubles = 0;
   int invert;
   int neg;
@@ -1655,7 +1650,7 @@ static void WP34S_Atan_75_compute(const real_t *x, real_t *angle, realContext_t 
     doEpsilon = false;            //stay compaitble with the old Taylor
   }
 
-  if(a == NULL || b == NULL || a2 == NULL || t == NULL || j == NULL || z == NULL || last == NULL || epsilon == NULL) {
+  if(work == NULL) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     realContext->digits = savedContextDigits;
     goto freeWork;
@@ -1671,14 +1666,7 @@ static void WP34S_Atan_75_compute(const real_t *x, real_t *angle, realContext_t 
   realContext->digits = savedContextDigits;
 
 freeWork:
-  REAL_T_FREE(a,       75);
-  REAL_T_FREE(b,       75);
-  REAL_T_FREE(a2,      75);
-  REAL_T_FREE(t,       75);
-  REAL_T_FREE(j,       75);
-  REAL_T_FREE(z,       75);
-  REAL_T_FREE(last,    75);
-  REAL_T_FREE(epsilon, 75);
+  WORK_BLOCK_FREE;
 }
 
 
@@ -1697,18 +1685,21 @@ static void WP34S_Atan_75_helper(const real_t *x, real_t *angle, realContext_t *
 
 
 #if defined(OPTION_XFN_1000)
+#define ATAN_1071_WORK(REAL, VALUE, ARRAY) \
+  REAL(a,       1071) \
+  REAL(b,       1071) \
+  REAL(a2,      1071) \
+  REAL(t,       1071) \
+  REAL(j,       1071) \
+  REAL(z,       1071) \
+  REAL(last,    1071) \
+  REAL(epsilon, 1071)
+
 static void C47do_WP34S_Atan_1071_helper(const real_t *x, real_t *angle, realContext_t *realContext) {
   // The eight working reals come from the heap, not the frame: eight 1071 digit decNumbers at 724 bytes is 5792 of this function's 5864 byte frame, the largest frame in
   // the build. Freed on both exits through freeWork.
-  REAL_T_ALLOC(a,       1071);
-  REAL_T_ALLOC(b,       1071);
-  REAL_T_ALLOC(a2,      1071);
-  REAL_T_ALLOC(t,       1071);
-  REAL_T_ALLOC(j,       1071);
-  REAL_T_ALLOC(z,       1071);
-  REAL_T_ALLOC(last,    1071);
-  REAL_T_ALLOC(epsilon, 1071);
-  if(a == NULL || b == NULL || a2 == NULL || t == NULL || j == NULL || z == NULL || last == NULL || epsilon == NULL) {
+  WORK_BLOCK(ATAN_1071_WORK);
+  if(work == NULL) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     goto freeWork;
   }
@@ -1722,14 +1713,7 @@ static void C47do_WP34S_Atan_1071_helper(const real_t *x, real_t *angle, realCon
   }
 
 freeWork:
-  REAL_T_FREE(a,       1071);
-  REAL_T_FREE(b,       1071);
-  REAL_T_FREE(a2,      1071);
-  REAL_T_FREE(t,       1071);
-  REAL_T_FREE(j,       1071);
-  REAL_T_FREE(z,       1071);
-  REAL_T_FREE(last,    1071);
-  REAL_T_FREE(epsilon, 1071);
+  WORK_BLOCK_FREE;
 }
 #endif // OPTION_XFN_1000
 

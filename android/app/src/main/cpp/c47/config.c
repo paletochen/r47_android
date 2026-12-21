@@ -680,7 +680,10 @@ void fnWho(uint16_t unusedButMandatoryParameter) {
 
 
 void fnVersion(uint16_t unusedButMandatoryParameter) {
-  temporaryInformation = TI_VERSION;
+  versionToRegisterX();
+  if(programRunStop != PGM_RUNNING) {
+    temporaryInformation = TI_VERSION;
+  }
 }
 
 
@@ -2296,7 +2299,7 @@ void doFnReset(uint16_t confirmation, bool_t autoSav) {
                                    #if defined(PC_BUILD) && (VERBOSE_LEVEL > -1)
                                      printf("version\n");
                                    #endif
-    runFunction(ITM_VERS);
+    temporaryInformation = TI_VERSION;
 
     //Initialize default alpha register
     alphaRegister = REGISTER_K;

@@ -19,6 +19,7 @@ TO_QSPI const int16_t menu_42[]          = { ITM_42STRING,                  ITM_
                                              ITM_42ALENG,                   ITM_42POSA,                 ITM_42AROT,               ITM_42ASHF,            ITM_42PROMPT,                ITM_42AIP,
                                              ITM_42KEYG,                    ITM_42KEYX,                 ITM_42VRMNU,              ITM_42PRA,             ITM_42ATOX,                  ITM_42XTOA,
 
+                                             ITM_42HMSPLUS,                 ITM_42HMSSUB,               ITM_42DATEPLUS,           ITM_42DDAYS,           ITM_42DOW,                   ITM_NULL,
                                              ITM_M_DIMQ,                    ITM_NULL,                   ITM_NULL,                 ITM_RTNSTP,            ITM_SET_42ALPHA,             ITM_GET_42ALPHA                };
 
 

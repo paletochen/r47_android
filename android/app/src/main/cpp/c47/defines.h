@@ -1160,13 +1160,15 @@
 #define FLAG_PSHADE                           0x806E //47
 #define FLAG_SBadm                            0x806F //48
 #define FLAG_AUTOVALID                        0x8070 //49
-#define FLAG_M_ALL                            0x8072 //50
-#define FLAG_PL_2L                            0x8073 //51
-#define FLAG_TOPFX                            0x8074 //52
-#define FLAG_GRFRHS                           0x8075 //53
-#define FLAG_SERCON                           0x8076 //54
+#define FLAG_TVM_C                            0x8071 //50 HP12C compound interest, c annunciator
+#define FLAG_M_ALL                            0x8072 //51
+#define FLAG_PL_2L                            0x8073 //52
+#define FLAG_TOPFX                            0x8074 //53
+#define FLAG_LINK                             0x8075 //54
+#define FLAG_GRFRHS                           0x8076 //55
+#define FLAG_SERCON                           0x8077 //56
 
-#define NUMBER_OF_SYSTEM_FLAGS                 64+54 // We can have a maximum of 128 system flags
+#define NUMBER_OF_SYSTEM_FLAGS                 64+56 // We can have a maximum of 128 system flags
 
                                                      // only used as bit count for setting change detection
 #define SETTING_AMODE                         0x0080 // current angle mode
@@ -2110,6 +2112,8 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 #define TI_MG                                    177 // Move to the correct place later, when all MRs dropped
 #define TI_PMG                                   178 // Move to the correct place later, when all MRs dropped
 #define TI_AER                                   179 // Move to the correct place later, when all MRs dropped
+
+#define TI_DAY_OF_WEEK_42                        180
 #define TI_DISK_INFO                             254
 
 // Register browser mode

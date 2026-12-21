@@ -1042,6 +1042,45 @@ bool_t detectTrueDiscontinuityWithAsymptote(const real_t *y0, const real_t *y1, 
 // =============================================================================
 
 #if defined(OPTION_GRAPHICS)
+  #define GRAPH_EQN_WORK(REAL, VALUE, ARRAY) \
+    REAL(x,                         PLOT_DIGITS)                                                    \
+    REAL(x01,                       PLOT_DIGITS)                                                    \
+    REAL(y01,                       PLOT_DIGITS)                                                    \
+    REAL(y02,                       PLOT_DIGITS)                                                    \
+    REAL(y00,                       PLOT_DIGITS) /* Add y00 for improved discontinuity detection */ \
+    REAL(dy,                        PLOT_DIGITS)                                                    \
+    REAL(dx0,                       PLOT_DIGITS)                                                    \
+    REAL(dx,                        PLOT_DIGITS)                                                    \
+    REAL(grad2,                     PLOT_DIGITS)                                                    \
+    REAL(grad1,                     PLOT_DIGITS)                                                    \
+    REAL(grad0,                     PLOT_DIGITS)                                                    \
+    REAL(prevDx,                    PLOT_DIGITS) /* Track previous step size */                     \
+    REAL(yAvg,                      PLOT_DIGITS)                                                    \
+    REAL(x_min_r,                   PLOT_DIGITS) /* real_t copy of external double x_min */         \
+    REAL(x_max_r,                   PLOT_DIGITS) /* real_t copy of external double x_max */         \
+    REAL(y_min_r,                   PLOT_DIGITS) /* real_t copy of external double y_min */         \
+    REAL(y_max_r,                   PLOT_DIGITS) /* real_t copy of external double y_max */         \
+    REAL(jumpBackStartX,            PLOT_DIGITS)                                                    \
+    REAL(jumpBackStartY,            PLOT_DIGITS)                                                    \
+    REAL(jumpBackX,                 PLOT_DIGITS)                                                    \
+    REAL(jumpBackDx,                PLOT_DIGITS)                                                    \
+    REAL(jbY,                       PLOT_DIGITS)                                                    \
+    REAL(discontinuityThreshold,    PLOT_DIGITS)                                                    \
+    REAL(maxCurvatureChange,        PLOT_DIGITS)                                                    \
+    REAL(linearSlope,               PLOT_DIGITS)                                                    \
+    REAL(interpolationError,        PLOT_DIGITS)                                                    \
+    REAL(curvatureChange,           PLOT_DIGITS)                                                    \
+    REAL(newDx,                     PLOT_DIGITS)                                                    \
+    REAL(improvementRatio,          PLOT_DIGITS)                                                    \
+    REAL(highResStartX,             PLOT_DIGITS)                                                    \
+    REAL(cumulativeCurvatureChange, PLOT_DIGITS)                                                    \
+    REAL(baselineCurvatureChange,   PLOT_DIGITS)                                                    \
+    REAL(savedXBeforeHighres,       PLOT_DIGITS)                                                    \
+    REAL(savedDxBeforeHighres,      PLOT_DIGITS)                                                    \
+    REAL(tmpA,                      PLOT_DIGITS)                                                    \
+    REAL(tmpB,                      PLOT_DIGITS)                                                    \
+    ARRAY(asymptotes, AsymptoteInfo, MAX_ASYMPTOTES)
+
   static void graph_eqn(uint16_t mode) {
     #if defined(GRAPHDEBUG_MIN)
       print_caller(NULL);
@@ -1049,49 +1088,8 @@ bool_t detectTrueDiscontinuityWithAsymptote(const real_t *y0, const real_t *y1, 
     bool_t plotAborted = false;   // R/S/EXIT or a nested-engine abort: skip the draw and exit dead, do not enter the graph view
     // graph_eqn's 36 working reals and its 10 asymptote records come from the heap, not the frame: 36 x 24 plus 10 x 76 is 1624 bytes, on a 6 kB DM42 program stack.
     // Taken per call so a nested plot through PGMPLT gets its own; every exit leaves through freeWork. The frame falls from 3408 to 1904 bytes on the DM42 build.
-    REAL_T_ALLOC(x, PLOT_DIGITS);
-    REAL_T_ALLOC(x01, PLOT_DIGITS);
-    REAL_T_ALLOC(y01, PLOT_DIGITS);
-    REAL_T_ALLOC(y02, PLOT_DIGITS);
-    REAL_T_ALLOC(y00, PLOT_DIGITS);                        // Add y00 for improved discontinuity detection
-    REAL_T_ALLOC(dy, PLOT_DIGITS);
-    REAL_T_ALLOC(dx0, PLOT_DIGITS);
-    REAL_T_ALLOC(dx, PLOT_DIGITS);
-    REAL_T_ALLOC(grad2, PLOT_DIGITS);
-    REAL_T_ALLOC(grad1, PLOT_DIGITS);
-    REAL_T_ALLOC(grad0, PLOT_DIGITS);
-    REAL_T_ALLOC(prevDx, PLOT_DIGITS);                     // Track previous step size
-    REAL_T_ALLOC(yAvg, PLOT_DIGITS);
-    REAL_T_ALLOC(x_min_r, PLOT_DIGITS);                    // real_t copy of external double x_min
-    REAL_T_ALLOC(x_max_r, PLOT_DIGITS);                    // real_t copy of external double x_max
-    REAL_T_ALLOC(y_min_r, PLOT_DIGITS);                    // real_t copy of external double y_min
-    REAL_T_ALLOC(y_max_r, PLOT_DIGITS);                    // real_t copy of external double y_max
-    REAL_T_ALLOC(jumpBackStartX, PLOT_DIGITS);
-    REAL_T_ALLOC(jumpBackStartY, PLOT_DIGITS);
-    REAL_T_ALLOC(jumpBackX, PLOT_DIGITS);
-    REAL_T_ALLOC(jumpBackDx, PLOT_DIGITS);
-    REAL_T_ALLOC(jbY, PLOT_DIGITS);
-    REAL_T_ALLOC(discontinuityThreshold, PLOT_DIGITS);
-    REAL_T_ALLOC(maxCurvatureChange, PLOT_DIGITS);
-    REAL_T_ALLOC(linearSlope, PLOT_DIGITS);
-    REAL_T_ALLOC(interpolationError, PLOT_DIGITS);
-    REAL_T_ALLOC(curvatureChange, PLOT_DIGITS);
-    REAL_T_ALLOC(newDx, PLOT_DIGITS);
-    REAL_T_ALLOC(improvementRatio, PLOT_DIGITS);
-    REAL_T_ALLOC(highResStartX, PLOT_DIGITS);
-    REAL_T_ALLOC(cumulativeCurvatureChange, PLOT_DIGITS);
-    REAL_T_ALLOC(baselineCurvatureChange, PLOT_DIGITS);
-    REAL_T_ALLOC(savedXBeforeHighres, PLOT_DIGITS);
-    REAL_T_ALLOC(savedDxBeforeHighres, PLOT_DIGITS);
-    REAL_T_ALLOC(tmpA, PLOT_DIGITS);
-    REAL_T_ALLOC(tmpB, PLOT_DIGITS);
-    AsymptoteInfo *const asymptotes = malloc(sizeof(AsymptoteInfo) * MAX_ASYMPTOTES);
-    if(x == NULL || x01 == NULL || y01 == NULL || y02 == NULL || y00 == NULL || dy == NULL || dx0 == NULL || dx == NULL || grad2 == NULL || grad1 == NULL ||
-       grad0 == NULL || prevDx == NULL || yAvg == NULL || x_min_r == NULL || x_max_r == NULL || y_min_r == NULL || y_max_r == NULL || jumpBackStartX == NULL ||
-       jumpBackStartY == NULL || jumpBackX == NULL || jumpBackDx == NULL || jbY == NULL || discontinuityThreshold == NULL || maxCurvatureChange == NULL ||
-       linearSlope == NULL || interpolationError == NULL || curvatureChange == NULL || newDx == NULL || improvementRatio == NULL || highResStartX == NULL ||
-       cumulativeCurvatureChange == NULL || baselineCurvatureChange == NULL || savedXBeforeHighres == NULL || savedDxBeforeHighres == NULL || tmpA == NULL ||
-       tmpB == NULL || asymptotes == NULL) {
+    WORK_BLOCK(GRAPH_EQN_WORK);
+    if(work == NULL) {
       displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
       goto freeWork;
     }
@@ -1909,43 +1907,7 @@ bool_t detectTrueDiscontinuityWithAsymptote(const real_t *y0, const real_t *y1, 
     #endif //LOW_GRAPH_ACC
 
     freeWork:
-    REAL_T_FREE(x, PLOT_DIGITS);
-    REAL_T_FREE(x01, PLOT_DIGITS);
-    REAL_T_FREE(y01, PLOT_DIGITS);
-    REAL_T_FREE(y02, PLOT_DIGITS);
-    REAL_T_FREE(y00, PLOT_DIGITS);
-    REAL_T_FREE(dy, PLOT_DIGITS);
-    REAL_T_FREE(dx0, PLOT_DIGITS);
-    REAL_T_FREE(dx, PLOT_DIGITS);
-    REAL_T_FREE(grad2, PLOT_DIGITS);
-    REAL_T_FREE(grad1, PLOT_DIGITS);
-    REAL_T_FREE(grad0, PLOT_DIGITS);
-    REAL_T_FREE(prevDx, PLOT_DIGITS);
-    REAL_T_FREE(yAvg, PLOT_DIGITS);
-    REAL_T_FREE(x_min_r, PLOT_DIGITS);
-    REAL_T_FREE(x_max_r, PLOT_DIGITS);
-    REAL_T_FREE(y_min_r, PLOT_DIGITS);
-    REAL_T_FREE(y_max_r, PLOT_DIGITS);
-    REAL_T_FREE(jumpBackStartX, PLOT_DIGITS);
-    REAL_T_FREE(jumpBackStartY, PLOT_DIGITS);
-    REAL_T_FREE(jumpBackX, PLOT_DIGITS);
-    REAL_T_FREE(jumpBackDx, PLOT_DIGITS);
-    REAL_T_FREE(jbY, PLOT_DIGITS);
-    REAL_T_FREE(discontinuityThreshold, PLOT_DIGITS);
-    REAL_T_FREE(maxCurvatureChange, PLOT_DIGITS);
-    REAL_T_FREE(linearSlope, PLOT_DIGITS);
-    REAL_T_FREE(interpolationError, PLOT_DIGITS);
-    REAL_T_FREE(curvatureChange, PLOT_DIGITS);
-    REAL_T_FREE(newDx, PLOT_DIGITS);
-    REAL_T_FREE(improvementRatio, PLOT_DIGITS);
-    REAL_T_FREE(highResStartX, PLOT_DIGITS);
-    REAL_T_FREE(cumulativeCurvatureChange, PLOT_DIGITS);
-    REAL_T_FREE(baselineCurvatureChange, PLOT_DIGITS);
-    REAL_T_FREE(savedXBeforeHighres, PLOT_DIGITS);
-    REAL_T_FREE(savedDxBeforeHighres, PLOT_DIGITS);
-    REAL_T_FREE(tmpA, PLOT_DIGITS);
-    REAL_T_FREE(tmpB, PLOT_DIGITS);
-    free(asymptotes);
+    WORK_BLOCK_FREE;
   }
 #endif //OPTION_GRAPHICS
 
@@ -2113,6 +2075,29 @@ static inline void powCplxNat(const cplx_t *base, const uint8_t *exp, cplx_t *re
 
   static uint8_t cpxSlvUserRoundingMode;                               // RM while the complex solver runs at RM_ENGINE
 
+  #define COMPLEX_SOLVER_WORK(REAL, VALUE, ARRAY) \
+    REAL(f,             75) \
+    REAL(tol,           75) \
+    REAL(tolClose,      75) \
+    REAL(oldMagnitudeY, 75) \
+    REAL(magnitudeY,    75) \
+    VALUE(X0, cplx_t)       \
+    VALUE(X1, cplx_t)       \
+    VALUE(X2, cplx_t)       \
+    VALUE(X2N, cplx_t)      \
+    VALUE(dX, cplx_t)       \
+    VALUE(dXold, cplx_t)    \
+    VALUE(Y0, cplx_t)       \
+    VALUE(Y1, cplx_t)       \
+    VALUE(Y2, cplx_t)       \
+    VALUE(Y2N, cplx_t)      \
+    VALUE(dY, cplx_t)       \
+    VALUE(dYold, cplx_t)    \
+    VALUE(temp0, cplx_t)    \
+    VALUE(temp1, cplx_t)    \
+    VALUE(temp2, cplx_t)    \
+    VALUE(temp3, cplx_t)
+
   static void complexSolver() {         //Input parameters in registers SREG_STARTX0, SREG_STARTX1
     currentKeyCode = 255;
     if(graphVariabl1 <= 0 || graphVariabl1 > LAST_LABEL) {
@@ -2142,35 +2127,9 @@ static inline void powCplxNat(const cplx_t *base, const uint8_t *exp, cplx_t *re
 
     // The working values come from the heap, not the frame: five reals at 60 bytes and sixteen complex at 120 is 2220 bytes, and the frame stands for the whole solve while
     // every evaluation of the user formula runs below it. Measured on the DM42 build the frame falls from 2320 bytes to 208. Freed on every exit through freeWork.
-    REAL_T_ALLOC(f,             75);
-    REAL_T_ALLOC(tol,           75);
-    REAL_T_ALLOC(tolClose,      75);
-    REAL_T_ALLOC(oldMagnitudeY, 75);
-    REAL_T_ALLOC(magnitudeY,    75);
+    WORK_BLOCK(COMPLEX_SOLVER_WORK);
 
-    CPLX_T_ALLOC(X0);
-    CPLX_T_ALLOC(X1);
-    CPLX_T_ALLOC(X2);
-    CPLX_T_ALLOC(X2N);
-    CPLX_T_ALLOC(dX);
-    CPLX_T_ALLOC(dXold);
-
-    CPLX_T_ALLOC(Y0);
-    CPLX_T_ALLOC(Y1);
-    CPLX_T_ALLOC(Y2);
-    CPLX_T_ALLOC(Y2N);
-    CPLX_T_ALLOC(dY);
-    CPLX_T_ALLOC(dYold);
-
-    CPLX_T_ALLOC(temp0);
-    CPLX_T_ALLOC(temp1);
-    CPLX_T_ALLOC(temp2);
-    CPLX_T_ALLOC(temp3);
-
-    if(f == NULL || tol == NULL || tolClose == NULL || oldMagnitudeY == NULL || magnitudeY == NULL ||
-       X0 == NULL || X1 == NULL || X2 == NULL || X2N == NULL || dX == NULL || dXold == NULL ||
-       Y0 == NULL || Y1 == NULL || Y2 == NULL || Y2N == NULL || dY == NULL || dYold == NULL ||
-       temp0 == NULL || temp1 == NULL || temp2 == NULL || temp3 == NULL) {
+    if(work == NULL) {
       displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
       calcMode = CM_NORMAL;
       goto freeWork;
@@ -2672,30 +2631,10 @@ static inline void powCplxNat(const cplx_t *base, const uint8_t *exp, cplx_t *re
     SAVED_SIGMA_lastAddRem = SIGMA_NONE;   //prevent undo of last stats add action. REMOVE when STATS are not used anymore
 
 freeWork:
-    REAL_T_FREE(f,             75);
-    REAL_T_FREE(tol,           75);
-    REAL_T_FREE(tolClose,      75);
-    REAL_T_FREE(oldMagnitudeY, 75);
-    REAL_T_FREE(magnitudeY,    75);
+    WORK_BLOCK_FREE;
 
-    CPLX_T_FREE(X0);
-    CPLX_T_FREE(X1);
-    CPLX_T_FREE(X2);
-    CPLX_T_FREE(X2N);
-    CPLX_T_FREE(dX);
-    CPLX_T_FREE(dXold);
 
-    CPLX_T_FREE(Y0);
-    CPLX_T_FREE(Y1);
-    CPLX_T_FREE(Y2);
-    CPLX_T_FREE(Y2N);
-    CPLX_T_FREE(dY);
-    CPLX_T_FREE(dYold);
 
-    CPLX_T_FREE(temp0);
-    CPLX_T_FREE(temp1);
-    CPLX_T_FREE(temp2);
-    CPLX_T_FREE(temp3);
     return;
   }
 

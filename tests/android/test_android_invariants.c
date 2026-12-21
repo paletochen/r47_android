@@ -1660,6 +1660,7 @@ void test_battery_and_disk_info(void) {
     TEST_ASSERT(TI_DISK_INFO == 254, "TI_DISK_INFO must equal 254 across core and HAL translation units");
     TEST_ASSERT(TI_DISK_INFO > TI_AER, "TI_DISK_INFO must stay above upstream TI_AER");
     TEST_ASSERT(TI_DISK_INFO > TI_USB_MODE_ONLY, "TI_DISK_INFO must stay above upstream TI_USB_MODE_ONLY");
+    TEST_ASSERT(TI_DISK_INFO > TI_DAY_OF_WEEK_42, "TI_DISK_INFO must stay above upstream TI_DAY_OF_WEEK_42");
     TEST_ASSERT(EXTRA_FILE_CHECKS == 1, "EXTRA_FILE_CHECKS must stay enabled (1) on Android builds");
 
     extern void fnBatteryVoltage(uint16_t unused);
@@ -2819,11 +2820,10 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         }
     }
 
-    // Test 25: Scan all RPN program files (.p47u, .txt, and .rtf) in res/PROGRAMS, res/PROGRAMS/tvm, res/PROGRAMS/r47, and PROGRAMS
+    // Test 25: Scan all RPN program files (.p47u, .txt, and .rtf) in res/PROGRAMS, res/PROGRAMS/tvm, and PROGRAMS
     const char *progDirs[] = {
         "../../res/PROGRAMS",
         "../../res/PROGRAMS/tvm",
-        "../../res/PROGRAMS/r47",
         "../../PROGRAMS"
     };
     int totalScanned = 0;
@@ -2888,9 +2888,9 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         }
     }
     TEST_ASSERT(scanFailures == 0, "Every RPN program in res/PROGRAMS and PROGRAMS must paste without error");
-    printf("  Verified %d RPN program files (.p47u/.txt) and %d .rtf files across res/PROGRAMS, res/PROGRAMS/tvm, res/PROGRAMS/r47, and PROGRAMS\n", totalScanned, totalRtfScanned);
-    TEST_ASSERT(totalScanned >= 96, "Must scan at least 96 RPN program files");
-    TEST_ASSERT(totalRtfScanned >= 75, "Must scan at least 75 RTF program files");
+    printf("  Verified %d RPN program files (.p47u/.txt) and %d .rtf files across res/PROGRAMS, res/PROGRAMS/tvm, and PROGRAMS\n", totalScanned, totalRtfScanned);
+    TEST_ASSERT(totalScanned >= 95, "Must scan at least 95 RPN program files");
+    TEST_ASSERT(totalRtfScanned >= 74, "Must scan at least 74 RTF program files");
 
     // Test 26: User ROMAN program with U+2006 (SIX-PER-EM SPACE ' '), comma decimals (','), and U+2008 (' ') digit grouping
     const char *roman_u2006 =
@@ -5295,8 +5295,20 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
   TEST_ASSERT((indexOfItems[ITM_SERCON].status & PTP_STATUS) == PTP_DISABLED &&
               (indexOfItems[ITM_GRFRHS].status & PTP_STATUS) == PTP_DISABLED,
               "ITM_SERCON (S.CON) and ITM_GRFRHS (GRFRHS) must have PTP_DISABLED status");
+  TEST_ASSERT((indexOfItems[ITM_VERS].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_VERS),
+              "ITM_VERS (VERS) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_42HMSPLUS].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_42HMSPLUS),
+              "ITM_42HMSPLUS (42HMS+) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_42HMSSUB].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_42HMSSUB),
+              "ITM_42HMSSUB (42HMS-) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_42DATEPLUS].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_42DATEPLUS),
+              "ITM_42DATEPLUS (42DATE+) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_42DDAYS].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_42DDAYS),
+              "ITM_42DDAYS (42DDAYS) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_42DOW].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_42DOW),
+              "ITM_42DOW (42DOW) must have PTP_NONE status and be available on Android");
 
-  // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), XSD#, %HPR, %MG, %AER, and S.* commands.
+  // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), XSD#, %HPR, %MG, %AER, S.*, VERS, and 42* time/date ops.
   const char *upstrListing =
     "LBL 'UPSTR'\n"
     "DELP 'MYLBL'\n"
@@ -5316,6 +5328,12 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     "S.RCV 03\n"
     "S.MOD\n"
     "S.MOD#\n"
+    "VERS\n"
+    "42HMS+\n"
+    "42HMS-\n"
+    "42DATE+\n"
+    "42DDAYS\n"
+    "42DOW\n"
     "END\n";
 
 #define OP2_BYTES(itm) (uint8_t)(((itm) >> 8) | 0x80u), (uint8_t)((itm) & 0xffu)
@@ -5339,6 +5357,12 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     OP2_BYTES(ITM_USBRCV), 3u,
     OP2_BYTES(ITM_SET_USBMOD),
     OP2_BYTES(ITM_GET_USBMOD),
+    OP2_BYTES(ITM_VERS),
+    OP2_BYTES(ITM_42HMSPLUS),
+    OP2_BYTES(ITM_42HMSSUB),
+    OP2_BYTES(ITM_42DATEPLUS),
+    OP2_BYTES(ITM_42DDAYS),
+    OP2_BYTES(ITM_42DOW),
     OP2_BYTES(ITM_END)
   };
   // clang-format on

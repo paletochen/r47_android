@@ -3662,7 +3662,13 @@
 #define ITM_3534                    3534 // General items / any items spare (reserved: GUM, spare)
 #define ITM_3535                    3535 // General items / any items spare (reserved: GUM, spare)
 
-#define LAST_ITEM                   3536
+#define ITM_42HMSPLUS               3536 // HP-42S / Free42 HMS+
+#define ITM_42HMSSUB                3537 // HP-42S / Free42 HMS-
+#define ITM_42DATEPLUS              3538 // Free42 / Time Module DATE+
+#define ITM_42DDAYS                 3539 // Free42 / Time Module DDAYS
+#define ITM_42DOW                   3540 // Free42 / Time Module DOW (0=Sun…6=Sat)
+
+#define LAST_ITEM                   3541
 
 #define SCREENDUMP                  9875 // Used to signal screen dump operated (not to be confused with SNAP)
 #define NOPARAM                     9876 // Item for function who don't need an item

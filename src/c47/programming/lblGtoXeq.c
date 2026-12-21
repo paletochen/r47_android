@@ -121,7 +121,7 @@ void goToGlobalStep(int32_t step) {
     step = abs(labelList[lbl - FIRST_LABEL].step);
   }
   defineCurrentProgramFromGlobalStepNumber(step);
-  currentLocalStepNumber = abs(step) - abs(programList[currentProgramNumber - 1].step) + 1;
+  currentLocalStepNumber = step - programList[currentProgramNumber - 1].step + 1;
 
   uint8_t *stepPointer = beginOfCurrentProgram;
   step = 1;

@@ -409,8 +409,8 @@ uint32_t getWeekOfYear(real34_t *jd) {
   decomposeJulianDay(&rdow, &y, &m, &d);  // Get the correct year (may be different from the year of jd)
   composeJulianDay(&y, const34_1, const34_1, &j1);  // 1st of january of the correct year
 
-  int32_t dow = modulo((int32_t)julianDayToDayOfWeek(&j1), 7);
-  if(firstWeekOfYearDay < dow) {    // if the reference day of the week containing the 1st of january is part of previous year…
+  int32_t dow = (int32_t)julianDayToDayOfWeek(&j1);
+  if(modulo((int32_t)firstWeekOfYearDay - firstDayOfWeek, 7) < modulo(dow - firstDayOfWeek, 7)) {    // if the reference day of the week containing the 1st of january is part of previous year…
     real34Add(&j1, const34_7, &j1);  // … skip to next week
   }
 
@@ -1324,4 +1324,213 @@ void timeSetSystemTimeFormat(flagAction_t action) {
     #define UNUSED(x) (void)(x)
     UNUSED(action);
   #endif // DMCP_BUILD
+}
+
+static bool_t is42RealRegister(calcRegister_t reg) {
+  const uint32_t dataType = getRegisterDataType(reg);
+  return (dataType == dtLongInteger) || ((dataType == dtReal34) && (getRegisterAngularMode(reg) == amNone));
+}
+
+static bool_t read42Real34(calcRegister_t reg, real34_t *out) {
+  if(getRegisterDataType(reg) == dtLongInteger) {
+    convertLongIntegerRegisterToReal34(reg, out);
+    return true;
+  }
+  if((getRegisterDataType(reg) == dtReal34) && (getRegisterAngularMode(reg) == amNone)) {
+    real34Copy(REGISTER_REAL34_DATA(reg), out);
+    return true;
+  }
+  displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
+  return false;
+}
+
+static void read42Real(calcRegister_t reg, real_t *out, realContext_t *realContext) {
+  if(getRegisterDataType(reg) == dtLongInteger) {
+    convertLongIntegerRegisterToReal(reg, out, realContext);
+  }
+  else {
+    real34ToReal(REGISTER_REAL34_DATA(reg), out);
+  }
+}
+
+// A plain-real date value validated into dtDate in dst, range-checked. Shared by the 42-compat date ops here and the FIN-12C DATE module in solver/finDate.c.
+bool_t validateReal34ToDate(const real34_t *value, calcRegister_t dst) {
+  if(real34IsSpecial(value)) {
+    displayCalcErrorMessage(ERROR_BAD_TIME_OR_DATE_INPUT, ERR_REGISTER_LINE);
+    return false;
+  }
+
+  reallocateRegister(dst, dtReal34, 0, amNone);
+  real34Copy(value, REGISTER_REAL34_DATA(dst));
+  convertReal34RegisterToDateRegister(dst, dst, false);
+
+  if(getRegisterDataType(dst) != dtDate) {
+    return false;
+  }
+
+  checkDateRange(REGISTER_REAL34_DATA(dst));
+  if(lastErrorCode != ERROR_NONE) {
+    return false;
+  }
+
+  return true;
+}
+
+// Plain-real module date in a register to its range-checked Julian Day, for the 42-compat ops.
+bool_t read42ModuleDateJd(calcRegister_t reg, real34_t *jd) {
+  real34_t val;
+
+  if(!read42Real34(reg, &val)) {
+    return false;
+  }
+
+  if(!validateReal34ToDate(&val, TEMP_REGISTER_1)) {
+    return false;
+  }
+
+  internalDateToJulianDay(REGISTER_REAL34_DATA(TEMP_REGISTER_1), jd);
+  return true;
+}
+
+/********************************************//**
+ * \brief HP-42S / Free42 HMS+ and HMS- (Y ± X in H.MMSS form)
+ *
+ * \param[in] add uint16_t non-zero for HMS+, zero for HMS-
+ ***********************************************/
+void fn42HmsAddSub(uint16_t add) {
+  real34_t r;
+  REAL_T_PTR(x, 39);
+  REAL_T_PTR(y, 39);
+
+  if(!is42RealRegister(REGISTER_X) || !is42RealRegister(REGISTER_Y)) {
+    displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
+    return;
+  }
+
+  read42Real(REGISTER_X, x, &ctxtReal39);
+  read42Real(REGISTER_Y, y, &ctxtReal39);
+
+  realFromDmsToDeg(x, x, &ctxtReal39);
+  realFromDmsToDeg(y, y, &ctxtReal39);
+  if(add != 0u) {
+    realAdd(y, x, y, &ctxtReal39);
+  }
+  else {
+    realSubtract(y, x, y, &ctxtReal39);
+  }
+  realToReal34(y, &r);
+  if(real34IsInfinite(&r) && !getSystemFlag(FLAG_SPCRES)) {
+    displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+    return;
+  }
+
+  reallocateRegister(TEMP_REGISTER_1, dtReal34, 0, amNone);
+  real34Copy(&r, REGISTER_REAL34_DATA(TEMP_REGISTER_1));
+  convertReal34RegisterToTimeRegister(TEMP_REGISTER_1, TEMP_REGISTER_1);
+  if(!real34IsNaN(REGISTER_REAL34_DATA(TEMP_REGISTER_1))) {
+    checkTimeRange(REGISTER_REAL34_DATA(TEMP_REGISTER_1));
+    if(lastErrorCode != ERROR_NONE) {
+      return;
+    }
+  }
+
+  if(!saveLastX()) {
+    return;
+  }
+
+  // the HR sum returns to H.MMSS through the shared HR->TM->HMS decode (fnCvtHMSHR), the 24-hour clock forced and restored so the time display flag does not alter the result
+  bool_t tdm24 = getSystemFlag(FLAG_TDM24);
+  setSystemFlag(FLAG_TDM24);
+  fnFrom_msRegister(TEMP_REGISTER_1, false);
+  if(!tdm24) {
+    clearSystemFlag(FLAG_TDM24);
+  }
+  copySourceRegisterToDestRegister(TEMP_REGISTER_1, REGISTER_X);
+  adjustResult(REGISTER_X, true, true, REGISTER_X, REGISTER_Y, -1);
+}
+
+/********************************************//**
+ * \brief Free42 DATE+: Y = module date, X = days -> new module date
+ ***********************************************/
+void fn42DatePlus(uint16_t unusedButMandatoryParameter) {
+  real34_t days, jd;
+
+  if(!is42RealRegister(REGISTER_Y) || !is42RealRegister(REGISTER_X)) {
+    displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
+    return;
+  }
+
+  read42Real34(REGISTER_X, &days);
+  if(real34IsSpecial(&days)) {
+    displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+    return;
+  }
+
+  if(!read42ModuleDateJd(REGISTER_Y, &jd)) {
+    return;
+  }
+
+  real34ToIntegralValue(&days, &days, DEC_ROUND_DOWN);  // truncate toward zero, matching Free42
+  real34Add(&jd, &days, &jd);
+
+  reallocateRegister(TEMP_REGISTER_1, dtDate, 0, amNone);
+  julianDayToInternalDate(&jd, REGISTER_REAL34_DATA(TEMP_REGISTER_1));
+  checkDateRange(REGISTER_REAL34_DATA(TEMP_REGISTER_1));
+  if(lastErrorCode != ERROR_NONE) {
+    return;
+  }
+
+  if(!saveLastX()) {
+    return;
+  }
+
+  convertDateRegisterToReal34Register(TEMP_REGISTER_1, REGISTER_X);
+  adjustResult(REGISTER_X, true, true, REGISTER_X, REGISTER_Y, -1);
+}
+
+/********************************************//**
+ * \brief Free42 DDAYS: Y = date1, X = date2 -> jd(date2) - jd(date1)
+ ***********************************************/
+void fn42DDays(uint16_t unusedButMandatoryParameter) {
+  real34_t jd1, jd2;
+
+  if(!is42RealRegister(REGISTER_Y) || !is42RealRegister(REGISTER_X)) {
+    displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
+    return;
+  }
+
+  if(!read42ModuleDateJd(REGISTER_Y, &jd1) || !read42ModuleDateJd(REGISTER_X, &jd2)) {
+    return;
+  }
+
+  if(!saveLastX()) {
+    return;
+  }
+
+  reallocateRegister(REGISTER_X, dtReal34, 0, amNone);
+  real34Subtract(&jd2, &jd1, REGISTER_REAL34_DATA(REGISTER_X));
+  adjustResult(REGISTER_X, true, true, REGISTER_X, REGISTER_Y, -1);
+}
+
+/********************************************//**
+ * \brief Free42 DOW: module date in X -> weekday 0=Sun ... 6=Sat
+ ***********************************************/
+void fn42Dow(uint16_t unusedButMandatoryParameter) {
+  real34_t jd;
+  longInteger_t result;
+
+  if(!read42ModuleDateJd(REGISTER_X, &jd)) {
+    return;
+  }
+
+  if(!saveLastX()) {
+    return;
+  }
+
+  longIntegerInit(result);
+  uInt32ToLongInteger(julianDayToDayOfWeek(&jd) % 7u, result);  // remap 1=Mon...7=Sun to 0=Sun...6=Sat
+  convertLongIntegerToLongIntegerRegister(result, REGISTER_X);
+  longIntegerFree(result);
+  adjustResult(REGISTER_X, false, true, REGISTER_X, -1, -1);
+  temporaryInformation = TI_DAY_OF_WEEK_42;
 }

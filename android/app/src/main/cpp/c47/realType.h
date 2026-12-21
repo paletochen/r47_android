@@ -45,15 +45,30 @@
   #define REAL_T_FREE(name, digits)
   #define CPLX_T_ALLOC(name)           cplx_t *name __attribute__((cleanup(auto_free)))=(cplx_t *)malloc(sizeof(cplx_t))
   #define CPLX_T_FREE(name)
+  // A function's working values in one heap block named work, taken and freed as REAL_T_ALLOC's are: one malloc and one free in place of one of each per value.
+  // list names each value once, as REAL(name, digits), VALUE(name, type) or ARRAY(name, type, count). The block is a struct with a member per value, and each name
+  // becomes a pointer to its member, to the first element for an ARRAY.
+  #define WORK_BLOCK(list)             struct { list(WORK_MEMBER_REAL, WORK_MEMBER_VALUE, WORK_MEMBER_ARRAY) } \
+                                       *work __attribute__((cleanup(auto_free)))=malloc(sizeof(*work)) \
+                                       list(WORK_POINTER_REAL, WORK_POINTER_VALUE, WORK_POINTER_ARRAY)
+  #define WORK_BLOCK_FREE
 #else
   #define REAL_T_ALLOC(name, digits)   uint32_t *_ ## name ## _data=malloc(REAL_SIZE_IN_BYTES(digits)); real_t *const name=(real_t *)_ ## name ## _data
   #define REAL_T_FREE(name, digits)    free(name)
   #define CPLX_T_ALLOC(name)           cplx_t *const name=(cplx_t *)malloc(sizeof(cplx_t))
   #define CPLX_T_FREE(name)            free(name)
+  #define WORK_BLOCK(list)             struct { list(WORK_MEMBER_REAL, WORK_MEMBER_VALUE, WORK_MEMBER_ARRAY) } *const work=malloc(sizeof(*work)) \
+                                       list(WORK_POINTER_REAL, WORK_POINTER_VALUE, WORK_POINTER_ARRAY)
+  #define WORK_BLOCK_FREE              free(work)
 #endif  // (defined __GNUC__ && __GNUC__ + (__GNUC_MINOR__ >= 3) > 4) || (defined __clang__ && __clang_major__ >= 3)
 
-  // The slot at index slot of a block of same sized reals. It steps by REAL_SIZE_IN_BYTES(digits), not sizeof(real_t). Check the block for NULL first.
-  #define REAL_T_IN(arena, digits, slot, name)   real_t *const name=(real_t *)((arena) + REAL_SIZE_IN_BYTES(digits) * (slot))
+  // The two halves of WORK_BLOCK's list: a struct member per value, then a pointer to it. Each pointer opens with the semicolon that closes the declaration before it.
+  #define WORK_MEMBER_REAL(name, digits)          uint32_t name[REAL_SIZE_IN_BYTES(digits) / 4];
+  #define WORK_MEMBER_VALUE(name, type)           type name;
+  #define WORK_MEMBER_ARRAY(name, type, count)    type name[count];
+  #define WORK_POINTER_REAL(name, digits)         ; real_t *const name=(real_t *)work->name
+  #define WORK_POINTER_VALUE(name, type)          ; type *const name=&work->name
+  #define WORK_POINTER_ARRAY(name, type, count)   ; type *const name=work->name
 
   // allocC47Blocks/freeC47Blocks version
   //#define REAL_T_ALLOC(name, digits)   real_t * const name=(real_t *)allocC47Blocks(REAL_SIZE_IN_BLOCKS(digits))

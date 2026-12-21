@@ -2206,24 +2206,19 @@ RELEASE_END:
       uint16_t localStepNumber = currentLocalStepNumber;
       uint16_t programNumber = currentProgramNumber;
       uint16_t fdLocalStepNumber = firstDisplayedLocalStepNumber;
-      bool_t inRam = (programList[currentProgramNumber - 1].step > 0);
-      if(inRam) { // Not in flash
-        currentStep           += (freeProgramBytes & 0xfffc);
-        firstDisplayedStep    += (freeProgramBytes & 0xfffc);
-        beginOfCurrentProgram += (freeProgramBytes & 0xfffc);
-        endOfCurrentProgram   += (freeProgramBytes & 0xfffc);
-      }
+      currentStep           += (freeProgramBytes & 0xfffc);
+      firstDisplayedStep    += (freeProgramBytes & 0xfffc);
+      beginOfCurrentProgram += (freeProgramBytes & 0xfffc);
+      endOfCurrentProgram   += (freeProgramBytes & 0xfffc);
       freeProgramBytes &= 0x03;
       resizeProgramMemory(TO_BLOCKS(newProgramSize));
       scanLabelsAndPrograms();
-      if(inRam) {
-        currentLocalStepNumber = localStepNumber;
-        currentProgramNumber = programNumber;
-        firstDisplayedLocalStepNumber = fdLocalStepNumber;
-        defineCurrentStep();
-        defineFirstDisplayedStep();
-        defineCurrentProgramFromCurrentStep();
-      }
+      currentLocalStepNumber = localStepNumber;
+      currentProgramNumber = programNumber;
+      firstDisplayedLocalStepNumber = fdLocalStepNumber;
+      defineCurrentStep();
+      defineFirstDisplayedStep();
+      defineCurrentProgramFromCurrentStep();
     }
     return true;
   }

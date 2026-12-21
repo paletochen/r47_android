@@ -243,6 +243,8 @@
 
   void     clearRegisterLine                  (calcRegister_t regist, bool_t clearTop, bool_t clearBottom);
 
+  void     versionToRegisterX                 (void);
+
   /**
    * Updates matrix height cache.
    */

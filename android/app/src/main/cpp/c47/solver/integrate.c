@@ -1132,21 +1132,24 @@ static void DEI_xeq_user_adr(calcRegister_t regist, const real_t* a, const real_
   https://www.hpmuseum.org/forum/thread-16549-post-184118.html#pid184118
 */
 
+#define EXP_SINH_OPT_D_WORK(REAL, VALUE, ARRAY) \
+  REAL(fl,  39)                        \
+  REAL(fr,  39)                        \
+  REAL(h2,  39)                        \
+  REAL(r,   39)                        \
+  REAL(h,   39)                        \
+  REAL(lfl, 39)                        \
+  REAL(lfr, 39)                        \
+  REAL(lr,  39)                        \
+  REAL(s,   39)                        \
+  REAL(s1,  39) /* scratch variable */
+
 static real_t* exp_sinh_opt_d(calcRegister_t regist, const real_t* a, const real_t* eps, real_t* d, realContext_t *realContext) {
 
   // The ten p39 working reals use heap storage because the plotted-integral call depth leaves insufficient DM42 stack space. Every exit reaches freeWork.
-  REAL_T_ALLOC(fl,  39);
-  REAL_T_ALLOC(fr,  39);
-  REAL_T_ALLOC(h2,  39);
-  REAL_T_ALLOC(r,   39);
-  REAL_T_ALLOC(h,   39);
-  REAL_T_ALLOC(lfl, 39);
-  REAL_T_ALLOC(lfr, 39);
-  REAL_T_ALLOC(lr,  39);
-  REAL_T_ALLOC(s,   39);
-  REAL_T_ALLOC(s1,  39);                                       // scratch variable
+  WORK_BLOCK(EXP_SINH_OPT_D_WORK);
 
-  if(fl == NULL || fr == NULL || h2 == NULL || r == NULL || h == NULL || lfl == NULL || lfr == NULL || lr == NULL || s == NULL || s1 == NULL) {
+  if(work == NULL) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     goto freeWork;
   }
@@ -1264,16 +1267,7 @@ static real_t* exp_sinh_opt_d(calcRegister_t regist, const real_t* a, const real
   }
 
 freeWork:
-  REAL_T_FREE(fl,  39);
-  REAL_T_FREE(fr,  39);
-  REAL_T_FREE(h2,  39);
-  REAL_T_FREE(r,   39);
-  REAL_T_FREE(h,   39);
-  REAL_T_FREE(lfl, 39);
-  REAL_T_FREE(lfr, 39);
-  REAL_T_FREE(lr,  39);
-  REAL_T_FREE(s,   39);
-  REAL_T_FREE(s1,  39);
+  WORK_BLOCK_FREE;
   return d;
 }
 #undef IS_FINITE
@@ -1292,6 +1286,24 @@ freeWork:
   Code in integrate() below ensures that a < b.
  */
 
+#define DBL_EXP_INT_WORK(REAL, VALUE, ARRAY) \
+  REAL(c,   39)                         \
+  REAL(d,   39)                         \
+  REAL(s,   39)                         \
+  REAL(v,   39)                         \
+  REAL(h,   39)                         \
+  REAL(y,   39)                         \
+  REAL(eps, 39)                         \
+  REAL(s1,  39) /* scratch variables */ \
+  REAL(s2,  39)                         \
+  REAL(s3,  39)                         \
+  REAL(p,   39)                         \
+  REAL(q,   39)                         \
+  REAL(fp,  39)                         \
+  REAL(fm,  39)                         \
+  REAL(t,   39)                         \
+  REAL(eh,  39)
+
 static void dbl_exp_int_new(calcRegister_t regist, const real_t *a, const real_t *b, real_t *error, real_t *result, int sign, realContext_t *realContext) {
   int16_t interruptedLoop = 0;
   currentKeyCode = 255;
@@ -1299,25 +1311,9 @@ static void dbl_exp_int_new(calcRegister_t regist, const real_t *a, const real_t
 
   // The sixteen p39 working reals use heap storage because the plotted-integral call depth leaves insufficient DM42 stack space. Every exit reaches freeWork.
   // The six outer-iteration values are allocated once for this invocation and written before use.
-  REAL_T_ALLOC(c,   39);
-  REAL_T_ALLOC(d,   39);
-  REAL_T_ALLOC(s,   39);
-  REAL_T_ALLOC(v,   39);
-  REAL_T_ALLOC(h,   39);
-  REAL_T_ALLOC(y,   39);
-  REAL_T_ALLOC(eps, 39);
-  REAL_T_ALLOC(s1,  39);   // scratch variables
-  REAL_T_ALLOC(s2,  39);
-  REAL_T_ALLOC(s3,  39);
-  REAL_T_ALLOC(p,   39);
-  REAL_T_ALLOC(q,   39);
-  REAL_T_ALLOC(fp,  39);
-  REAL_T_ALLOC(fm,  39);
-  REAL_T_ALLOC(t,   39);
-  REAL_T_ALLOC(eh,  39);
+  WORK_BLOCK(DBL_EXP_INT_WORK);
 
-  if(c == NULL || d == NULL || s == NULL || v == NULL || h == NULL || y == NULL || eps == NULL || s1 == NULL || s2 == NULL || s3 == NULL ||
-     p == NULL || q == NULL || fp == NULL || fm == NULL || t == NULL || eh == NULL) {
+  if(work == NULL) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     goto freeWork;
   }
@@ -1628,22 +1624,7 @@ static void dbl_exp_int_new(calcRegister_t regist, const real_t *a, const real_t
   goto freeWork;
 
 freeWork:
-  REAL_T_FREE(c,   39);
-  REAL_T_FREE(d,   39);
-  REAL_T_FREE(s,   39);
-  REAL_T_FREE(v,   39);
-  REAL_T_FREE(h,   39);
-  REAL_T_FREE(y,   39);
-  REAL_T_FREE(eps, 39);
-  REAL_T_FREE(s1,  39);
-  REAL_T_FREE(s2,  39);
-  REAL_T_FREE(s3,  39);
-  REAL_T_FREE(p,   39);
-  REAL_T_FREE(q,   39);
-  REAL_T_FREE(fp,  39);
-  REAL_T_FREE(fm,  39);
-  REAL_T_FREE(t,   39);
-  REAL_T_FREE(eh,  39);
+  WORK_BLOCK_FREE;
 }
 
 #endif // USE_NEW_DEI_INTEGRATION_CODE > 0

@@ -2783,12 +2783,10 @@ int64_t stringToInt64(const char *str) {
         currentStep += toUint32(tmpString);
       }
       else if(programsLoadMode == LM_PROGRAMS) {
-        if(programList[currentProgramNumber - 1].step > 0) {
-          currentStep           -= TO_BYTES(numberOfBlocks);
-          firstDisplayedStep    -= TO_BYTES(numberOfBlocks);
-          beginOfCurrentProgram -= TO_BYTES(numberOfBlocks);
-          endOfCurrentProgram   -= TO_BYTES(numberOfBlocks);
-        }
+        currentStep           -= TO_BYTES(numberOfBlocks);
+        firstDisplayedStep    -= TO_BYTES(numberOfBlocks);
+        beginOfCurrentProgram -= TO_BYTES(numberOfBlocks);
+        endOfCurrentProgram   -= TO_BYTES(numberOfBlocks);
       }
 
       readLine(tmpString, TMP_STR_LENGTH); // firstFreeProgramByte (pointer to block)
@@ -2831,12 +2829,10 @@ int64_t stringToInt64(const char *str) {
             resizeProgramMemory(oldSizeInBlocks + numberOfBlocks + 1);
             oldFirstFreeProgramByte -= 4;
             freeProgramBytes = tmpFreeProgramBytes + 4;
-            if(programList[currentProgramNumber - 1].step > 0) {
             currentStep           -= 4;
             firstDisplayedStep    -= 4;
             beginOfCurrentProgram -= 4;
             endOfCurrentProgram   -= 4;
-            }
           }
           *(oldFirstFreeProgramByte    ) = (ITM_END >> 8) | 0x80;
           *(oldFirstFreeProgramByte + 1) =  ITM_END       & 0xff;
