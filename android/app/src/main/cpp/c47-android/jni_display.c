@@ -1267,10 +1267,10 @@ Java_org_rpncalculators_r47_MainActivity_getXRegisterNative(
   }
 
   pthread_mutex_lock(&screenMutex);
-  extern char *getXRegisterString(void);
   char *registerText = getXRegisterString();
   jstring result = (*env)->NewStringUTF(env, registerText ? registerText : "0");
   pthread_mutex_unlock(&screenMutex);
+  free(registerText);
   return result;
 }
 
@@ -1283,10 +1283,10 @@ Java_org_rpncalculators_r47_MainActivity_getAllRegistersNative(
   }
 
   pthread_mutex_lock(&screenMutex);
-  extern char *getAllRegistersString(void);
   char *allRegsText = getAllRegistersString();
   jstring result = (*env)->NewStringUTF(env, allRegsText ? allRegsText : "");
   pthread_mutex_unlock(&screenMutex);
+  free(allRegsText);
   return result;
 }
 

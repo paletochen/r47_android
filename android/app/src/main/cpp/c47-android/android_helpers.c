@@ -20,53 +20,110 @@
 #endif // !defined(LOG_TAG)
 #include "jni_bridge.h"
 
-void ascii_clean(char *str) {
-    if (!str || !*str) return;
-    char tmp[1024];
-    char *s = str;
-    char *d = tmp;
-    while (*s && (d - tmp) < 1023) {
-        uint8_t c1 = (uint8_t)s[0];
-        uint8_t c2 = (uint8_t)s[1];
-        
-        if (c1 == 0xA1 && c2 == 0x48) { // STD_op_i
-            *d++ = ' '; *d++ = 'i'; *d++ = ' '; s += 2; 
-        } else if (c1 == 0xA1 && c2 == 0x49) { // STD_op_j
-            *d++ = ' '; *d++ = 'j'; *d++ = ' '; s += 2;
-        } else if (c1 == 0x80 && c2 == 0xB7) { // STD_DOT (·)
-            *d++ = ' '; s += 2;
-        } else if (c1 == 0x80 && c2 == 0xD7) { // STD_CROSS (×)
-            *d++ = '*'; s += 2;
-        } else if (c1 == 0xA0 && c2 >= 0x80 && c2 <= 0x89) { // STD_SUB_0..9
-            *d++ = (c2 - 0x80) + '0'; s += 2;
-        } else if (c1 == 0xA0 && c2 == 0x8A) { // STD_SUB_PLUS
-            *d++ = '+'; s += 2;
-        } else if (c1 == 0xA0 && c2 == 0x8B) { // STD_SUB_MINUS
-            *d++ = '-'; s += 2;
-        } else if (c1 == 0xA1 && c2 >= 0x60 && c2 <= 0x69) { // STD_SUP_0..9
-            *d++ = (c2 - 0x60) + '0'; s += 2;
-        } else if (c1 == 0xA1 && c2 == 0x6B) { // STD_SUP_MINUS
-            *d++ = '-'; s += 2;
-        } else if (c1 == 0xA1 && c2 == 0x6A) { // STD_SUP_PLUS
-            *d++ = '+'; s += 2;
-        } else if ((c1 == 0xA4 && c2 == 0x69) || (c1 == 0xA4 && c2 == 0x7D)) { // STD_BASE_10 or STD_SUB_10 (x10)
-            *d++ = 'e'; s += 2;
-        } else if (c1 == 0x82 && c2 == 0xB3) { // STD_SUP_BOLD_r
-            *d++ = 'r'; s += 2;
-        } else if (c1 == 0x9D && c2 == 0x4D) { // STD_SUP_BOLD_g
-            *d++ = 'g'; s += 2;
-        } else if (c1 == 0xAC && c2 == 0x66) { // STD_SUP_pir
-            *d++ = (char)0x83; *d++ = (char)0xC0; *d++ = 'r'; s += 2;
-        } else if (c1 == 0xA0 && (c2 >= 0x03 && c2 <= 0x08)) { // STD_SPACE_EM..STD_SPACE_PUNCTUATION
-            *d++ = ' '; s += 2;
-        } else if (c1 == 0xA0 && c2 == 0x0A) { // STD_SPACE_HAIR
-            *d++ = ' '; s += 2;
-        } else {
-            *d++ = *s++;
-        }
+static void asciiCleanToBuf(const char *src, char *dst, size_t dstCap) {
+  if(!src || !dst || dstCap == 0u) {
+    return;
+  }
+  const char *s = src;
+  char *d = dst;
+  char *end = dst + dstCap - 1u;
+  while(*s && d < end) {
+    uint8_t c1 = (uint8_t)s[0];
+    uint8_t c2 = (uint8_t)s[1];
+
+    if(c1 == 0xA1 && c2 == 0x48) { // STD_op_i
+      if(d + 3 > end) {
+        break;
+      }
+      *d++ = ' ';
+      *d++ = 'i';
+      *d++ = ' ';
+      s += 2;
     }
-    *d = '\0';
-    strcpy(str, tmp);
+    else if(c1 == 0xA1 && c2 == 0x49) { // STD_op_j
+      if(d + 3 > end) {
+        break;
+      }
+      *d++ = ' ';
+      *d++ = 'j';
+      *d++ = ' ';
+      s += 2;
+    }
+    else if(c1 == 0x80 && c2 == 0xB7) { // STD_DOT (·)
+      *d++ = ' ';
+      s += 2;
+    }
+    else if(c1 == 0x80 && c2 == 0xD7) { // STD_CROSS (×)
+      *d++ = '*';
+      s += 2;
+    }
+    else if(c1 == 0xA0 && c2 >= 0x80 && c2 <= 0x89) { // STD_SUB_0..9
+      *d++ = (char)((c2 - 0x80) + '0');
+      s += 2;
+    }
+    else if(c1 == 0xA0 && c2 == 0x8A) { // STD_SUB_PLUS
+      *d++ = '+';
+      s += 2;
+    }
+    else if(c1 == 0xA0 && c2 == 0x8B) { // STD_SUB_MINUS
+      *d++ = '-';
+      s += 2;
+    }
+    else if(c1 == 0xA1 && c2 >= 0x60 && c2 <= 0x69) { // STD_SUP_0..9
+      *d++ = (char)((c2 - 0x60) + '0');
+      s += 2;
+    }
+    else if(c1 == 0xA1 && c2 == 0x6B) { // STD_SUP_MINUS
+      *d++ = '-';
+      s += 2;
+    }
+    else if(c1 == 0xA1 && c2 == 0x6A) { // STD_SUP_PLUS
+      *d++ = '+';
+      s += 2;
+    }
+    else if((c1 == 0xA4 && c2 == 0x69) || (c1 == 0xA4 && c2 == 0x7D)) { // STD_BASE_10 or STD_SUB_10 (x10)
+      *d++ = 'e';
+      s += 2;
+    }
+    else if(c1 == 0x82 && c2 == 0xB3) { // STD_SUP_BOLD_r
+      *d++ = 'r';
+      s += 2;
+    }
+    else if(c1 == 0x9D && c2 == 0x4D) { // STD_SUP_BOLD_g
+      *d++ = 'g';
+      s += 2;
+    }
+    else if(c1 == 0xAC && c2 == 0x66) { // STD_SUP_pir
+      if(d + 3 > end) {
+        break;
+      }
+      *d++ = (char)0x83;
+      *d++ = (char)0xC0;
+      *d++ = 'r';
+      s += 2;
+    }
+    else if(c1 == 0xA0 && (c2 >= 0x03 && c2 <= 0x08)) { // STD_SPACE_EM..STD_SPACE_PUNCTUATION
+      *d++ = ' ';
+      s += 2;
+    }
+    else if(c1 == 0xA0 && c2 == 0x0A) { // STD_SPACE_HAIR
+      *d++ = ' ';
+      s += 2;
+    }
+    else {
+      *d++ = *s++;
+    }
+  }
+  *d = '\0';
+}
+
+void ascii_clean(char *str) {
+  if(!str || !*str) {
+    return;
+  }
+  char tmp[1024];
+  asciiCleanToBuf(str, tmp, sizeof(tmp));
+  strcpy(str, tmp);
 }
 
 void trimTrailingRadix(char *str) {
@@ -379,15 +436,40 @@ static void angularUnitToString(angularMode_t angularMode, char *string) {
   }
 }
 
-static void formatRegisterString(calcRegister_t regist, char *result, size_t maxLen) {
-  static char coreBuf[32768];
-  coreBuf[0] = '\0';
-  result[0] = '\0';
+#define ANDROID_CLIPBOARD_BASE_BYTES 30000u
 
-  if (!ram) {
-    snprintf(result, maxLen, "0");
-    return;
+size_t androidRegisterClipboardBytes(calcRegister_t regist) {
+  const uint32_t dataType = getRegisterDataType(regist);
+  if(dataType == dtReal34Matrix || dataType == dtComplex34Matrix) {
+    const matrixHeader_t *matrixHeader = REGISTER_MATRIX_HEADER(regist);
+    if(matrixHeader != NULL) {
+      const size_t elemBytes = (dataType == dtComplex34Matrix) ? 92u : 46u;
+      const size_t rows = (size_t)matrixHeader->matrixRows;
+      const size_t cols = (size_t)matrixHeader->matrixColumns;
+      if(rows == 0u || cols <= (SIZE_MAX - ANDROID_CLIPBOARD_BASE_BYTES) / elemBytes / rows) {
+        return ANDROID_CLIPBOARD_BASE_BYTES + rows * cols * elemBytes;
+      }
+      return 0u;
+    }
   }
+  return ANDROID_CLIPBOARD_BASE_BYTES;
+}
+
+static char *formatRegisterStringAlloc(calcRegister_t regist) {
+  if(!ram) {
+    return strdup("0");
+  }
+
+  size_t coreCap = androidRegisterClipboardBytes(regist);
+  if(coreCap == 0u) {
+    return NULL;
+  }
+
+  char *coreBuf = (char *)malloc(coreCap);
+  if(coreBuf == NULL) {
+    return NULL;
+  }
+  coreBuf[0] = '\0';
 
   uint8_t dataType = getRegisterDataType(regist);
   uint8_t tag = getRegisterTag(regist);
@@ -467,39 +549,46 @@ static void formatRegisterString(calcRegister_t regist, char *result, size_t max
       break;
     }
 
-    case dtString:
-      strncpy(coreBuf, REGISTER_STRING_DATA(regist), 1023);
-      coreBuf[1023] = '\0';
+    case dtString: {
+      size_t maxCopy = coreCap - 1u;
+      if(maxCopy > MAX_STRING_BYTE_LENGTH) {
+        maxCopy = MAX_STRING_BYTE_LENGTH;
+      }
+      strncpy(coreBuf, REGISTER_STRING_DATA(regist), maxCopy);
+      coreBuf[maxCopy] = '\0';
       break;
+    }
 
-    case dtShortInteger:
+    case dtShortInteger: {
       shortIntegerToDisplayString(regist, coreBuf, false, 0, SCREEN_WIDTH);
       break;
+    }
 
-    case dtLongInteger:
-      longIntegerRegisterToDisplayString(regist, coreBuf, sizeof(coreBuf), 9999, 50, true);
+    case dtLongInteger: {
+      longIntegerRegisterToDisplayString(regist, coreBuf, (int32_t)coreCap, 9999, 50, true);
       break;
+    }
 
-    case dtTime:
+    case dtTime: {
       timeToDisplayString(regist, coreBuf, false);
-      {
-        char *src = coreBuf, *dst = coreBuf;
-        while(*src == ' ' || *src == '\t') {
-          src++;
-        }
-        while(*src) {
-          if(*src != ' ' && *src != '\t') {
-            *dst++ = *src;
-          }
-          src++;
-        }
-        *dst = '\0';
+      char *src = coreBuf, *dst = coreBuf;
+      while(*src == ' ' || *src == '\t') {
+        src++;
       }
+      while(*src) {
+        if(*src != ' ' && *src != '\t') {
+          *dst++ = *src;
+        }
+        src++;
+      }
+      *dst = '\0';
       break;
+    }
 
-    case dtDate:
+    case dtDate: {
       dateToDisplayString(regist, coreBuf);
       break;
+    }
 
     case dtReal34Matrix:
     case dtComplex34Matrix: {
@@ -508,41 +597,105 @@ static void formatRegisterString(calcRegister_t regist, char *result, size_t max
       break;
     }
 
-    default:
+    default: {
       sprintf(coreBuf, "[%s]", getDataTypeName(dataType, false, false));
       break;
+    }
   }
+
+  // Normalize C47 glyphs into a dynamically sized buffer (2-byte STD_op_i / STD_SUP_pir expands to at most 3 bytes)
+  size_t coreLen = strlen(coreBuf);
+  if(coreLen > (SIZE_MAX - 16u) / 2u) {
+    free(coreBuf);
+    return NULL;
+  }
+  size_t cleanCap = coreLen * 2u + 16u;
+  char *cleanBuf = (char *)malloc(cleanCap);
+  if(cleanBuf == NULL) {
+    free(coreBuf);
+    return NULL;
+  }
+  asciiCleanToBuf(coreBuf, cleanBuf, cleanCap);
+  free(coreBuf);
 
   if(dataType != dtReal34Matrix && dataType != dtComplex34Matrix && dataType != dtString) {
-    ascii_clean(coreBuf);
-    trimTrailingRadix(coreBuf);
-  } else {
-    ascii_clean(coreBuf);
+    trimTrailingRadix(cleanBuf);
   }
 
-  // Convert core glyphs to valid readable UTF-8
-  static char utf8Buf[32768];
-  c47StringToReadableUtf8(coreBuf, utf8Buf, sizeof(utf8Buf));
-  snprintf(result, maxLen, "%s", utf8Buf);
+  // Convert core glyphs to valid readable UTF-8 (each C47 byte expands to at most 4 UTF-8 bytes)
+  size_t cleanLen = strlen(cleanBuf);
+  if(cleanLen > (SIZE_MAX - 16u) / 4u) {
+    free(cleanBuf);
+    return NULL;
+  }
+  size_t utf8Cap = cleanLen * 4u + 16u;
+  char *utf8Buf = (char *)malloc(utf8Cap);
+  if(utf8Buf == NULL) {
+    free(cleanBuf);
+    return NULL;
+  }
+  c47StringToReadableUtf8(cleanBuf, utf8Buf, utf8Cap);
+  free(cleanBuf);
+  return utf8Buf;
 }
 
-char* getXRegisterString() {
-  static char result[32768];
-  formatRegisterString(REGISTER_X, result, sizeof(result));
-  LOGI("getXRegisterString: Result='%s'", result);
+static bool appendDynamicBytes(char **buf, size_t *len, size_t *cap, const char *data, size_t dataLen) {
+  if(dataLen == 0u) {
+    return true;
+  }
+  if(*len > SIZE_MAX - dataLen - 1u) {
+    return false;
+  }
+  size_t needed = *len + dataLen + 1u;
+  if(needed > *cap) {
+    size_t newCap = (*cap > 0u) ? *cap : 4096u;
+    while(newCap < needed) {
+      if(newCap > SIZE_MAX / 2u) {
+        newCap = needed;
+        break;
+      }
+      newCap *= 2u;
+    }
+    char *grown = (char *)realloc(*buf, newCap);
+    if(grown == NULL) {
+      return false;
+    }
+    *buf = grown;
+    *cap = newCap;
+  }
+  memcpy(*buf + *len, data, dataLen);
+  *len += dataLen;
+  (*buf)[*len] = '\0';
+  return true;
+}
+
+static bool appendDynamicStr(char **buf, size_t *len, size_t *cap, const char *str) {
+  if(str == NULL) {
+    return true;
+  }
+  return appendDynamicBytes(buf, len, cap, str, strlen(str));
+}
+
+char *getXRegisterString(void) {
+  char *result = formatRegisterStringAlloc(REGISTER_X);
+  if(result != NULL) {
+    LOGI("getXRegisterString: len=%zu preview='%.120s'", strlen(result), result);
+  }
   return result;
 }
 
-char* getAllRegistersString(void) {
-  static char result[65536];
-  char regVal[8192];
-  char *ptr = result;
-  size_t remaining = sizeof(result);
-  result[0] = '\0';
-
+char *getAllRegistersString(void) {
   if(!ram) {
-    return "";
+    return strdup("");
   }
+
+  size_t cap = 4096u;
+  size_t len = 0u;
+  char *result = (char *)malloc(cap);
+  if(result == NULL) {
+    return NULL;
+  }
+  result[0] = '\0';
 
   extern char letteredRegisterName(calcRegister_t regist);
   extern void stringToUtf8(const char *str, uint8_t *utf8);
@@ -550,39 +703,45 @@ char* getAllRegistersString(void) {
   // 1. Stack registers: LAST_SPARE_REGISTER down to REGISTER_X
   const char *sep = "";
   for(calcRegister_t r = LAST_SPARE_REGISTER; r >= REGISTER_X; r--) {
-    formatRegisterString(r, regVal, sizeof(regVal));
-    int written = snprintf(ptr, remaining, "%s%c = %s", sep, letteredRegisterName(r), regVal);
-    if(written > 0 && (size_t)written < remaining) {
-      ptr += written;
-      remaining -= written;
-    } else {
-      break;
+    char prefix[16];
+    snprintf(prefix, sizeof(prefix), "%s%c = ", sep, letteredRegisterName(r));
+    char *regVal = formatRegisterStringAlloc(r);
+    bool ok = appendDynamicStr(&result, &len, &cap, prefix) &&
+              appendDynamicStr(&result, &len, &cap, regVal ? regVal : "");
+    free(regVal);
+    if(!ok) {
+      free(result);
+      return NULL;
     }
     sep = "\n";
   }
 
   // 2. Global registers: 99 down to 0
   for(int32_t regist = 99; regist >= 0; --regist) {
-    formatRegisterString(regist, regVal, sizeof(regVal));
-    int written = snprintf(ptr, remaining, "\nR%02d = %s", regist, regVal);
-    if(written > 0 && (size_t)written < remaining) {
-      ptr += written;
-      remaining -= written;
-    } else {
-      break;
+    char prefix[24];
+    snprintf(prefix, sizeof(prefix), "\nR%02d = ", regist);
+    char *regVal = formatRegisterStringAlloc(regist);
+    bool ok = appendDynamicStr(&result, &len, &cap, prefix) &&
+              appendDynamicStr(&result, &len, &cap, regVal ? regVal : "");
+    free(regVal);
+    if(!ok) {
+      free(result);
+      return NULL;
     }
   }
 
   // 3. Local registers: currentNumberOfLocalRegisters - 1 down to 0
   if(currentSubroutineLevelData != NULL) {
     for(int32_t regist = currentNumberOfLocalRegisters - 1; regist >= 0; --regist) {
-      formatRegisterString(FIRST_LOCAL_REGISTER + regist, regVal, sizeof(regVal));
-      int written = snprintf(ptr, remaining, "\nR.%02d = %s", regist, regVal);
-      if(written > 0 && (size_t)written < remaining) {
-        ptr += written;
-        remaining -= written;
-      } else {
-        break;
+      char prefix[24];
+      snprintf(prefix, sizeof(prefix), "\nR.%02d = ", regist);
+      char *regVal = formatRegisterStringAlloc(FIRST_LOCAL_REGISTER + regist);
+      bool ok = appendDynamicStr(&result, &len, &cap, prefix) &&
+                appendDynamicStr(&result, &len, &cap, regVal ? regVal : "");
+      free(regVal);
+      if(!ok) {
+        free(result);
+        return NULL;
       }
     }
   }
@@ -623,6 +782,7 @@ char* getAllRegistersString(void) {
     char sumName[40];
     char sumUtf8[128];
     char tmpRealStr[1024];
+    char sumLine[1280];
     for(int32_t sum = 0; sum < NUMBER_OF_STATISTICAL_SUMS; sum++) {
       strcpy(sumName, StatSumNames[sum]);
       stringToUtf8(sumName, (uint8_t *)sumUtf8);
@@ -632,12 +792,13 @@ char* getAllRegistersString(void) {
         strcat(tmpRealStr, ".");
       }
 
-      int written = snprintf(ptr, remaining, "\nSR%02d = %s = %s", sum, sumUtf8, tmpRealStr);
-      if(written > 0 && (size_t)written < remaining) {
-        ptr += written;
-        remaining -= written;
-      } else {
-        break;
+      int written = snprintf(sumLine, sizeof(sumLine), "\nSR%02d = %s = %s", sum, sumUtf8, tmpRealStr);
+      if(written > 0) {
+        size_t lineLen = ((size_t)written < sizeof(sumLine)) ? (size_t)written : (sizeof(sumLine) - 1u);
+        if(!appendDynamicBytes(&result, &len, &cap, sumLine, lineLen)) {
+          free(result);
+          return NULL;
+        }
       }
     }
   }
@@ -2278,19 +2439,19 @@ static int findItemOpcode(const char *cmd) {
     return 2851; // fnCheckGreaterEqualPlusZero
   }
   if(strcasecmp(cmd, "STRING?") == 0) {
-    return 31; // ITM_STRI
+    return ITM_STRINGQ;
   }
   if(strcasecmp(cmd, "LASTT?") == 0) {
-    return 1677; // ITM_LASTT ("LASTT#")
+    return ITM_LASTT;
   }
   if(strcasecmp(cmd, "x_circ") == 0 || strcasecmp(cmd, "xhat") == 0) {
-    return 1643; // fnXIsFny (STD_x_CIRC)
+    return ITM_XCIRC;
   }
   if(strcasecmp(cmd, "INC") == 0) {
-    return 92; // ITM_INCR
+    return ITM_INC;
   }
   if(strcasecmp(cmd, "UNIT") == 0) {
-    return 1867; // ITM_UNIT (renamed to PFX)
+    return ITM_UNIT;
   }
   if(strcasecmp(cmd, "TICKS") == 0) {
     return ITM_TICKS;

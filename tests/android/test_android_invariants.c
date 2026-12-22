@@ -205,11 +205,14 @@ char letteredRegisterName(calcRegister_t regist) {
     return 'X';
 }
 
+static const char *mock_large_matrix_clipboard_payload = NULL;
+
 void copyRegisterToClipboardString(calcRegister_t regist, char *clipboardString, bool_t forPrinter) {
-    (void)regist;
     (void)forPrinter;
     if (clipboardString) {
-        if (mock_register_datatype == dtReal34Matrix) {
+        if (mock_large_matrix_clipboard_payload != NULL && regist == REGISTER_X) {
+            strcpy(clipboardString, mock_large_matrix_clipboard_payload);
+        } else if (mock_register_datatype == dtReal34Matrix) {
             strcpy(clipboardString, "2x2\n0.\n0.\n0.\n0.");
         } else {
             strcpy(clipboardString, "0");
@@ -1169,6 +1172,7 @@ void test_copy_x_register_conversions(void) {
     TEST_ASSERT(allRegsStr != NULL, "getAllRegistersString with statisticalSumsPointer must not return NULL");
     TEST_ASSERT(strstr(allRegsStr, "SR14 =") != NULL, "getAllRegistersString must format SR14");
     TEST_ASSERT(strstr(allRegsStr, "SR27 = y max          = 0.") != NULL, "getAllRegistersString must format SR27 (y max) without crashing");
+    free(allRegsStr);
     statisticalSumsPointer = NULL;
 
     // Reset RAM and datatype
@@ -1178,8 +1182,8 @@ void test_copy_x_register_conversions(void) {
     // Verify getXRegisterString returns "0" safely when RAM is null or uninitialized
     char *xStr = getXRegisterString();
     TEST_ASSERT(xStr != NULL, "getXRegisterString must not return NULL");
-
-
+    TEST_ASSERT(strcmp(xStr, "0") == 0, "getXRegisterString must return '0' when RAM is uninitialized");
+    free(xStr);
 
     // Verify polar complex copying output
     static uint32_t dummy_ram[256];
@@ -1187,15 +1191,66 @@ void test_copy_x_register_conversions(void) {
     mock_register_datatype = dtComplex34;
     mock_system_flags[FLAG_POLAR & 0xFF] = true;
     char *polarStr = getXRegisterString();
-    TEST_ASSERT(strstr(polarStr, "∡") != NULL, "Polar complex register copy must contain angle symbol");
+    TEST_ASSERT(polarStr != NULL && strstr(polarStr, "∡") != NULL, "Polar complex register copy must contain angle symbol");
+    free(polarStr);
 
     // Verify getAllRegistersString also preserves visual polar format in stack output
     char *allPolarStr = getAllRegistersString();
     TEST_ASSERT(allPolarStr != NULL, "getAllRegistersString must not return NULL when RAM is initialized");
     TEST_ASSERT(strstr(allPolarStr, "X = ") != NULL, "getAllRegistersString must contain X register prefix");
     TEST_ASSERT(strstr(allPolarStr, "∡") != NULL, "getAllRegistersString must preserve visual angle symbol for polar registers");
+    free(allPolarStr);
 
     mock_system_flags[FLAG_POLAR & 0xFF] = false;
+
+    // Verify dynamic clipboard sizing for large real/complex matrices (> 32 KB coreBuf and > 64 KB all-registers output)
+    extern size_t androidRegisterClipboardBytes(calcRegister_t regist);
+    matrixHeader_t real50x50Hdr = { .matrixRows = 50, .matrixColumns = 50, .mtag = 0 };
+    mock_x_override.active = true;
+    mock_x_override.dataType = dtReal34Matrix;
+    mock_x_override.ptr = &real50x50Hdr;
+    TEST_ASSERT(androidRegisterClipboardBytes(REGISTER_X) == 30000u + 50u * 50u * 46u,
+                "androidRegisterClipboardBytes must size 50x50 real matrix to 30000 + 2500*46 bytes");
+
+    matrixHeader_t cplx40x40Hdr = { .matrixRows = 40, .matrixColumns = 40, .mtag = 0 };
+    mock_x_override.dataType = dtComplex34Matrix;
+    mock_x_override.ptr = &cplx40x40Hdr;
+    TEST_ASSERT(androidRegisterClipboardBytes(REGISTER_X) == 30000u + 40u * 40u * 92u,
+                "androidRegisterClipboardBytes must size 40x40 complex matrix to 30000 + 1600*92 bytes");
+
+    // Build a ~72 KB matrix payload (exceeds the legacy 32 KB coreBuf/result and 64 KB getAllRegistersString buffers)
+    mock_x_override.dataType = dtReal34Matrix;
+    mock_x_override.ptr = &real50x50Hdr;
+    mock_register_datatype = dtReal34;
+    size_t payloadCap = 80000u;
+    char *largePayload = (char *)malloc(payloadCap);
+    TEST_ASSERT(largePayload != NULL, "Test allocation for large matrix payload must succeed");
+    size_t pos = (size_t)snprintf(largePayload, payloadCap, "50x50\n");
+    for(int cell = 0; cell < 2500; cell++) {
+        pos += (size_t)snprintf(largePayload + pos, payloadCap - pos, "1.234567890123456789e+10_%04d\n", cell);
+    }
+    TEST_ASSERT(pos > 70000u, "Synthetic 50x50 matrix payload must exceed 70 KB");
+    mock_large_matrix_clipboard_payload = largePayload;
+
+    char *largeX = getXRegisterString();
+    TEST_ASSERT(largeX != NULL, "getXRegisterString must handle > 70 KB matrix without truncation or overflow");
+    TEST_ASSERT(strlen(largeX) == pos, "getXRegisterString must preserve full > 70 KB matrix length");
+    TEST_ASSERT(strncmp(largeX, "50x50\n", 6) == 0 && strstr(largeX, "_2499\n") != NULL,
+                "getXRegisterString must preserve both start and final cell of 50x50 matrix");
+    free(largeX);
+
+    char *largeAll = getAllRegistersString();
+    TEST_ASSERT(largeAll != NULL, "getAllRegistersString must grow dynamically beyond 64 KB for large matrices");
+    TEST_ASSERT(strlen(largeAll) > pos, "getAllRegistersString must include full > 70 KB matrix plus other registers");
+    TEST_ASSERT(strstr(largeAll, "_2499\n") != NULL && strstr(largeAll, "\nR00 = ") != NULL,
+                "getAllRegistersString must preserve final matrix cell and trailing R00 register");
+    free(largeAll);
+
+    mock_large_matrix_clipboard_payload = NULL;
+    free(largePayload);
+    mock_x_override.active = false;
+    mock_x_override.ptr = NULL;
+
     ram = NULL;
     mock_register_datatype = dtReal34;
 
@@ -1203,6 +1258,7 @@ void test_copy_x_register_conversions(void) {
     char *allStr = getAllRegistersString();
     TEST_ASSERT(allStr != NULL, "getAllRegistersString must not return NULL");
     TEST_ASSERT(strcmp(allStr, "") == 0, "getAllRegistersString must return empty string when RAM is uninitialized");
+    free(allStr);
 }
 
 // --------------------------------------------------------------------------
@@ -5337,6 +5393,14 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     "42DATE+\n"
     "42DDAYS\n"
     "42DOW\n"
+    "UNIT 03\n"
+    "PFX 03\n"
+    "PLTFCNS\n"
+    "PLFUNC\n"
+    "STRING?\n"
+    "LASTT?\n"
+    "xhat\n"
+    "INC 01\n"
     "END\n";
 
 #define OP2_BYTES(itm) (uint8_t)(((itm) >> 8) | 0x80u), (uint8_t)((itm) & 0xffu)
@@ -5366,6 +5430,14 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     OP2_BYTES(ITM_42DATEPLUS),
     OP2_BYTES(ITM_42DDAYS),
     OP2_BYTES(ITM_42DOW),
+    OP2_BYTES(ITM_UNIT), 3u,
+    OP2_BYTES(ITM_UNIT), 3u,
+    OP2_BYTES(ITM_PLTFCNS),
+    OP2_BYTES(ITM_PLTFCNS),
+    (uint8_t)ITM_STRINGQ,
+    OP2_BYTES(ITM_LASTT),
+    OP2_BYTES(ITM_XCIRC),
+    (uint8_t)ITM_INC, 1u,
     OP2_BYTES(ITM_END)
   };
   // clang-format on

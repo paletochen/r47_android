@@ -138,6 +138,18 @@ Java_org_rpncalculators_r47_MainActivity_pasteProgramNative(JNIEnv *env,
                                                            jstring codeTextObj);
 bool isProgramMode(void);
 /**
+ * Returns the byte capacity required for copyRegisterToClipboardString(regist, ...), sizing real and complex matrices from their dimensions.
+ */
+size_t androidRegisterClipboardBytes(calcRegister_t regist);
+/**
+ * Formats REGISTER_X into a newly heap-allocated readable UTF-8 string; caller must free() the returned buffer.
+ */
+char *getXRegisterString(void);
+/**
+ * Formats stack, global, local, and statistical registers into a newly heap-allocated readable UTF-8 string; caller must free() the returned buffer.
+ */
+char *getAllRegistersString(void);
+/**
  * Returns true when the Android keypad should display the alpha (AIM) keycaps, matching core key dispatch in keyboard.c and simulator GUI transitions in calcMode.c.
  */
 bool_t isAndroidAlphaKeyboardActive(void);
