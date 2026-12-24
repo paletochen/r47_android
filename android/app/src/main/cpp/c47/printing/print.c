@@ -1076,6 +1076,26 @@ void printReg(uint16_t regist, const char *label, bool_t eq, printArea_t where, 
       _realStringToPrint(tmpString, max_len);             // Fit the number on a single line
       break;
 
+    #if defined(OPTION_UNIT_ALGEBRA)
+    case dtUnitReal34: {
+      unitBlob_t shown = *REGISTER_UNIT_BLOB(regist);                                 // under PFX the number's SI letter goes onto the unit, as on the stack: 25.0_mm
+      const uint8_t savedFormat = displayFormat;
+      if(displayFormat == DF_UN && getSystemFlag(FLAG_2TO10)) {
+        displayFormat = DF_ENG;
+      }
+      _real34ToPrintString(REGISTER_REAL34_DATA(regist), amNone, tmpString, max_len * 9);
+      if(displayFormat == DF_UN && !unitDisplayMovePrefix(tmpString, &shown)) {
+        displayFormat = DF_ENG;
+        _real34ToPrintString(REGISTER_REAL34_DATA(regist), amNone, tmpString, max_len * 9);
+      }
+      displayFormat = savedFormat;
+      _realStringToPrint(tmpString, max_len);
+      strcat(tmpString, "_");
+      unitToAsciiString(&shown, tmpString + strlen(tmpString));                       // the plain-letter form: the printer has no raised digits
+      break;
+    }
+    #endif // OPTION_UNIT_ALGEBRA
+
     case dtComplex34:
       tagAngle = getComplexRegisterAngularMode(regist);
       tagPolar = getComplexRegisterPolarMode(regist);

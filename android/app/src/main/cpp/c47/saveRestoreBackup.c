@@ -11,7 +11,7 @@
 
 // This is used for the backup.cfg simulator backup file
 // The variable backupVersion is used in the connection
-#define BACKUP_VERSION                     1023     // retainedPageFirstItem[], the page each retained-page softmenu reopens on; lastCatalogPosition[] written as hexDump, every catalog; 1021 and 1022 are taken on FIN-12C, 1021 also on units/algebra
+#define BACKUP_VERSION                     1024     // dtUnitReal34 in registers; 1021 and 1022 are taken on FIN-12C, 1023 on master's retainedPageFirstItem[]
 /*
 1004     // Replace Norm_Key_00_VAR by the structure Norm_Key_00;
 1005     // 2024-09-06 Remove superfluous reporting when old cfg file items are not found in new files
@@ -25,7 +25,9 @@
 1017     // FLAG_SBadm
 1018     // FLAG_M_ALL; Added AUTOVALID flag
 1019     // 2026-08-16 Menu items renumbered into one block; 1017 and 1018 are taken on release branch 4.00a2
+1020     // 2026-08-25 GRAMOD moved from the reserved variable table to the graMod global
 1023     // 2026-09-11 retainedPageFirstItem[] added, the page each retained-page softmenu reopens on; lastCatalogPosition[] written as hexDump, every catalog; 1021 and 1022 are taken on FIN-12C, 1021 also on units/algebra
+1024     // dtUnitReal34 in registers
 */
 
 #define backupFileName (CALCMODEL == USER_C47 ? "backup.cfg" : "backupR47.cfg")
@@ -1163,6 +1165,17 @@ static void convertOldMatrixHeaderToNewMatrixHeader(calcRegister_t regist) {
     restoreStateValue(&numLinesStandardFont,           sizeof(numLinesStandardFont),                                "numLinesStandardFont",           "uint8");
     restoreStateValue(&numScreensTinyFont,             sizeof(numScreensTinyFont),                                  "numScreensTinyFont",             "uint8");
     restoreStateValue(&numLinesTinyFont,               sizeof(numLinesTinyFont),                                    "numLinesTinyFont",               "uint8");
+
+    // reconcile the restored font browser counts with the current fonts, keeping the saved page only when the four line counts are unchanged
+    uint8_t savedFntScr    = currentFntScr;
+    uint8_t savedLinesNum  = numLinesNumericFont;
+    uint8_t savedLinesBold = numLinesNumericFontBold;
+    uint8_t savedLinesStd  = numLinesStandardFont;
+    uint8_t savedLinesTiny = numLinesTinyFont;
+    initFontBrowser();  // recompute the four line counts and the screen counts from the current fonts; initFontBrowser also sets currentFntScr to 1
+    if(numLinesNumericFont == savedLinesNum && numLinesNumericFontBold == savedLinesBold && numLinesStandardFont == savedLinesStd && numLinesTinyFont == savedLinesTiny) {
+      currentFntScr = savedFntScr;  // restored counts match the current fonts, the saved page is valid and is kept
+    }
     restoreStateValue(&previousCalcMode,               sizeof(previousCalcMode),                                    "previousCalcMode",               "uint8");
     restoreStateValue(&graphToRemainOnScreen,          sizeof(graphToRemainOnScreen),                               "graphToRemainOnScreen",          "bool");
     restoreStateValue(&lastErrorCode,                  sizeof(lastErrorCode),                                       "lastErrorCode",                  "uint8");

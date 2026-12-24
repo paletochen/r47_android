@@ -62,7 +62,7 @@ TO_QSPI const uint16_t refreshStateFlags[] = {       //these flags need to updat
   FLAG_PBOX, FLAG_PCURVE, FLAG_PCROS, FLAG_PPLUS, FLAG_PLINE, FLAG_SCALE,
   FLAG_VECT, FLAG_NVECT, FLAG_TOPHEX, FLAG_FGGR, FLAG_BOLD, FLAG_SIGZEROS,
   FLAG_PRMS, FLAG_PINTG, FLAG_PDIFF, FLAG_PSHADE, FLAG_PL_2L, FLAG_AUTOVALID, FLAG_GRFRHS,
-  FLAG_SERCON
+  FLAG_SERCON, FLAG_T47, FLAG_UCNST, FLAG_UCOMB
 };
 
 TO_QSPI const uint16_t clearStatusBarFlags[] = {       //these flags need to clear the statusbar and start SB again
@@ -273,6 +273,16 @@ doInteractionFlags:
                   #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
                 }
               #endif // SERIAL_CONSOLE_AVAILABLE
+              break;
+
+    case FLAG_T47:
+              if(getSystemFlag(FLAG_T47) && !getSystemFlag(FLAG_SERCON)) {
+                _clearSystemFlag(FLAG_T47);  // The requests come on the serial console
+                displayCalcErrorMessage(ERROR_IO, ERR_REGISTER_LINE);
+                #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+                  moreInfoOnError("In function systemFlagAction:", "T47 needs the serial console: set S.CON first.", NULL, NULL);
+                #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+              }
               break;
 
     default: break;
@@ -796,6 +806,7 @@ TO_QSPI const uint16_t flipFlags[] = {                   // Flags that have HP42
   FLAG_ERPN,
   FLAG_TOPFX,
   FLAG_SERCON,
+  FLAG_T47,
   FLAG_M_ALL,
   FLAG_CARRY,
   FLAG_OVERFLOW,
@@ -829,7 +840,9 @@ TO_QSPI const uint16_t flipFlags[] = {                   // Flags that have HP42
   FLAG_TRACE,
   FLAG_NORM,
   FLAG_AUTOVALID,
-  FLAG_GRFRHS
+  FLAG_GRFRHS,
+  FLAG_UCNST,
+  FLAG_UCOMB
 };
 
 

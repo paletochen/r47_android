@@ -219,13 +219,35 @@ typedef enum {
   dtComplex34Matrix =  7,  ///< Double precision complex vector or matrix
   dtShortInteger    =  8,  ///< Short integer (64 bit)
   dtConfig          =  9,  ///< Configuration
-  //dtLabel           = 10,  ///< Label
+  dtUnitReal34      = 10,  ///< R with a unit expression (real34 followed by a unitBlob_t); only created under OPTION_UNIT_ALGEBRA
   //dtSystemInteger   = 11,  ///< System integer (64 bits)
   //dtFlags           = 12,  ///< Flags
   //dtPgmStep         = 13,  ///< Program step
   //dtDirectory       = 14,  ///< Program
   dtNumbers         = 15,  ///< Numbers (LongInteger, Real34, Complex34)
 } dataType_t; // 4 bits (NOT 5 BITS)
+
+
+/**
+ * \struct unitTerm_t unitBlob_t
+ * A unit expression: up to UNIT_MAX_TERMS terms of (master unit index, SI prefix, exponent in half
+ * units). The prefix binds to the symbol and the exponent covers both, the printed convention:
+ * km^2 is (km)^2 = 10^6 m^2. The blob follows the real34 in a dtUnitReal34 register's data.
+ * Unused terms are UNIT_TERM_EMPTY.
+ */
+#define UNIT_DIM_COUNT   8            // dimension exponents over m, kg, s, A, K, mol, cd, rad
+#define UNIT_MAX_TERMS   8            // one term per dimension, so every expression has an SI base form: V.K.lm needs seven
+#define UNIT_TERM_EMPTY  0xff
+
+typedef struct {
+  uint8_t idx;                        ///< index into masterUnits[]; UNIT_TERM_EMPTY = unused
+  int8_t  exp2;                       ///< exponent in HALF units: +2 is ^1, +1 is ^0.5
+  int8_t  pfx;                        ///< SI prefix as its decimal exponent: k = 3, u = -6, 0 = none
+} unitTerm_t;
+
+typedef struct {
+  unitTerm_t term[UNIT_MAX_TERMS];    ///< 24 bytes
+} unitBlob_t;
 
 
 /**
@@ -754,6 +776,18 @@ typedef enum {
   LI_NEGATIVE = 1, // Long integer sign -
   LI_POSITIVE = 2  // Long integer sign +
 } longIntegerSign_t;
+
+
+/**
+ * \enum realParity_t
+ *
+ */
+typedef enum {
+  REAL_PARITY_NONE = 0, // NaN or a value that is not an integer
+  REAL_PARITY_ODD  = 1, // Odd integer
+  REAL_PARITY_EVEN = 2, // Even integer
+  REAL_PARITY_INF  = 3  // Infinity of either sign
+} realParity_t;
 
 
 /**

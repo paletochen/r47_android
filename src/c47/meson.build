@@ -11,6 +11,8 @@ c47_src = files(
   'constants.c',
   'conversionAngles.c',
   'conversionUnits.c',
+  'unitAlgebra.c',
+  'unitTable.c',
   'core/freeList.c',
   'curveFitting.c',
   'dateTime.c',
@@ -253,6 +255,14 @@ generateTestPgms_src = files(
 
 
 c47_inc = include_directories('.')
+
+# unitTable.c names the rows of its UNITS menu arrays U_<name>; unitsCheck.py writes the names from ROW_ASCII, its own reference for the row order
+unitTableIndices_h = custom_target('unitTableIndices.h',
+  input   : files('../generateTests/unitsCheck.py'),
+  output  : 'unitTableIndices.h',
+  command : [find_program('python3'), '@INPUT@', '--indices', '@OUTPUT@']
+)
+c47_src += [unitTableIndices_h]
 
 vcs_h = vcs_tag(
   command        : ['git', 'describe', '--match=NeVeRmAtCh', '--always', '--abbrev=8', '--dirty=-mod'],

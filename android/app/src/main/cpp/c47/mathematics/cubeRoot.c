@@ -434,5 +434,8 @@ void curtComplex159(const cplx159_t *z, cplx159_t *res, realContext_t *realConte
  * \return void
  ***********************************************/
 void fnCubeRoot(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicPowerOp(1, 3, &curtReal)) {
+    return;
+  }
   processIntRealComplexMonadicFunction(&curtReal, &curtCplx, &curtShoI, &curtLonI);
 }

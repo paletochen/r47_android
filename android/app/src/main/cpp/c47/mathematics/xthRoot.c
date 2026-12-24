@@ -375,20 +375,21 @@ static void xthRootComplex(const cplx_t *y, const cplx_t *x, realContext_t *real
  * \return REGISTER Y unchanged. REGISTER X with result of y^x
  ***********************************************/
 static void xthRootRealWithParity(const real_t *yy, const real_t *xx, realContext_t *realContext, int32_t integerParity) {
-  real_t r, o, order, x, y;
+  real_t o, order, x, y;
   bool_t haveResult = false;
   bool_t orderIsInteger;
+  realParity_t orderParity;
 
   realCopy(xx, &x);
   realCopy(xx, &order);
   realCopy(yy, &y);
   if(integerParity >= 0) {
     orderIsInteger = true;
-    int32ToReal(integerParity, &r);
+    orderParity = integerParity == 1 ? REAL_PARITY_ODD : REAL_PARITY_EVEN;
   }
   else {
-    orderIsInteger = realIsAnInteger(&x);
-    realDivideRemainder(&x, const_2, &r, realContext);
+    orderParity = realGetParity(&x);
+    orderIsInteger = orderParity != REAL_PARITY_NONE;
   }
 
   if(getSystemFlag(FLAG_SPCRES)) {
@@ -422,14 +423,14 @@ static void xthRootRealWithParity(const real_t *yy, const real_t *xx, realContex
                                                                                                                                         // with CPXRES set this falls through to xthRootComplex instead: a
                                                                                                                                         // negative base with a non-integer root order has a perfectly good
                                                                                                                                         // complex root whenever |x| >= 1, e.g. (-8) with x = 1.5
-       || ((realIsInfinite(&y) && realIsNegative(&y)) && (realIsZero(&r) && realCompareGreaterThan(&x, const_0)) && !getFlag(FLAG_CPXRES)) // (y=-inf) AND (x is even > 0) [zero r means x is a multiple of 2, so an even integer], which has a complex root when CPXRES is set
+       || ((realIsInfinite(&y) && realIsNegative(&y)) && (orderParity == REAL_PARITY_EVEN && realCompareGreaterThan(&x, const_0)) && !getFlag(FLAG_CPXRES)) // (y=-inf) AND (x is even > 0), which has a complex root when CPXRES is set
       ) {
       haveResult = true;
       realSetNaN(&o);
     }
 
     //-inf
-    if((realIsInfinite(&y) && realIsNegative(&y)) && (realCompareAbsEqual(&r, const_1) && realCompareGreaterThan(&x, const_0))) { // (y=-inf) AND (x is odd > 0) [r still holds x mod 2; only an odd integer leaves +-1]
+    if((realIsInfinite(&y) && realIsNegative(&y)) && (orderParity == REAL_PARITY_ODD && realCompareGreaterThan(&x, const_0))) { // (y=-inf) AND (x is odd > 0)
       haveResult = true;
       realSetMinusInfinity(&o);
     }
@@ -463,7 +464,7 @@ static void xthRootRealWithParity(const real_t *yy, const real_t *xx, realContex
     }
     else {
       // negative base and odd exp: the root is real. 
-      if(orderIsInteger && realCompareAbsEqual(&r, const_1)) {
+      if(orderParity == REAL_PARITY_ODD) {
         realDivide(const_1, &x, &x, powerContext);
 
         realSetPositiveSign(&y);
@@ -745,6 +746,13 @@ static void doXthRootCplx(void) {                       //checked
  * \return void
  ***********************************************/
 void fnXthRoot(uint16_t unusedButMandatoryParameter) {
+  #if defined(OPTION_UNIT_ALGEBRA)
+  unitBlob_t rootUnit, operandUnit;
+  const uint8_t peeled = unitPeelXthRoot(&rootUnit, &operandUnit);            // m^6 to the 3rd root is m^2
+  if(peeled == UNIT_POW_REFUSED) {
+    return;
+  }
+  #endif // OPTION_UNIT_ALGEBRA
   real_t order;
   bool_t preserveNegativeZero = getRegisterDataType(REGISTER_Y) == dtReal34
                                 && real34IsZero(REGISTER_REAL34_DATA(REGISTER_Y))
@@ -758,4 +766,9 @@ void fnXthRoot(uint16_t unusedButMandatoryParameter) {
      && real34IsZero(REGISTER_REAL34_DATA(REGISTER_X))) {
     real34SetNegativeSign(REGISTER_REAL34_DATA(REGISTER_X));
   }
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(peeled == UNIT_POW_PEELED) {
+    unitRewrapPeeled(lastErrorCode == ERROR_NONE ? REGISTER_X : REGISTER_Y, &rootUnit, &operandUnit);  // the root is in X; after an error Y takes its unit back, for a program
+  }                                                                            // runs no undo. LASTx is the root order, a plain number
+  #endif // OPTION_UNIT_ALGEBRA
 }

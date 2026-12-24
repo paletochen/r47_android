@@ -59,10 +59,8 @@
     return false;
   }
 
-  static void elecGetXYZ(cplx_t *x, cplx_t *y, cplx_t *z) {                             // read Z, Y, X registers as complex real_t values
-    getRegisterAsComplex(REGISTER_X, x);
-    getRegisterAsComplex(REGISTER_Y, y);
-    getRegisterAsComplex(REGISTER_Z, z);
+  static bool_t elecGetXYZ(cplx_t *x, cplx_t *y, cplx_t *z) {                           // read Z, Y, X registers as complex real_t values; false on a type error
+    return getRegisterAsComplex(REGISTER_X, x) && getRegisterAsComplex(REGISTER_Y, y) && getRegisterAsComplex(REGISTER_Z, z);
   }
 
   static void elecPutResults(const cplx_t *l, const cplx_t *x, const cplx_t *y, const cplx_t *z) {  // store L, X, Y, Z then collapse any pure-real result back to real34_t
@@ -156,10 +154,12 @@
     cplx_t x, y, z, s, xy, yz, zx, rx, ry, rz;
     calcRegister_t inRegs[3] = {REGISTER_X, REGISTER_Y, REGISTER_Z};
     cplx_t *results[3] = {&rx, &ry, &rz};
+    if(!elecGetXYZ(&x, &y, &z)) {
+      return;
+    }
     if(elecInputIsComplex(inRegs, 3)) {                                                // complex input declares complex intent: latch CPXRES on
       setSystemFlag(FLAG_CPXRES);
     }
-    elecGetXYZ(&x, &y, &z);
     elecAddThreeComplex(&x, &y, &z, &s, &ctxtReal75);                                // s = x + y + z
     mulComplexComplex(&z, &x, &zx, &ctxtReal75);                                      // pairwise products
     mulComplexComplex(&x, &y, &xy, &ctxtReal75);
@@ -182,10 +182,12 @@
     cplx_t x, y, z, xy, yz, zx, p, rx, ry, rz;
     calcRegister_t inRegs[3] = {REGISTER_X, REGISTER_Y, REGISTER_Z};
     cplx_t *results[3] = {&rx, &ry, &rz};
+    if(!elecGetXYZ(&x, &y, &z)) {
+      return;
+    }
     if(elecInputIsComplex(inRegs, 3)) {                                                // complex input declares complex intent: latch CPXRES on
       setSystemFlag(FLAG_CPXRES);
     }
-    elecGetXYZ(&x, &y, &z);
     mulComplexComplex(&x, &y, &xy, &ctxtReal75);                                      // p = x*y + y*z + z*x
     mulComplexComplex(&y, &z, &yz, &ctxtReal75);
     mulComplexComplex(&z, &x, &zx, &ctxtReal75);
@@ -208,10 +210,12 @@
     cplx_t a2, a1, a0, va, vb, vc, aOp, aaOp, t;
     calcRegister_t inRegs[3] = {REGISTER_X, REGISTER_Y, REGISTER_Z};
     cplx_t *results[3] = {&vc, &vb, &va};
+    if(!elecGetXYZ(&a2, &a1, &a0)) {                                                  // X = A2 (negative), Y = A1 (positive), Z = A0 (zero) sequence
+      return;
+    }
     if(elecInputIsComplex(inRegs, 3)) {                                                // complex input declares complex intent: latch CPXRES on
       setSystemFlag(FLAG_CPXRES);
     }
-    elecGetXYZ(&a2, &a1, &a0);                                                        // X = A2 (negative), Y = A1 (positive), Z = A0 (zero) sequence
     elecSetAOperators(&aOp, &aaOp, &ctxtReal75);
     elecAddThreeComplex(&a0, &a1, &a2, &va, &ctxtReal75);                             // Va = A0 + A1 + A2
     mulComplexComplex(&aaOp, &a1, &vb, &ctxtReal75);                                  // Vb = A0 + a^2*A1 + a*A2
@@ -235,10 +239,12 @@
     cplx_t vc, vb, va, s0, s1, s2, aOp, aaOp, t;
     calcRegister_t inRegs[3] = {REGISTER_X, REGISTER_Y, REGISTER_Z};
     cplx_t *results[3] = {&s2, &s1, &s0};
+    if(!elecGetXYZ(&vc, &vb, &va)) {                                                  // X = Vc, Y = Vb, Z = Va
+      return;
+    }
     if(elecInputIsComplex(inRegs, 3)) {                                                // complex input declares complex intent: latch CPXRES on
       setSystemFlag(FLAG_CPXRES);
     }
-    elecGetXYZ(&vc, &vb, &va);                                                        // X = Vc, Y = Vb, Z = Va
     elecSetAOperators(&aOp, &aaOp, &ctxtReal75);
     elecAddThreeComplex(&va, &vb, &vc, &s0, &ctxtReal75);                            // A0 = (Va + Vb + Vc) / 3
     realDivide(&s0.Real, const_3, &s0.Real, &ctxtReal75);
@@ -290,10 +296,8 @@
     }
   }
 
-  static void elecGetTriple(calcRegister_t base, cplx_t *r1, cplx_t *r2, cplx_t *r3) {  // read three consecutive named registers as complex real_t values
-    getRegisterAsComplex(base,     r1);
-    getRegisterAsComplex(base + 1, r2);
-    getRegisterAsComplex(base + 2, r3);
+  static bool_t elecGetTriple(calcRegister_t base, cplx_t *r1, cplx_t *r2, cplx_t *r3) { // read three consecutive named registers as complex real_t values; false on a type error
+    return getRegisterAsComplex(base, r1) && getRegisterAsComplex(base + 1, r2) && getRegisterAsComplex(base + 2, r3);
   }
 
   static void elecStoreTriple(calcRegister_t base, const cplx_t *r1, const cplx_t *r2, const cplx_t *r3) {  // place phase1,phase2,phase3 as stack X,Y,Z then copy to base..base+2. The first placement honours the incoming FLAG_ASLIFT (overwrite X when clear, push when set); the remaining placements always push. The register copy is unconditional, mirroring fn3Sto
@@ -332,11 +336,15 @@
     cplx_t v1, v2, v3, i1, i2, i3, z1, z2, z3;
     calcRegister_t inRegs[6] = {TripleRegV1_90, TripleRegV2_91, TripleRegV3_92, TripleRegI1_93, TripleRegI2_94, TripleRegI3_95};
     cplx_t *results[3] = {&z1, &z2, &z3};
+    if(!elecGetTriple(TripleRegV1_90, &v1, &v2, &v3)) {                               // V1..V3
+      return;
+    }
+    if(!elecGetTriple(TripleRegI1_93, &i1, &i2, &i3)) {                               // I1..I3
+      return;
+    }
     if(elecInputIsComplex(inRegs, 6)) {                                                // complex source registers declare complex intent: latch CPXRES on
       setSystemFlag(FLAG_CPXRES);
     }
-    elecGetTriple(TripleRegV1_90, &v1, &v2, &v3);                                     // V1..V3
-    elecGetTriple(TripleRegI1_93, &i1, &i2, &i3);                                     // I1..I3
     divComplexComplex(&v1, &i1, &z1, &ctxtReal75);                                    // Z1 = V1 / I1
     divComplexComplex(&v2, &i2, &z2, &ctxtReal75);                                    // Z2 = V2 / I2
     divComplexComplex(&v3, &i3, &z3, &ctxtReal75);                                    // Z3 = V3 / I3
@@ -353,11 +361,15 @@
     cplx_t i1, i2, i3, z1, z2, z3, v1, v2, v3;
     calcRegister_t inRegs[6] = {TripleRegI1_93, TripleRegI2_94, TripleRegI3_95, TripleRegZ1_96, TripleRegZ2_97, TripleRegZ3_98};
     cplx_t *results[3] = {&v1, &v2, &v3};
+    if(!elecGetTriple(TripleRegI1_93, &i1, &i2, &i3)) {                               // I1..I3
+      return;
+    }
+    if(!elecGetTriple(TripleRegZ1_96, &z1, &z2, &z3)) {                               // Z1..Z3
+      return;
+    }
     if(elecInputIsComplex(inRegs, 6)) {                                                // complex source registers declare complex intent: latch CPXRES on
       setSystemFlag(FLAG_CPXRES);
     }
-    elecGetTriple(TripleRegI1_93, &i1, &i2, &i3);                                     // I1..I3
-    elecGetTriple(TripleRegZ1_96, &z1, &z2, &z3);                                     // Z1..Z3
     mulComplexComplex(&i1, &z1, &v1, &ctxtReal39);                                    // V1 = I1 * Z1
     mulComplexComplex(&i2, &z2, &v2, &ctxtReal39);                                    // V2 = I2 * Z2
     mulComplexComplex(&i3, &z3, &v3, &ctxtReal39);                                    // V3 = I3 * Z3
@@ -374,11 +386,15 @@
     cplx_t v1, v2, v3, z1, z2, z3, i1, i2, i3;
     calcRegister_t inRegs[6] = {TripleRegV1_90, TripleRegV2_91, TripleRegV3_92, TripleRegZ1_96, TripleRegZ2_97, TripleRegZ3_98};
     cplx_t *results[3] = {&i1, &i2, &i3};
+    if(!elecGetTriple(TripleRegV1_90, &v1, &v2, &v3)) {                               // V1..V3
+      return;
+    }
+    if(!elecGetTriple(TripleRegZ1_96, &z1, &z2, &z3)) {                               // Z1..Z3
+      return;
+    }
     if(elecInputIsComplex(inRegs, 6)) {                                                // complex source registers declare complex intent: latch CPXRES on
       setSystemFlag(FLAG_CPXRES);
     }
-    elecGetTriple(TripleRegV1_90, &v1, &v2, &v3);                                     // V1..V3
-    elecGetTriple(TripleRegZ1_96, &z1, &z2, &z3);                                     // Z1..Z3
     divComplexComplex(&v1, &z1, &i1, &ctxtReal75);                                    // I1 = V1 / Z1
     divComplexComplex(&v2, &z2, &i2, &ctxtReal75);                                    // I2 = V2 / Z2
     divComplexComplex(&v3, &z3, &i3, &ctxtReal75);                                    // I3 = V3 / Z3
@@ -404,10 +420,12 @@
     cplx_t x, rx, ry, aOp, aaOp;
     calcRegister_t inRegs[1] = {REGISTER_X};
     cplx_t *results[3] = {&rx, &ry, &x};
+    if(!getRegisterAsComplex(REGISTER_X, &x)) {                                       // x = source phasor
+      return;
+    }
     if(elecInputIsComplex(inRegs, 1)) {                                                // complex input declares complex intent: latch CPXRES on
       setSystemFlag(FLAG_CPXRES);
     }
-    getRegisterAsComplex(REGISTER_X, &x);                                             // x = source phasor
     elecSetAOperators(&aOp, &aaOp, &ctxtReal39);                                      // a = 1 angle 120deg ; a^2 = 1 angle 240deg
     mulComplexComplex(&aOp,  &x, &ry, &ctxtReal39);                                   // a*x   -> Y
     mulComplexComplex(&aaOp, &x, &rx, &ctxtReal39);                                   // a^2*x -> X

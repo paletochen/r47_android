@@ -311,6 +311,11 @@ void sqrtComplex159(const cplx159_t *z, cplx159_t *res, realContext_t *realConte
  * \return void
  ***********************************************/
 void fnSquareRoot(uint16_t unusedButMandatoryParameter) {
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(unitDispatchSqrt()) {
+    return;
+  }
+  #endif // OPTION_UNIT_ALGEBRA
   const uint32_t type = getRegisterDataType(REGISTER_X);
 
   if(type == dtReal34Matrix || type == dtComplex34Matrix) {

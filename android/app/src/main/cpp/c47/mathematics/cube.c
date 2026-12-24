@@ -122,6 +122,9 @@ static void cubeCplx(void) {
  * \return void
  ***********************************************/
 void fnCube(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicPowerOp(3, 1, &cubeReal)) {
+    return;
+  }
   processIntRealComplexMonadicFunction(&cubeReal, &cubeCplx, &cubeShoI, &cubeLonI);
 }
 

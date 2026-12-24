@@ -67,7 +67,7 @@ void showAlphaModeonGui(void) {
     jm_show_comment(tmp);
   #endif // PC_BUILD
 
-  if(calcMode == CM_AIM || calcMode == CM_EIM || tam.mode) {                      //vv dr JM
+  if(calcMode == CM_AIM || calcMode == CM_EIM || tam.mode || inNimUnitPart()) {                      //vv dr JM
     showHideAlphaMode();
     calcModeAimGui();
   }                                                         //^^
@@ -443,7 +443,7 @@ void resetKeytimers(void) {
     int16_t           tmpp_ = getSystemFlag(FLAG_USER) ? kbd_usr[key_no].primary  : kbd_std[key_no].primary;
     int16_t tmpf = 0, tmpf_ = getSystemFlag(FLAG_USER) ? kbd_usr[key_no].fShifted : kbd_std[key_no].fShifted;
     int16_t tmpg = 0, tmpg_ = getSystemFlag(FLAG_USER) ? kbd_usr[key_no].gShifted : kbd_std[key_no].gShifted;
-    if((calcMode == CM_NORMAL || calcMode == CM_NIM || (calcMode == CM_PEM && !getSystemFlag(FLAG_ALPHA))) && tam.mode==0) {  //longpress yellow math functions on the first two rows, menus allowed provided it is within keys 00-14
+    if((calcMode == CM_NORMAL || (calcMode == CM_NIM && !inNimUnitPart()) || (calcMode == CM_PEM && !getSystemFlag(FLAG_ALPHA) && !inNimUnitPart())) && tam.mode==0) {  //longpress yellow math functions on the first two rows, menus allowed provided it is within keys 00-14
       if(   ((key_no >= 0 && key_no < 15) && (LongPressM == RBX_M1234 || LongPressM == RBX_M124))  //any mathkeys
          || (/*(key_no >= 0 && key_no < 15) && (LongPressM == RBX_M14) && */(tmpp_ == ITM_DRG && tmpf_ == ITM_USERMODE ) ) //DRG anywhere mathkeys
          || (tmpp_ == ITM_XEQ && tmpf_ == ITM_AIM)                                               //anywhere
@@ -461,7 +461,7 @@ void resetKeytimers(void) {
     }                                                                   //yellow and blue function keys ^^
 
 
-    else if((calcMode == CM_AIM || calcMode == CM_EIM || (calcMode == CM_PEM && getSystemFlag(FLAG_ALPHA))) && tam.mode==0) {
+    else if((calcMode == CM_AIM || calcMode == CM_EIM || inNimUnitPart() || (calcMode == CM_PEM && getSystemFlag(FLAG_ALPHA))) && tam.mode==0) {  // the NIM unit part is alpha entry: a held key gives its g-row glyph
       tmpp_ = getSystemFlag(FLAG_USER) ? kbd_usr[key_no].primaryAim  : kbd_std[key_no].primaryAim;
       tmpg_ = getSystemFlag(FLAG_USER) ? kbd_usr[key_no].gShiftedAim : kbd_std[key_no].gShiftedAim;
       if(calcMode != CM_EIM) {                                          //the function words are for an equation only, so AIM and PEM alpha take the character instead
@@ -1155,7 +1155,7 @@ uint16_t numlockReplacements(uint16_t id, int16_t item, bool_t NL, bool_t FSHIFT
  //Note item1 MUST be set to 0 prior to calling.
  bool_t keyReplacements(int16_t item, int16_t *item1, bool_t NL, bool_t FSHIFT, bool_t GSHIFT) {
    //printf("####B>> %d %d\n", item, *item1);
-   if(calcMode == CM_AIM || calcMode == CM_EIM || calcMode == CM_PEM || (tam.mode && tam.alpha) || (calcMode == CM_ASSIGN && itemToBeAssigned == 0)) {
+   if(calcMode == CM_AIM || calcMode == CM_EIM || inNimUnitPart() || calcMode == CM_PEM || (tam.mode && tam.alpha) || (calcMode == CM_ASSIGN && itemToBeAssigned == 0)) {
 
     if(GSHIFT) {        //ensure that sigma and delta stays uppercase
       switch(item) {
@@ -1658,6 +1658,12 @@ void fnCla(uint16_t unusedButMandatoryParameter) {
 
 
 void fnCln(uint16_t unusedButMandatoryParameter) {
+ #if defined(OPTION_UNIT_ALGEBRA)
+   if(inNimUnitPart()) {
+     nimUnitMenusPop();
+     nimNumberPart = NP_INT_10;
+   }
+ #endif // OPTION_UNIT_ALGEBRA
  strcpy(aimBuffer, "+0");
  fnKeyBackspace(0);
  setSystemFlag(FLAG_ASLIFT);
@@ -1680,7 +1686,16 @@ void refreshModeGui(void) {
         break;
 
       case CM_PEM:
-        if(getSystemFlag(FLAG_ALPHA)) {
+        if(getSystemFlag(FLAG_ALPHA) || inNimUnitPart()) {
+          calcModeAimGui();
+        }
+        else {
+          calcModeNormalGui();
+        }
+        break;
+
+      case CM_NIM:
+        if(inNimUnitPart()) {
           calcModeAimGui();
         }
         else {

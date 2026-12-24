@@ -469,7 +469,7 @@ void drawBattery(uint16_t voltage);
       return;
     #endif // (DEBUG_INSTEAD_STATUS_BAR == 1)
 
-    bool_t textModeIconDisplay = ((plainTextMode || calcMode == CM_EIM || (catalog && catalog != CATALOG_MVAR) || (tam.mode != 0 && tam.alpha)));
+    bool_t textModeIconDisplay = ((plainTextMode || calcMode == CM_EIM || inNimUnitPart() || (catalog && catalog != CATALOG_MVAR) || (tam.mode != 0 && tam.alpha)));
     bool_t toSwitchOff         = !textModeIconDisplay && alphaOutput[0] != 0;
 
     if(!(SBARUPD_AlphaMode) || GRAPHMODE) {

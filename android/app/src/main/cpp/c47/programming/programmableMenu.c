@@ -195,6 +195,13 @@ static void _setCaption(uint16_t keyNum) {
         break;
       }
 
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34: {
+        unitValueToDisplayString(REGISTER_REAL34_DATA(stringRegister), REGISTER_UNIT_BLOB(stringRegister), tmpString, &standardFont, SCREEN_WIDTH, NUMBER_OF_DISPLAY_DIGITS, !LIMITEXP, !FRONTSPACE, NOIRFRAC);  // no space in front: a caption has 7 glyphs, 25.0_km
+        break;
+      }
+      #endif // OPTION_UNIT_ALGEBRA
+
       case dtConfig: {
         xcopy(tmpString, "Configu", 8);
         break;

@@ -390,6 +390,9 @@ void fnGetType(uint16_t unusedButMandatoryParameter) {
     case dtDate:
     case dtString:
     case dtReal34Matrix:
+    #if defined(OPTION_UNIT_ALGEBRA)
+    case dtUnitReal34:                                                          // no tag and no vector shape: falls through to the bare type number
+    #endif // OPTION_UNIT_ALGEBRA
     case dtConfig: {
       if(isRegisterMatrixVector(REGISTER_X)) {
         int angle  = 5 - (dam & 0x07);                  // 0=RECT 1=MulPi 2=DMS 3=Deg 4=Grad 5=Rad

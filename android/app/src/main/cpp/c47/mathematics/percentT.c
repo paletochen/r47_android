@@ -56,7 +56,12 @@ void fnPercentT(uint16_t unusedButMandatoryParameter) {
   const bool_t exactQuotient = (typeX == dtLongInteger || typeY == dtLongInteger)
                                && divideRegisterValuesToReal34Scaled(REGISTER_X, REGISTER_Y, 2, &exactResult);
 
-  if(!exactQuotient && (!getRegisterAsReal(REGISTER_X, &xReal) || !getRegisterAsReal(REGISTER_Y, &yReal))) {
+  const uint8_t uc = unitCompareSI(REGISTER_X, REGISTER_Y, &xReal, &yReal);    // two unit values of one dimension: the percentage of the SI
+  if(uc == UNIT_CMP_REFUSED) {                                                 // absolutes, dimensionless (1 in^3 4.2 cm^3 %T is 25.6299725198,
+    badTypeError(REGISTER_X);                                                  // the HP-48 manual's example); mixed dimensions or a bare side are a type error
+    return;
+  }
+  if(uc != UNIT_CMP_OK && !exactQuotient && (!getRegisterAsReal(REGISTER_X, &xReal) || !getRegisterAsReal(REGISTER_Y, &yReal))) {
     return;
   }
 

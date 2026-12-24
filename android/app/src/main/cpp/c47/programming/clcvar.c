@@ -18,6 +18,9 @@
       }
 
       case dtReal34:
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34:                                                        // the number clears, the unit expression stays, as every other type keeps its shape
+      #endif // OPTION_UNIT_ALGEBRA
       case dtTime: {
         real34SetZero(REGISTER_REAL34_DATA(regist));
         break;

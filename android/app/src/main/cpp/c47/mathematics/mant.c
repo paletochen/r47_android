@@ -43,7 +43,16 @@ void fnMant(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  #if defined(OPTION_UNIT_ALGEBRA)
+  unitBlob_t savedUnit;
+  const bool_t hadUnit = unitStripToReal(REGISTER_X, &savedUnit);              // the mantissa keeps the unit expression; EXPT answers the plain exponent
+  #endif // OPTION_UNIT_ALGEBRA
   mant[getRegisterDataType(REGISTER_X)]();
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(hadUnit) {
+    unitRewrap(REGISTER_X, &savedUnit);
+  }
+  #endif // OPTION_UNIT_ALGEBRA
 
   adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
 }

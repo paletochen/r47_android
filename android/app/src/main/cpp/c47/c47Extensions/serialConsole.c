@@ -247,6 +247,9 @@ void serialConsolePrintf(const char *format, va_list arguments) {
   static int32_t heldLength[SERCON_HELD_LINES];  // Length of each kept line, or SERCON_LINE_DROPPED
   static uint8_t heldFirst = 0;                  // Index of the oldest kept line
   static uint8_t heldCount = 0;                  // Number of kept lines, 0 to SERCON_HELD_LINES
+  #if defined(OPTION_T47REMOTE)
+    static bool_t heldSkip = false;              // Set while a T47 request S or G takes its lines directly: takeLine() then takes them from the input FIFO and leaves the kept lines
+  #endif // OPTION_T47REMOTE
 
 
   /********************************************//**
@@ -295,7 +298,12 @@ void serialConsolePrintf(const char *format, va_list arguments) {
    * \return int32_t The length of the line, -1 when no complete line is waiting, or SERCON_LINE_DROPPED when the line was dropped
    ***********************************************/
   static int32_t takeLine(uint16_t channel, uint8_t *line) {
-    if(channel == SERCON_REQUEST_CHANNEL && heldCount > 0) {
+    #if defined(OPTION_T47REMOTE)
+      bool_t keptFirst = !heldSkip;
+    #else // !OPTION_T47REMOTE
+      bool_t keptFirst = true;
+    #endif // OPTION_T47REMOTE
+    if(channel == SERCON_REQUEST_CHANNEL && heldCount > 0 && keptFirst) {
       int32_t length = heldLength[heldFirst];
       if(length >= 0) {
         xcopy(line, heldLine[heldFirst], length + 1);
@@ -644,7 +652,11 @@ void fnUsbSendBytes(uint16_t channel) {
     uint32_t dataType = getRegisterDataType(REGISTER_X);
 
     if(dataType != dtReal34 && dataType != dtComplex34 && dataType != dtLongInteger && dataType != dtShortInteger && dataType != dtTime && dataType != dtDate
-       && dataType != dtReal34Matrix && dataType != dtComplex34Matrix) {
+       && dataType != dtReal34Matrix && dataType != dtComplex34Matrix
+       #if defined(OPTION_UNIT_ALGEBRA)
+         && dataType != dtUnitReal34
+       #endif // OPTION_UNIT_ALGEBRA
+      ) {
       displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
       #if (EXTRA_INFO_ON_CALC_ERROR == 1)
         moreInfoOnError("In function fnUsbSend:", "X is not a value of the stack in the state file.", NULL, NULL);
@@ -1459,8 +1471,524 @@ void fnUsbReceiveProgram(uint16_t channel) {
   }
 
 
+#endif // SERIAL_CONSOLE_AVAILABLE
+
+
+#if defined(SERIAL_CONSOLE_AVAILABLE) && defined(OPTION_T47REMOTE)
+  // The host requests of t47 --remote, taken with V, X and M while the system flag T47 is set as well as S.CON:
+  //   P <name>                   XEQ of the global label of that name: OK <lastErrorCode> when the program stops, or NOLABEL
+  //   N <keys>                   number entry: the digits, '.', 'E' and 'C' for CHS, as the keys would give them, then the entry closes: OK
+  //   R <register>               OK <lines>, then the value as SERCON_TYPED_CHAR lines, the matrix elements after it
+  //   S <register> <typed line>  stores a value; for a matrix each element line follows, after the SERCON_TYPED_CHAR OK of the line before: OK
+  //   F <flag> [0 or 1]          gives or sets a system flag: OK <0 or 1>
+  //   T                          OK <calcMode> <programRunStop> <lastErrorCode>
+  //   G                          loads a program: the line after the request is the header of S.SENDp, and S.RCVp takes it and its lines, each
+  //                              one after an OK, as from S.RCVp 3: OK <lastErrorCode>
+  //   D                          the screen as SNAP takes it: OK 240 <0, or 1 with 8 stack levels>, then the screen rows as SERCON_BYTES_CHAR
+  //                              lines, the 50 bytes lcd_line_addr() gives for rows 0 to 239, then the stack from X to T or D: for each register
+  //                              a SERCON_TYPED_CHAR line # and its count of lines, and these lines as R sends them
+  //   K <key>                    a key pressed and released: F1 to F6, f, g, or the key number 00 to 36: OK <lastErrorCode>, when a program it
+  //                              starts stops
+  //   H <key> <ms> <0 or 1>      a key held for ms milliseconds, F1 to F6 or 00 to 36: OK <lastErrorCode> 0; with 1 the screen and the stack
+  //                              while the key is still down: OK <lastErrorCode> 240 <0 or 1>, and the lines of D after it
+  //   Q                          OK and X as the display shows it, in hexadecimal digits; OK alone for an X that is not a real
+  //   Z                          RESET, confirmed: doFnReset() keeps S.CON and T47, so the link stays and OK is sent on it
+  //   I <name>                   the file name the next file function takes in place of its file chooser, in the folder of that chooser when
+  //                              the name has no folder: OK
+  // A register of R and S is a number, @ and the name of a named variable, or & and the name of a variable created when it is not there.
+
+  static int32_t t47PendingNumber = -1;        // The request P whose program is running: answered when it stops
+
+
+  static bool_t t47ProgramRuns(void) {
+    return programRunStop == PGM_RUNNING || programRunStop == PGM_PAUSED;
+  }
+
+
+  static void t47RunLabel(int32_t number, char *arguments) {
+    char *name = requestWord(&arguments);
+
+    if(!requestHexName(name)) {
+      requestAnswer(number, "ERR P takes a label name in hexadecimal digits");
+      return;
+    }
+    calcRegister_t label = findNamedLabel(name, STRING_LABEL_VARIABLE);
+    if(label == INVALID_VARIABLE) {
+      requestAnswer(number, "NOLABEL");
+      return;
+    }
+    dynamicMenuItem = -1;
+    lastErrorCode = ERROR_NONE;
+    reallyRunFunction(ITM_XEQ, (uint16_t)label);
+    if(t47ProgramRuns()) {
+      t47PendingNumber = number;               // The program runs from the main event cycle: serialConsoleRequestPoll() answers when it stops
+      return;
+    }
+    refreshScreen(221);
+    requestAnswerError(number);
+  }
+
+
+  static void requestNumberEntry(int32_t number, char *keys) {
+    if(temporaryInformation != TI_NO_INFO) {   // As a digit key clears the temporary information
+      temporaryInformation = TI_NO_INFO;
+      screenUpdatingMode = SCRUPD_AUTO;
+    }
+    for(const char *key = keys; *key != 0; key++) {
+      int16_t item;
+      if(*key >= '0' && *key <= '9') {
+        item = ITM_0 + (*key - '0');
+      }
+      else if(*key == '.') {
+        item = ITM_PERIOD;
+      }
+      else if(*key == 'E') {
+        item = ITM_EXPONENT;
+      }
+      else if(*key == 'C') {
+        item = ITM_CHS;
+      }
+      else {
+        requestAnswer(number, "ERR N takes the keys 0 to 9, '.', E and C");
+        return;
+      }
+      addItemToNimBuffer(item);
+    }
+    closeNim();
+    refreshScreen(222);
+    requestAnswer(number, "OK");
+  }
+
+
   /********************************************//**
-   * \brief Runs one request line: V, X or M
+   * \brief The count of lines t47SendValue() sends for a register: the value line, and a line for each element of a matrix
+   *
+   * \param[in] regist calcRegister_t
+   * \return uint32_t
+   ***********************************************/
+  static uint32_t t47ValueLines(calcRegister_t regist) {
+    uint32_t dataType = getRegisterDataType(regist);
+    if(dataType == dtReal34Matrix || dataType == dtComplex34Matrix) {
+      return 1 + (uint32_t)REGISTER_MATRIX_HEADER(regist)->matrixRows * REGISTER_MATRIX_HEADER(regist)->matrixColumns;
+    }
+    return 1;
+  }
+
+
+  /********************************************//**
+   * \brief Sends a register as S.SEND sends it: the type and value line, then the element lines of a matrix
+   *
+   * \param[in] regist calcRegister_t
+   * \return void
+   ***********************************************/
+  static void t47SendValue(calcRegister_t regist) {
+    const char *value;
+    const char *type = registerToTypedLine(regist, &value);
+    uint32_t elements = t47ValueLines(regist) - 1;
+
+    sendTypedLine(SERCON_REQUEST_CHANNEL, type, value);
+    for(uint32_t i = 0; i < elements; i++) {
+      char element[100];
+      matrixElementToTypedLine(regist, i, element);
+      sendTypedLine(SERCON_REQUEST_CHANNEL, NULL, element);
+    }
+  }
+
+
+  /********************************************//**
+   * \brief Sends the 240 screen rows, as lcd_line_addr() gives them, each a SERCON_BYTES_CHAR line of 100 hexadecimal digits
+   *
+   * \return void
+   ***********************************************/
+  static void t47SendScreen(void) {
+    uint8_t part[SERCON_WRITE_MAX];
+
+    for(int32_t row = 0; row < SCREEN_HEIGHT; row++) {
+      const uint8_t *bytes = lcd_line_addr(row);
+      int32_t length = 0;
+      part[length++] = SERCON_BYTES_CHAR;
+      for(int32_t i = 0; i < SCREEN_WIDTH / 8; i++) {
+        appendHexByte(SERCON_REQUEST_CHANNEL, part, &length, bytes[i]);
+      }
+      if(length == SERCON_WRITE_MAX) {
+        usb_serial_write(SERCON_REQUEST_CHANNEL, (const char *)part, length);
+        usbconPoll();
+        length = 0;
+      }
+      part[length++] = US_LINEEND_CHAR;
+      usb_serial_write(SERCON_REQUEST_CHANNEL, (const char *)part, length);
+      usbconPoll();
+    }
+  }
+
+
+  /********************************************//**
+   * \brief Sends what SNAP captures: the screen, refreshed first as fnSNAP refreshes it, then the stack from X to T, or to D with 8 levels
+   *
+   * \param[in] number int32_t The request
+   * \param[in] error int32_t The error code for the answer of H, or -1 for the answer of D
+   * \return void
+   ***********************************************/
+  static void t47SendSnap(int32_t number, int32_t error) {
+    char text[32], count[16];
+    calcRegister_t last = getSystemFlag(FLAG_SSIZE8) ? REGISTER_D : REGISTER_T;
+
+    if(!screenHoldsDrawnPixels) {              // As fnSNAP: a SHOW page is drawn again, any other screen refreshed, a screen a program drew kept
+      if(currentMenu() == -MNU_SHOW && temporaryInformation != TI_WHO) {
+        recallShowStatus();
+        fnC47Show(ITM_NOP);
+      }
+      else {
+        if(temporaryInformation != TI_SHOWNOTHING) {
+          screenUpdatingMode = SCRUPD_AUTO;
+        }
+        refreshScreen(233);
+      }
+    }
+    if(error < 0) {
+      sprintf(text, "OK %d %d", SCREEN_HEIGHT, last == REGISTER_D ? 1 : 0);
+    }
+    else {
+      sprintf(text, "OK %" PRId32 " %d %d", error, SCREEN_HEIGHT, last == REGISTER_D ? 1 : 0);
+    }
+    requestAnswer(number, text);
+    t47SendScreen();
+    for(calcRegister_t regist = REGISTER_X; regist <= last; regist++) {
+      sprintf(count, "#%" PRIu32, t47ValueLines(regist));
+      sendTypedLine(SERCON_REQUEST_CHANNEL, NULL, count);
+      t47SendValue(regist);
+    }
+  }
+
+
+  /********************************************//**
+   * \brief The key of a request K or H: "1" to "6" for F1 to F6, or the key number "00" to "36"
+   *
+   * \param[in] word const char*
+   * \param[out] key char* 3 bytes
+   * \return int32_t 1 for a function key, 0 for another key, -1 for no key
+   ***********************************************/
+  static int32_t t47Key(const char *word, char *key) {
+    if(word[0] == 'F' && word[1] >= '1' && word[1] <= '6' && word[2] == 0) {
+      key[0] = word[1];
+      key[1] = 0;
+      return 1;
+    }
+    if(word[0] >= '0' && word[0] <= '3' && word[1] >= '0' && word[1] <= '9' && word[2] == 0 && (word[0] - '0') * 10 + (word[1] - '0') <= 36) {
+      key[0] = word[0];
+      key[1] = word[1];
+      key[2] = 0;
+      return 0;
+    }
+    return -1;
+  }
+
+
+  static void t47Press(int32_t number, char *arguments) {
+    static char key[3];                        // The key functions keep a pointer to it
+    char *word = requestWord(&arguments);
+
+    if(strcmp(word, "f") == 0 || strcmp(word, "g") == 0) {
+      if(word[0] == 'f') {
+        shiftF = !shiftF;
+        shiftG = shiftG && !shiftF;
+      }
+      else {
+        shiftG = !shiftG;
+        shiftF = shiftF && !shiftG;
+      }
+      refreshScreen(227);
+      requestAnswer(number, "OK 0");
+      return;
+    }
+    int32_t fnKey = t47Key(word, key);
+    if(fnKey < 0) {
+      requestAnswer(number, "ERR K takes F1 to F6, f, g, or a key number 00 to 36");
+      return;
+    }
+    lastErrorCode = ERROR_NONE;
+    if(fnKey) {
+      btnFnClicked(NULL, key);
+    }
+    else {
+      btnClicked(NULL, key);
+    }
+    if(t47ProgramRuns()) {
+      t47PendingNumber = number;               // R/S or XEQ started a program: serialConsoleRequestPoll() answers when it stops
+      return;
+    }
+    refreshScreen(228);
+    requestAnswerError(number);
+  }
+
+
+  static void t47Hold(int32_t number, char *arguments) {
+    static char key[3];
+    int32_t fnKey = t47Key(requestWord(&arguments), key);
+    int32_t ms = requestNumber(requestWord(&arguments));
+    char *snap = requestWord(&arguments);
+    char text[24];
+
+    if(fnKey < 0 || ms < 0 || (strcmp(snap, "0") != 0 && strcmp(snap, "1") != 0)) {
+      requestAnswer(number, "ERR H takes F1 to F6 or a key number 00 to 36, the milliseconds, and 0 or 1");
+      return;
+    }
+    #if defined(PC_BUILD)
+      static bool_t timersConfigured = false;
+      if(headlessMode && !timersConfigured) {  // A headless simulator never installs the timers of c47-gtk.c, which the long press needs
+        fnTimerReset();
+        fnTimerConfig(TO_FG_LONG, refreshFn, TO_FG_LONG);
+        fnTimerConfig(TO_CL_LONG, refreshFn, TO_CL_LONG);
+        fnTimerConfig(TO_FG_TIMR, refreshFn, TO_FG_TIMR);
+        fnTimerConfig(TO_FN_LONG, refreshFn, TO_FN_LONG);
+        fnTimerConfig(TO_FN_EXEC, execFnTimeout, 0);
+        fnTimerConfig(TO_3S_CTFF, shiftCutoff, TO_3S_CTFF);
+        fnTimerConfig(TO_CL_DROP, fnTimerDummy1, TO_CL_DROP);
+        fnTimerConfig(TO_TIMER_APP, execTimerApp, 0);
+        fnTimerConfig(TO_ASM_ACTIVE, refreshFn, TO_ASM_ACTIVE);
+        timersConfigured = true;
+      }
+    #endif // PC_BUILD
+    lastErrorCode = ERROR_NONE;
+    if(fnKey) {
+      btnFnPressed(key);
+    }
+    else {
+      btnPressed(key);
+    }
+    for(int32_t elapsed = 0; elapsed < ms; elapsed += 5) { // The timers of the long press run here, as the key wait of the main event cycle runs them
+      sys_delay(5);
+      refreshTimer();
+      #if defined(PC_BUILD)
+        if(elapsed % SCREEN_REFRESH_PERIOD == 0) {
+          refreshLcd();
+        }
+      #endif // PC_BUILD
+      usbconPoll();
+    }
+    if(snap[0] == '1') {
+      t47SendSnap(number, lastErrorCode);
+    }
+    else {
+      sprintf(text, "OK %u 0", (unsigned)lastErrorCode);
+      requestAnswer(number, text);
+    }
+    if(fnKey) {
+      btnFnReleased(key);
+    }
+    else {
+      btnReleased(key);
+    }
+    if(!t47ProgramRuns()) {
+      refreshScreen(229);
+    }
+  }
+
+
+  static void t47FileName(int32_t number, char *arguments) {
+    char *name = requestWord(&arguments);
+
+    if(!requestHexName(name)) {                    // At most 48 bytes, fewer than SERCON_T47_FILE_MAX
+      requestAnswer(number, "ERR I takes a file name in hexadecimal digits, of up to 48 bytes");
+      return;
+    }
+    strcpy(_ioFileNameOverride, name);
+    requestAnswer(number, "OK");
+  }
+
+
+  static void t47DisplayedX(int32_t number) {
+    char text[4 + 2 * DISPLAY_VALUE_LEN];
+
+    strcpy(text, "OK");
+    if(getRegisterDataType(REGISTER_X) == dtReal34) { // As disprealx of t47: only a real X fills displayValueX
+      uint8_t savedTemporaryInformation = temporaryInformation;
+      temporaryInformation = TI_NO_INFO;
+      updateDisplayValueX = true;
+      displayValueX[0] = 0;
+      refreshRegisterLine(REGISTER_X);
+      updateDisplayValueX = false;
+      temporaryInformation = savedTemporaryInformation;
+      char *hex = text + 2;
+      *hex++ = ' ';
+      for(const char *c = displayValueX; *c != 0 && hex < text + sizeof(text) - 3; c++) {
+        hex += sprintf(hex, "%02x", (uint8_t)*c);
+      }
+      refreshScreen(232);
+    }
+    requestAnswer(number, text);
+  }
+
+
+  static void t47Recall(int32_t number, char *arguments) {
+    char *word = requestWord(&arguments);
+    bool_t named = word[0] == '@';
+    int32_t regist = requestRegister(word);
+    char text[24];
+
+    if(regist < 0 || !regInRange((uint16_t)regist)) {
+      requestAnswer(number, named ? "ERR undefined variable" : "ERR no register of that number");
+      return;
+    }
+    sprintf(text, "OK %" PRIu32, t47ValueLines((calcRegister_t)regist));
+    requestAnswer(number, text);
+    t47SendValue((calcRegister_t)regist);
+  }
+
+
+  static void t47Store(int32_t number, char *arguments, uint8_t *line) {
+    char *word = requestWord(&arguments);
+    bool_t named = word[0] == '@';
+    int32_t regist = requestRegister(word);
+    uint32_t elements = 0;
+    uint8_t *joined = NULL;                       // A value too long for one request line, joined from the parts after its #L header, in C47 memory
+    int32_t joinedLength = 0;
+
+    if(regist < 0 || !regInRange((uint16_t)regist)) {
+      requestAnswer(number, named ? "ERR undefined variable" : "ERR no register of that number");
+      return;
+    }
+    if(arguments[0] == '#' && arguments[1] == 'L') {   // The value follows as the parts of a long line, joined as fnUsbReceive joins a long line for S.RCV
+      int32_t headerLength = sprintf((char *)line, "%c%s", SERCON_TYPED_CHAR, arguments);
+      heldSkip = true;
+      joined = joinLine(SERCON_REQUEST_CHANNEL, line, headerLength, &joinedLength);
+      heldSkip = false;
+      if(joined == NULL) {
+        return;
+      }
+      arguments = (char *)joined;
+    }
+    if(!typedLineToRegister(TEMP_REGISTER_1, arguments, &elements)) {
+      reallocateRegister(TEMP_REGISTER_1, dtReal34, 0, amNone);
+      if(joined != NULL) {
+        freeC47Blocks(joined, TO_BLOCKS(SERCON_JOIN_MAX + 1));
+      }
+      requestAnswer(number, "ERR the value is not a type tag of the state file and its value");
+      return;
+    }
+    for(uint32_t i = 0; i < elements; i++) {
+      sendTypedLine(SERCON_REQUEST_CHANNEL, NULL, "OK");
+      heldSkip = true;
+      int32_t length = waitLine(SERCON_REQUEST_CHANNEL, line);
+      heldSkip = false;
+      if(length < 0) {
+        reallocateRegister(TEMP_REGISTER_1, dtReal34, 0, amNone);
+        if(joined != NULL) {
+          freeC47Blocks(joined, TO_BLOCKS(SERCON_JOIN_MAX + 1));
+        }
+        requestAnswer(number, "ERR a matrix element line did not come in time");
+        return;
+      }
+      typedLineToMatrixElement(TEMP_REGISTER_1, i, typedLineText(line));
+    }
+    copySourceRegisterToDestRegister(TEMP_REGISTER_1, (calcRegister_t)regist);
+    reallocateRegister(TEMP_REGISTER_1, dtReal34, 0, amNone);
+    if(joined != NULL) {
+      freeC47Blocks(joined, TO_BLOCKS(SERCON_JOIN_MAX + 1));
+    }
+    refreshScreen(223);
+    requestAnswer(number, "OK");
+  }
+
+
+  static void t47Flag(int32_t number, char *arguments) {
+    int32_t flag = requestNumber(requestWord(&arguments));
+    char *value = requestWord(&arguments);
+
+    if(flag < 0) {
+      requestAnswer(number, "ERR no flag of that number");
+      return;
+    }
+    if(strcmp(value, "1") == 0) {
+      setSystemFlag((uint16_t)flag);
+    }
+    else if(strcmp(value, "0") == 0) {
+      clearSystemFlag((uint16_t)flag);
+    }
+    else if(*value != 0) {
+      requestAnswer(number, "ERR F takes 0 or 1");
+      return;
+    }
+    refreshScreen(224);
+    requestAnswer(number, getSystemFlag((uint16_t)flag) ? "OK 1" : "OK 0");
+  }
+
+
+  /********************************************//**
+   * \brief Runs a request of t47 --remote other than V, X and M
+   *
+   * \param[in] number int32_t The number of the request
+   * \param[in] verb char*
+   * \param[in,out] text char* The arguments, converted in place
+   * \param[in,out] line uint8_t* The request line, for the element lines S stores
+   * \return void
+   ***********************************************/
+  static void t47Request(int32_t number, char *verb, char *text, uint8_t *line) {
+    char answer[64];
+
+    if(strcmp(verb, "P") == 0) {
+      t47RunLabel(number, text);
+    }
+    else if(strcmp(verb, "N") == 0) {
+      requestNumberEntry(number, requestWord(&text));
+    }
+    else if(strcmp(verb, "R") == 0) {
+      t47Recall(number, text);
+    }
+    else if(strcmp(verb, "S") == 0) {
+      t47Store(number, text, line);
+    }
+    else if(strcmp(verb, "F") == 0) {
+      t47Flag(number, text);
+    }
+    else if(strcmp(verb, "G") == 0) {
+      uint32_t start = getUptimeMs();
+      while(usb_serial_ioctl(SERIO_LINE_READY, SERCON_REQUEST_CHANNEL) <= 0 && getUptimeMs() - start <= SERCON_LINE_WAIT_MS) { // The header can come after the request
+        #if defined(DMCP_BUILD)
+          sys_delay(1);
+        #endif // DMCP_BUILD
+        usbconPoll();
+      }
+      lastErrorCode = ERROR_NONE;
+      heldSkip = true;
+      fnUsbReceiveProgram(SERCON_REQUEST_CHANNEL);
+      heldSkip = false;
+      refreshScreen(226);
+      requestAnswerError(number);
+    }
+    else if(strcmp(verb, "D") == 0) {
+      t47SendSnap(number, -1);
+    }
+    else if(strcmp(verb, "K") == 0) {
+      t47Press(number, text);
+    }
+    else if(strcmp(verb, "H") == 0) {
+      t47Hold(number, text);
+    }
+    else if(strcmp(verb, "Q") == 0) {
+      t47DisplayedX(number);
+    }
+    else if(strcmp(verb, "I") == 0) {
+      t47FileName(number, text);
+    }
+    else if(strcmp(verb, "T") == 0) {
+      sprintf(answer, "OK %u %u %u", (unsigned)calcMode, (unsigned)programRunStop, (unsigned)lastErrorCode);
+      requestAnswer(number, answer);
+    }
+    else if(strcmp(verb, "Z") == 0) {
+      doFnReset(CONFIRMED, doNotLoadAutoSav);  // S.CON and T47 are set, so doFnReset() sets them again and the answer goes out on the same link
+      requestAnswer(number, "OK");
+    }
+    else {
+      requestAnswer(number, "ERR unknown request");
+    }
+  }
+#endif // SERIAL_CONSOLE_AVAILABLE && OPTION_T47REMOTE
+
+
+#if defined(SERIAL_CONSOLE_AVAILABLE)
+  /********************************************//**
+   * \brief Runs one request line: V, X or M, and the requests of t47 --remote while T47 is set
    *
    * \param[in,out] line uint8_t* SERCON_REQUEST_CHAR, the number, the verb and its arguments, converted in the same buffer
    * \return void
@@ -1484,6 +2012,11 @@ void fnUsbReceiveProgram(uint16_t channel) {
     else if(strcmp(verb, "M") == 0) {
       requestMenu(number, text);
     }
+    #if defined(OPTION_T47REMOTE)
+      else if(getSystemFlag(FLAG_T47)) {
+        t47Request(number, verb, text, line);
+      }
+    #endif // OPTION_T47REMOTE
     else {
       requestAnswer(number, "ERR unknown request");
     }
@@ -1491,11 +2024,14 @@ void fnUsbReceiveProgram(uint16_t channel) {
 #endif // SERIAL_CONSOLE_AVAILABLE
 
 
-bool serialConsoleRequestWake(void) {
+uint32_t serialConsoleRequestWake(void) {
   #if defined(SERIAL_CONSOLE_AVAILABLE)
-    return getSystemFlag(FLAG_SERCON) && usb_serial_ioctl(SERIO_IS_ACTIVE, SER_IOCTL_READ) == 1;
+    if(!getSystemFlag(FLAG_SERCON) || usb_serial_ioctl(SERIO_IS_ACTIVE, SER_IOCTL_READ) != 1) {
+      return 0;
+    }
+    return usb_serial_ioctl(SERIO_IS_CONNECTED, SER_IOCTL_READ) == 1 ? SERCON_REQUEST_POLL_MS : SERCON_IDLE_POLL_MS;
   #else // !SERIAL_CONSOLE_AVAILABLE
-    return false;
+    return 0;
   #endif // SERIAL_CONSOLE_AVAILABLE
 }
 
@@ -1505,6 +2041,24 @@ void serialConsoleRequestPoll(void) {
     if(!getSystemFlag(FLAG_SERCON)) {
       heldCount = 0;                           // S.CON is off: the lines kept for S.RCV and S.RCV_p are dropped, and requests are answered again when S.CON is set
     }
+    #if defined(OPTION_T47REMOTE)
+      if(!requestBusy && t47PendingNumber >= 0) {
+        if(!getSystemFlag(FLAG_T47) || !getSystemFlag(FLAG_SERCON)) {
+          t47PendingNumber = -1;               // T47 cleared while the program of a request P ran: its answer is not sent later, when T47 is set again
+        }
+        else if(t47ProgramRuns()) {
+          return;                              // No other request while the program of a request P or K runs
+        }
+        else {
+          requestBusy = true;
+          refreshScreen(225);
+          requestAnswerError(t47PendingNumber);
+          t47PendingNumber = -1;
+          requestBusy = false;
+          return;
+        }
+      }
+    #endif // OPTION_T47REMOTE
     if(requestBusy || heldCount == SERCON_HELD_LINES || programRunStop == PGM_RUNNING || !serialConsoleRequestWake()) {
       return;
     }
@@ -1514,6 +2068,12 @@ void serialConsoleRequestPoll(void) {
     while(getSystemFlag(FLAG_SERCON) && heldCount < SERCON_HELD_LINES && (length = readFifoLine(SERCON_REQUEST_CHANNEL, line)) != -1) {
       if(length > 0 && line[0] == SERCON_REQUEST_CHAR) {
         hostRequest(line);
+        reset_auto_off();                      // An answered request restarts the auto-off time, as a key does
+        #if defined(OPTION_T47REMOTE)
+          if(t47PendingNumber >= 0) {
+            break;                             // The program of a request P or K runs: the next requests wait for its answer
+          }
+        #endif // OPTION_T47REMOTE
       }
       else {                                   // A line for S.RCV or S.RCV_p, or a dropped-line report: kept for them, after the lines already kept
         uint8_t slot = (heldFirst + heldCount) % SERCON_HELD_LINES;

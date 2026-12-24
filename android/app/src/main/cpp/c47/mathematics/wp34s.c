@@ -2245,136 +2245,228 @@ void WP34S_LnGamma(const real_t *xin, real_t *res, realContext_t *realContext) {
 }
 
 
-/* Natural logarithm.
+#define LN_TABLE_SPLIT             316228   // ceil(sqrt(10) 10^5): a mantissa m with trunc(m 10^5) from here on is divided by 10
+#define LN_TABLE_REDUCTION_DIGITS  12       // the digits of the three ln factors together
+#define LN_TABLE_WIDE_DIGITS       87       // 75 + LN_TABLE_REDUCTION_DIGITS
+#define LN_TABLE_TERM_MILLIDIGITS  7183     // -1000 log10(a^2) for the largest |a| of the ln series
+#define LN_TABLE_TERM_OFFSET       -6184    // 999 - LN_TABLE_TERM_MILLIDIGITS
+#define EXP_TABLE_GUARD_DIGITS     4
+#define EXP_TABLE_QUOTIENT_SHIFT   3        // n = round(x/ln(10)) comes from trunc(x/ln(10) 10^3)
+#define EXP_TABLE_TERM_MILLIDIGITS 7575     // the digits each term of the e^x series adds, in thousandths
+#define EXP_TABLE_TERM_OFFSET      -8975    // -1400 - EXP_TABLE_TERM_MILLIDIGITS, the least offset that gives enough terms at 1 to 75 digits
+
+// clang-format off
+// trunc(z 10^5) from which a stage takes its next factor, at the geometric mean of the reciprocals of neighbouring factors; stage s starts at index (first factor) - s.
+TO_QSPI static const int32_t lnTableThreshold[42] = {
+    35008,  38659,  42696,  47234,  52284,  57707,  63778,  70509,  77921,  85933,  94916,
+   105118, 116154, 128366, 141924, 156809, 173229, 191442, 211690, 233927, 258392, 285663,
+    95467,  96480,  97515,  98524,  99504, 100499, 101499, 102497, 103500, 104500,
+    99553,  99652,  99751,  99851,  99951, 100051, 100151, 100251, 100350, 100451
+};
+
+// trunc(-y 10^5) from which a stage takes its next factor, at the midpoint of two neighbouring -ln(factor), indexed as lnTableThreshold.
+TO_QSPI static const int32_t expTableThreshold[42] = {
+   -104962,  -95040,  -85108,  -75007,  -64849,  -54981,  -44978,  -34944,  -24948,  -15161,   -5218,
+      4991,   14975,   24971,   35012,   44985,   54944,   64941,   74995,   84984,   94931,  104964,
+     -4639,   -3584,   -2517,   -1488,    -498,     497,    1487,    2466,    3440,    4402,
+      -449,    -349,    -250,    -150,     -50,      50,     150,     250,     349,     449
+};
+
+// Index of the last factor of each stage
+TO_QSPI static const uint8_t lnTableStageEnd[3] = {22, 33, 44};
+
+// Stage A: about e^(-k/10) for k = -11..11, rounded to 3 digits. Stage B: 1/(1 + j/100), stage C: 1/(1 + j/1000) for j = -5..5, rounded to 4 and 5 digits.
+TO_QSPI static const real_t *const lnTableFactor[45] = {
+  const_3,         const_lnFacA_01, const_lnFacA_02, const_lnFacA_03,
+  const_lnFacA_04, const_lnFacA_05, const_lnFacA_06, const_lnFacA_07,
+  const_lnFacA_08, const_lnFacA_09, const_lnFacA_10, const_1,
+  const_lnFacA_12, const_lnFacA_13, const_lnFacA_14, const_lnFacA_15,
+  const_lnFacA_16, const_lnFacA_17, const_lnFacA_18, const_lnFacA_19,
+  const_lnFacA_20, const_lnFacA_21, const_lnFacA_22, const_lnFacB_00,
+  const_lnFacB_01, const_lnFacB_02, const_lnFacB_03, const_lnFacB_04,
+  const_1,         const_lnFacB_06, const_lnFacB_07, const_lnFacB_08,
+  const_lnFacB_09, const_lnFacB_10, const_lnFacC_00, const_lnFacC_01,
+  const_lnFacC_02, const_lnFacC_03, const_lnFacC_04, const_1,
+  const_lnFacC_06, const_lnFacC_07, const_lnFacC_08, const_lnFacC_09,
+  const_lnFacC_10
+};
+
+// -ln of each factor
+TO_QSPI static const real_t *const lnTableLog[45] = {
+  const75_lnLogA_00, const75_lnLogA_01, const75_lnLogA_02, const75_lnLogA_03,
+  const75_lnLogA_04, const75_lnLogA_05, const75_lnLogA_06, const75_lnLogA_07,
+  const75_lnLogA_08, const75_lnLogA_09, const75_lnLogA_10, const_0,
+  const75_lnLogA_12, const75_lnLogA_13, const75_lnLogA_14, const75_lnLogA_15,
+  const75_lnLogA_16, const75_lnLogA_17, const75_lnLogA_18, const75_lnLogA_19,
+  const75_lnLogA_20, const75_lnLogA_21, const75_lnLogA_22, const75_lnLogB_00,
+  const75_lnLogB_01, const75_lnLogB_02, const75_lnLogB_03, const75_lnLogB_04,
+  const_0,           const75_lnLogB_06, const75_lnLogB_07, const75_lnLogB_08,
+  const75_lnLogB_09, const75_lnLogB_10, const75_lnLogC_00, const75_lnLogC_01,
+  const75_lnLogC_02, const75_lnLogC_03, const75_lnLogC_04, const_0,
+  const75_lnLogC_06, const75_lnLogC_07, const75_lnLogC_08, const75_lnLogC_09,
+  const75_lnLogC_10
+};
+
+// 1/(2k + 1) for k = 1..10
+TO_QSPI static const real_t *const lnTableSeries[10] = {
+  const75_1on3,  const_1on5,    const75_1on7,  const75_1on9,
+  const75_1on11, const75_1on13, const75_1on15, const75_1on17,
+  const75_1on19, const75_1on21
+};
+
+// e_k = c_k/4^k for k = 1..9, where tanh(h) = h + sum(c_k h^(2k + 1)): 2 tanh(y/2) = y + y sum(e_k y^(2k))
+TO_QSPI static const real_t *const expTableSeries[9] = {
+  const75_expTanh_1, const75_expTanh_2, const75_expTanh_3, const75_expTanh_4,
+  const75_expTanh_5, const75_expTanh_6, const75_expTanh_7, const75_expTanh_8,
+  const75_expTanh_9
+};
+// clang-format on
+
+
+/**
+ * \brief Returns trunc(x 10^5) for x below 21474.
  *
- * Take advantage of the fact that we store our numbers in the form: m * 10^e
- * so log(m * 10^e) = log(m) + e * log(10)
- * do this so that m is always in the range 0.1 <= m < 2.  However if the number
- * is already in the range 0.5 .. 1.5, this step is skipped.
+ * \param[in] x Value
+ * \param[out] scratch Copy of x, as wide as x
+ * \return The integer part
+ */
+static int32_t lnTableLeading(const real_t *x, real_t *scratch) {
+  realCopy(x, scratch);
+  realSetUnadjustedExponent(scratch, realGetUnadjustedExponent(scratch) + 5);
+  return realToInt32C47(scratch, NULL);
+}
+
+
+/**
+ * \brief Computes ln x or e^x for a context of at most 75 digits; the two share the factor stages and the series.
  *
- * Then use the fact that ln(x²) = 2 * ln(x) to range reduce the mantissa
- * into 1/sqrt(2) <= m < 2.
+ * ln: x = m 10^e with m in [1/sqrt(10), sqrt(10)). Three multiplications by short tabulated factors, exactly at LN_TABLE_REDUCTION_DIGITS above the context,
+ * bring m to z with |z - 1| < 5.1E-4. ln z = 2 atanh(a) with a = (z - 1)/(z + 1). The result is e ln(10) plus the three tabulated -ln(factor) plus ln z.
+ * e^x: x = n ln(10) + y with n = round(x/ln(10)). Each stage adds to y the tabulated -ln(factor) nearest -y, which leaves |y| < 5.2E-4, and multiplies the
+ * factor into f exactly. e^y = (2 + v)/(2 - v) with v = 2 tanh(y/2). The result is f 10^n e^y.
+ * Both series are a + a b sum(c_k b^k) with b = a^2 and tabulated c_k, of fixed length, with three (ln) or four (e^x) guard digits up to the final rounding.
  *
- * Finally, apply the series expansion:
- *   ln(x) = 2(a+a³/3+a⁵/5+...) where a=(x-1)/(x+1)
- * which converges quickly for an argument near unity.
+ * \param[in] xin Argument: positive and finite for ln, finite with |x| <= 2E6 for e^x
+ * \param[out] res Result
+ * \param[in] realContext Arithmetic context of at most 75 digits
+ * \param[in] isExp true for e^x, false for ln x
+ */
+void WP34S_LnOrExp(const real_t *xin, real_t *res, realContext_t *realContext, bool_t isExp) {
+  realContext_t context = *realContext;
+  int32_t expon, leading, entry = 0, terms;
+  int32_t used[3];
+
+  REAL_T_PTR(z,       LN_TABLE_WIDE_DIGITS);
+  REAL_T_PTR(scratch, LN_TABLE_WIDE_DIGITS);
+  REAL_T_PTR(u,       LN_TABLE_WIDE_DIGITS);
+  REAL_T_PTR(a,       75 + EXP_TABLE_GUARD_DIGITS);
+  REAL_T_PTR(b,       75 + EXP_TABLE_GUARD_DIGITS);
+  REAL_T_PTR(s,       75 + EXP_TABLE_GUARD_DIGITS);
+  const int32_t *threshold = lnTableThreshold;
+  const real_t *const *series = lnTableSeries;
+
+  if(isExp) {
+    threshold = expTableThreshold;
+    series = expTableSeries;
+    terms = 1 + (realContext->digits * 1000 + EXP_TABLE_TERM_OFFSET) / EXP_TABLE_TERM_MILLIDIGITS;  // |y e_(terms+1) y^(2 terms + 2)| < 10^-(digits + 2)
+    context.digits += EXP_TABLE_GUARD_DIGITS;
+    expon = 0;
+    if(realGetUnadjustedExponent(xin) + realStoredDigits(xin) > 0) {  // |x| >= 1
+      realMultiply(xin, const39_1onLn10, s, &ctxtReal39);
+      realSetUnadjustedExponent(s, realGetUnadjustedExponent(s) + EXP_TABLE_QUOTIENT_SHIFT);
+      leading = realToInt32C47(s, NULL);
+      expon = (leading + (leading < 0 ? -500 : 500)) / 1000;
+    }
+    int32ToReal(-expon, s);
+    realFMA(s, const87_ln10, xin, z, &context);
+    realCopy(const_1, a);  // f, the product of the factors
+  }
+  else {
+    terms = 1 + (realContext->digits * 1000 + LN_TABLE_TERM_OFFSET) / LN_TABLE_TERM_MILLIDIGITS;  // a^(2 terms + 2) < 10^-(digits + 1)
+    context.digits += LN_TABLE_REDUCTION_DIGITS;
+    realCopy(xin, z);
+    expon = realGetUnadjustedExponent(z) + realStoredDigits(z) - 1;
+    realSetUnadjustedExponent(z, 1 - realStoredDigits(z));  // z = m in [1, 10)
+  }
+
+  for(int32_t stage = 0; stage < 3; stage++) {
+    leading = lnTableLeading(z, scratch);
+    if(leading >= LN_TABLE_SPLIT) {  // ln stage A only: m in [sqrt(10), 10) is divided by 10
+      realSetUnadjustedExponent(z, realGetUnadjustedExponent(z) - 1);
+      expon++;
+      leading /= 10;
+    }
+    if(isExp) {
+      leading = -leading;
+    }
+    while(entry < lnTableStageEnd[stage] && threshold[entry - stage] <= leading) {
+      entry++;
+    }
+    if(isExp) {
+      realAdd(z, lnTableLog[entry], z, &context);
+      realMultiply(a, lnTableFactor[entry], a, &ctxtReal39);
+    }
+    else {
+      realMultiply(z, lnTableFactor[entry], z, &context);
+    }
+    used[stage] = entry;
+    entry = lnTableStageEnd[stage] + 1;
+  }
+
+  if(!isExp) {
+    realSubtract(z, const_1, u, &context);
+    context.digits -= LN_TABLE_REDUCTION_DIGITS - 3;
+    realPlus(u, u, &context);
+    realAdd(u, const_2, s, &context);
+    realDivide(u, s, z, &context);
+  }
+  realMultiply(z, z, b, &context);  // z is a for ln and y for e^x
+  realPlus(series[terms - 1], s, &context);
+  while(--terms > 0) {
+    realFMA(s, b, series[terms - 1], s, &context);
+  }
+  realMultiply(s, b, s, &context);
+  realFMA(z, s, z, u, &context);
+
+  if(isExp) {
+    realAdd(const_2, u, b, &context);
+    realSubtract(const_2, u, s, &context);
+    realDivide(b, s, u, &context);
+    realSetUnadjustedExponent(a, realGetUnadjustedExponent(a) + expon);
+    realMultiply(u, a, res, realContext);
+  }
+  else {
+    realAdd(u, u, u, &context);
+    for(int32_t stage = 2; stage >= 0; stage--) {
+      realAdd(u, lnTableLog[used[stage]], u, &context);
+    }
+    int32ToReal(expon, s);
+    realFMA(s, const75_ln10, u, res, realContext);
+  }
+}
+
+
+/**
+ * \brief Computes the natural logarithm for a context of at most 75 digits.
+ *
+ * \param[in] xin Argument with at most 75 digits
+ * \param[out] res Result
+ * \param[in] realContext Arithmetic context of at most 75 digits
  */
 void WP34S_Ln(const real_t *xin, real_t *res, realContext_t *realContext) {
-  real_t z, t, f, n, m, i, v, w, e;
-  int32_t expon;
-
-  if(realIsSpecial(xin)) {
-    if(realIsNaN(xin) || realIsNegative(xin)) {
-      realSetNaN(res);
-      return;
-    }
-
+  if(realIsNaN(xin) || realIsNegative(xin)) {
+    realSetNaN(res);
+    return;
+  }
+  if(realIsInfinite(xin)) {
     realSetPlusInfinity(res);
     return;
   }
-
-  if(realCompareLessEqual(xin, const_0)) {
-    if(realIsNegative(xin)) {
-      realSetNaN(res);
-      return;
-    }
-
+  if(realIsZero(xin)) {
     realSetMinusInfinity(res);
     return;
   }
-
-  realCopy(xin, &z);
-  realCopy(const_2, &f);
-  realSubtract(xin, const_1, &t, realContext);
-  realCopy(&t, &v);
-  realSetPositiveSign(&v);
-  if(realCompareGreaterThan(&v, const_1on2)) {
-    expon = z.exponent + z.digits;
-    z.exponent = -z.digits;
-  }
-  else {
-    expon = 0;
-  }
-
-  /* The too high case never happens
-  while(dn_le(const_2, &z)) {
-    realMultiply(&f, const_2, &f, realContext);
-    realSquareRoot(&z, &z, realContext);
-  } */
-
-  // Range reduce the value by repeated square roots.
-  // Making the constant here larger will reduce the number of later
-  // iterations at the expense of more square root operations.
-  while(realCompareLessEqual(&z, const39_root2on2)) {
-    realMultiply(&f, const_2, &f, realContext);
-    realSquareRoot(&z, &z, realContext);
-  }
-
-  realAdd(&z, const_1, &t, realContext);
-  realSubtract(&z, const_1, &v, realContext);
-  realDivide(&v, &t, &n, realContext);
-  realCopy(&n, &v);
-  realMultiply(&v, &v, &m, realContext);
-  realCopy(const_3, &i);
-
-  for(;;) {
-    realMultiply(&m, &n, &n, realContext);
-    realDivide(&n, &i, &e, realContext);
-    realAdd(&v, &e, &w, realContext);
-    if(WP34S_RelativeError(&w, &v, 1 - realContext->digits, realContext)) {
-      break;
-    }
-    realCopy(&w, &v);
-    realAdd(&i, const_2, &i, realContext);
-  }
-
-  realMultiply(&f, &w, res, realContext);
-  if(expon == 0) {
-    return;
-  }
-
-  int32ToReal(expon, &e);
-  realMultiply(&e, realContext->digits > 39 ? const75_ln10 : const39_ln10, &w, realContext);
-  realAdd(res, &w, res, realContext);
-}
-
-
-void WP34S_Log(const real_t *xin, const real_t *base, real_t *res, realContext_t *realContext) {
-  real_t y;
-
-  if(realIsSpecial(xin)) {
-    if(realIsNaN(xin) || realIsNegative(xin)) {
-      realSetNaN(res);
-      return;
-    }
-
-    realSetPlusInfinity(res);
-    return;
-  }
-
-  WP34S_Ln(xin, &y, realContext);
-
-  realDivide(&y, base, res, realContext);
-}
-
-
-/* never used
-void WP34S_Log2(const real_t *xin, real_t *res, realContext_t *realContext) {
-  WP34S_Log(xin, const39_ln2, res, realContext);
-}
-*/
-
-
-void WP34S_Log10(const real_t *xin, real_t *res, realContext_t *realContext) {
-  WP34S_Log(xin, const39_ln10, res, realContext);
-}
-
-
-void WP34S_Logxy(const real_t *yin, const real_t *xin, real_t *res, realContext_t *realContext) {
-  real_t lx;
-
-  WP34S_Ln(xin, &lx, realContext);
-  WP34S_Log(yin, &lx, res, realContext);
+  WP34S_LnOrExp(xin, res, realContext, false);
 }
 
 

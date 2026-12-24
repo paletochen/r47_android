@@ -1041,9 +1041,9 @@ uint32_t               nextScreenRefresh; // timer substitute for refreshLcd(), 
                                                     }
                                                   #endif // TMR_OBSERVE
           #if defined(OPTION_SERCON)
-            bool_t requestWake = serialConsoleRequestWake();
+            uint32_t requestWake = serialConsoleRequestWake();
             if(requestWake) {                                                  // Wake up to answer the requests from the PC
-              sys_timer_start(TIMER_IDX_REFRESH_SLEEP, SERCON_REQUEST_POLL_MS);
+              sys_timer_start(TIMER_IDX_REFRESH_SLEEP, requestWake);
             }
           #endif // OPTION_SERCON
           sys_sleep();
@@ -1084,8 +1084,9 @@ uint32_t               nextScreenRefresh; // timer substitute for refreshLcd(), 
             timeoutTime = min(timeoutTime, 15);
           }
           #if defined(OPTION_SERCON)
-            if(serialConsoleRequestWake()) {
-              timeoutTime = min(timeoutTime, SERCON_REQUEST_POLL_MS);
+            uint32_t requestWake = serialConsoleRequestWake();
+            if(requestWake) {
+              timeoutTime = min(timeoutTime, requestWake);
             }
           #endif // OPTION_SERCON
           if(fnTimerGetStatus(TO_CL_DROP) == TMR_RUNNING || fnTimerGetStatus(TO_FN_LONG) == TMR_RUNNING || fnTimerGetStatus(TO_CL_LONG) == TMR_RUNNING) {

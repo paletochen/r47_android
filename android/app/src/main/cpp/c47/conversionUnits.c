@@ -343,6 +343,10 @@ TO_QSPI const fInMim_t MimFunctionsType3Conv[NUM_CONVERT_PAIRS] =
     {ITM_ARCSECtoDEG    },
     {ITM_DEGtoMRAD      },
     {ITM_MRADtoDEG      },
+    {ITM_KPAtoPA        },
+    {ITM_PAtoKPA        },
+    {ITM_KWHtoJ         },
+    {ITM_JtoKWH         },
     {ITM_MWtoDBM        },
     {ITM_DBMtoMW        },
     {ITM_WtoDBW         },
@@ -366,28 +370,7 @@ TO_QSPI const fInMim_t MimFunctionsType3Conv[NUM_CONVERT_PAIRS] =
          // Next Step: CONV step 4/6 in src/c47/items.h.
 //==============================================================================
 
-typedef enum {
-  UT_NOT_CONFIGURABLE = 0,    // Legacy partner-only conversion (e.g. dB/ratio, HMS/HR), not configurable using ASN
-  UT_DISTANCE,                // length / position   SI base: m     store exp relative to m (mm:-3, cm:-2, m:0, km:+3)
-  UT_AREA,                    // area                SI base: m^2   m^2:0, ha:+4 reached via m^2, km^2:+6
-  UT_VOLUME,                  // volume              SI base: L     L (litre), most members convert to L or mL. mL:-3, L:0, m^3:+3
-  UT_MASS,                    // mass                SI base: kg    g:-3, kg:0
-  UT_TIME,                    // time                SI base: s     convert to seconds (year, fortnight). HMS<->HR is UT_NOT_CONFIGURABLE
-  UT_TEMPERATURE,             // temperature         SI base: K     C<->F, F<->Ra via unity to land on K
-  UT_PRESSURE,                // pressure            SI base: Pa    pascal = N/m^2). land on Pa with exp 0
-  UT_ENERGY,                  // energy              SI base: J     joule). BTU, cal, Wh, eV, erg, foe
-  UT_POWER,                   // power               SI base: W     watt = J/s. hp variants
-  UT_FORCE,                   // force               SI base: N     newton. lbf, kgf
-  UT_TORQUE,                  // torque / moment     SI base: N*m   distinct from energy
-  UT_SPEED,                   // linear speed        SI base: m/s   km/h, mph, fps, fpf chain to m/s
-  UT_ANGLE,                   // plane angle         SI base: rad   deg, grad
-  UT_ANGULAR_SPEED,           // angular velocity    SI base: rad/s rpm, deg/s
-  UT_FUELECON,                // fuel economy        no SI base:    linked-function pairs only. L100/km per L/mpg US/mpg UK
-  UT_EVECON,                  // EV energy economy   no SI base:    linked-function pairs only. kWh/100km, kWh/100mi, km per kWh, mi per kWh, mpge US/UK
-  UT_ACCELERATION,            // acceleration        SI base:       m/s^2 ft/s^2, in/s^2
-  UT_DENSITY,                 // mass density        SI base:       kg/m^3 lbs/in^3, t/mm^3, blob/in^3
-  UT_LINEAR_FORCE_DENSITY     // force density       SI base:  ???
-} unitType_t;
+// unitType_t is in conversionUnits.h: the unit algebra shares it
 
 typedef struct {
   int16_t  item;                                                                 // sort key. The item number
@@ -696,16 +679,16 @@ TO_QSPI static const convPair_t convertPairs[NUM_CONVERT_PAIRS] = {             
   { ITM_BLOBIN3toKGM3    /* 2821 */, ITM_KGM3toBLOBIN3    , ITM_NULL           , +0 , UT_DENSITY                  },
   { ITM_KGM3toTMM3       /* 2822 */, ITM_TMM3toKGM3       , ITM_TMM3toKGM3     , +0 , UT_DENSITY                  },
   { ITM_TMM3toKGM3       /* 2823 */, ITM_KGM3toTMM3       , ITM_NULL           , +0 , UT_DENSITY                  },
-  { ITM_LBFTtoKGM        /* 2824 */, ITM_KGMtoLBFT        , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },  // future: UT_LINEAR_MASS_DENSITY
-  { ITM_KGMtoLBFT        /* 2825 */, ITM_LBFTtoKGM        , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },  // future: UT_LINEAR_MASS_DENSITY
+  { ITM_LBFTtoKGM        /* 2824 */, ITM_KGMtoLBFT        , ITM_NULL           , +0 , UT_LINEAR_MASS_DENSITY      },
+  { ITM_KGMtoLBFT        /* 2825 */, ITM_LBFTtoKGM        , ITM_LBFTtoKGM      , +0 , UT_LINEAR_MASS_DENSITY      },
   { ITM_IN3toMM3         /* 2826 */, ITM_MM3toIN3         , ITM_NULL           , -6 , UT_VOLUME                   },
   { ITM_MM3toIN3         /* 2827 */, ITM_IN3toMM3         , ITM_IN3toMM3       , -6 , UT_VOLUME                   },
   { ITM_IN2toMM2         /* 2828 */, ITM_MM2toIN2         , ITM_NULL           , -6 , UT_AREA                     },
   { ITM_MM2toIN2         /* 2829 */, ITM_IN2toMM2         , ITM_IN2toMM2       , -6 , UT_AREA                     },
-  { ITM_IN4toMM4         /* 2830 */, ITM_MM4toIN4         , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },  // future: UT_SECOND_MOMENT_OF_AREA
-  { ITM_MM4toIN4         /* 2831 */, ITM_IN4toMM4         , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },  // future: UT_SECOND_MOMENT_OF_AREA
-  { ITM_IN6toMM6         /* 2832 */, ITM_MM6toIN6         , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },  // future: UT_WARPING_CONSTANT
-  { ITM_MM6toIN6         /* 2833 */, ITM_IN6toMM6         , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },  // future: UT_WARPING_CONSTANT
+  { ITM_IN4toMM4         /* 2830 */, ITM_MM4toIN4         , ITM_NULL           , +0 , UT_SECOND_MOMENT_OF_AREA    },
+  { ITM_MM4toIN4         /* 2831 */, ITM_IN4toMM4         , ITM_IN4toMM4       , +0 , UT_SECOND_MOMENT_OF_AREA    },
+  { ITM_IN6toMM6         /* 2832 */, ITM_MM6toIN6         , ITM_NULL           , +0 , UT_WARPING_CONSTANT         },
+  { ITM_MM6toIN6         /* 2833 */, ITM_IN6toMM6         , ITM_IN6toMM6       , +0 , UT_WARPING_CONSTANT         },
   { ITM_KGFPMtoNPM       /* 2834 */, ITM_NPMtoKGFPM       , ITM_NULL           , +0 , UT_LINEAR_FORCE_DENSITY     },
   { ITM_NPMtoKGFPM       /* 2835 */, ITM_KGFPMtoNPM       , ITM_KGFPMtoNPM     , +0 , UT_LINEAR_FORCE_DENSITY     },
   { ITM_KGFtoLBF         /* 2836 */, ITM_LBFtoKGF         , ITM_LBFtoN         , +0 , UT_FORCE                    },
@@ -730,6 +713,10 @@ TO_QSPI static const convPair_t convertPairs[NUM_CONVERT_PAIRS] = {             
   { ITM_ARCSECtoDEG      /* 2873 */, ITM_DEGtoARCSEC      , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },
   { ITM_DEGtoMRAD        /* 2874 */, ITM_MRADtoDEG        , ITM_NULL           , -3 , UT_ANGLE                    },
   { ITM_MRADtoDEG        /* 2875 */, ITM_DEGtoMRAD        , ITM_DEGtoRAD       , +0 , UT_ANGLE                    },
+  { ITM_KPAtoPA          /* 2876 */, ITM_PAtoKPA          , ITM_NULL           , +0 , UT_PRESSURE                 },
+  { ITM_PAtoKPA          /* 2877 */, ITM_KPAtoPA          , ITM_KPAtoPA        , +0 , UT_PRESSURE                 },
+  { ITM_KWHtoJ           /* 2878 */, ITM_JtoKWH           , ITM_NULL           , +0 , UT_ENERGY                   },
+  { ITM_JtoKWH           /* 2879 */, ITM_KWHtoJ           , ITM_KWHtoJ         , +0 , UT_ENERGY                   },
   { ITM_MWtoDBM          /* 2880 */, ITM_DBMtoMW          , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },
   { ITM_DBMtoMW          /* 2881 */, ITM_MWtoDBM          , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },
   { ITM_WtoDBW           /* 2885 */, ITM_DBWtoW           , ITM_NULL           , +0 , UT_NOT_CONFIGURABLE         },
@@ -764,7 +751,7 @@ int16_t conversionPartner(int16_t input, int16_t *unity, int8_t *exponent, uint8
 }
 
 bool_t isItemConversion(int16_t itemNr) {
-  return findPair(itemNr) != NULL;                                               // search itemNr in one of the 260 table items
+  return findPair(itemNr) != NULL;                                               // search itemNr in the conversion table
 }
 
 bool_t areBothConvertConfigurable(int16_t item1Nr, int16_t item2Nr) {
@@ -799,6 +786,9 @@ void runConversionToSI(int16_t itemNr) {
   }
   if(entry->unity != ITM_NULL) {
     runFunction(entry->unity);                                                   // execute a conversion
+    if(lastErrorCode != ERROR_NONE) {
+      return;
+    }
   }
   if(entry->exponent != 0) {
     convertIntRegisterToReal(REGISTER_X);                                        // a conversion acts on a Real: convert a long or short integer in X, with no out-of-range refusal
@@ -818,11 +808,17 @@ void runConversionFromSI(int16_t itemNr) {
   if(entry->exponent != 0) {
     convertIntRegisterToReal(REGISTER_X);                                        // a conversion acts on a Real: convert a long or short integer in X, with no out-of-range refusal
     fnMultiplySI(100 - entry->exponent);                                         // undo the exponent
+    if(lastErrorCode != ERROR_NONE) {
+      return;
+    }
   }
   if(entry->unity != ITM_NULL) {
     const convPair_t *unityEntry = findPair(entry->unity);                       // a unity outside convertPairs[] must not crash
     if(unityEntry != NULL) {
       runFunction(unityEntry->partner);                                          // execute the inverse of the unity step
+      if(lastErrorCode != ERROR_NONE) {
+        return;
+      }
     }
   }
   runFunction(entry->partner);                                                   // execute the inverse of the user's choice
@@ -867,7 +863,8 @@ void executionConversionPartner(int16_t item, int16_t *itemNrPair, char *pairNam
   }
   const int16_t softKeyIx      = dynamicMenuItem ^ 1;
   const int16_t curMenu        = -softmenu[softmenuStack[0].softmenuId].menuItem;
-  const int16_t softKeyPartner = (curMenu == MNU_MyMenu)  ? userMenuItems[softKeyIx].item
+  const int16_t softKeyPartner = (dynamicMenuItem < 0)    ? 0                                      // no softkey: a program step, or an item run by its number
+                               : (curMenu == MNU_MyMenu)  ? userMenuItems[softKeyIx].item
                                : (curMenu == MNU_DYNAMIC) ? userMenus[currentUserMenu].menuItem[softKeyIx].item
                                : 0;
   if(areBothConvertConfigurable(item, softKeyPartner) && !isStandardPair(item, softKeyPartner)) {  // custom non-standard pair of the SAME configurable UT
@@ -898,6 +895,7 @@ void executionConversionPartner(int16_t item, int16_t *itemNrPair, char *pairNam
 }
 
 
+// Any-to-any conversion between two same-type conversion items, chained through the type's SI anchor.
 static void unitConversion(const real_t * const coefficient, uint16_t multiplyDivide, bool_t invert) {
   real_t reX;
 
@@ -1111,6 +1109,8 @@ TO_QSPI static const real_t * const conversionFactors[constFactorEND] = {
     [constFactorDegMil]       = const39_DegToMil,
     [constFactorDegArcsec]    = const_3600,
     [constFactorDegMrad]      = const39_DegToMrad,  /* 172 */
+    [constFactorKpaPa]        = const_KpaToPa,
+    [constFactorKwhJ]         = const_KwhToJ,
   };
 
 
@@ -1252,7 +1252,9 @@ void fnMgeuktok100M   (uint16_t multiplyDivide) {
 void fnCvtHMSHR   (uint16_t multiplyDivide) {
   if(multiplyDivide == divide) {
     fnHMStoTM(0);
-    fnToReal(0);
+    if(lastErrorCode == ERROR_NONE) {                          // a refused input stays untouched behind its error
+      fnToReal(0);
+    }
   }
   else {
     fnHRtoTM(0);
@@ -1282,7 +1284,7 @@ void fnCvtRatioDb(uint16_t tenOrTwenty) { // ten: power ratio   twenty: field ra
     return;
   }
 
-  WP34S_Log10(&reX, &reX, &ctxtReal39);
+  realLog10(&reX, &reX, &ctxtReal39);
   realMultiply(&reX, (tenOrTwenty == 10 ? const_10 : const_20), &reX, &ctxtReal39);
 
   convertRealToResultRegister(&reX, REGISTER_X, amNone);

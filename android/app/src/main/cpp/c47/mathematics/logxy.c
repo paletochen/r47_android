@@ -92,7 +92,11 @@ static void logxy(const real_t *xReal, const real_t *yReal, realContext_t *realC
       }
     }
     else {
-      WP34S_Logxy(yReal, xReal, &r.Real, realContext);
+      real_t lnX;
+
+      WP34S_Ln(yReal, &r.Real, realContext);
+      WP34S_Ln(xReal, &lnX, realContext);
+      realDivide(&r.Real, &lnX, &r.Real, realContext);
     }
     convertRealToResultRegister(&r.Real, REGISTER_X, amNone);
   }

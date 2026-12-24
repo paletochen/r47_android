@@ -86,6 +86,9 @@ static void invertCplx(void) {
  * \return void
  ***********************************************/
 void fnInvert(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicPowerOp(-1, 1, &invertReal)) {
+    return;
+  }
   const uint32_t type = getRegisterDataType(REGISTER_X);
 
   if(type == dtReal34Matrix || type == dtComplex34Matrix) {

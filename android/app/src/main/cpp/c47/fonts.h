@@ -789,4 +789,82 @@
 #define STD_SUP_DOT                   "\xae\x33"
 #define STD_SUP_COMMA                 "\xae\x34"
 
+
+//<----------- C47 astro and game glyphs ----------->
+#define STD_FULLY_DARK_MOON           "\x84\x5b"  // 045B Fully dark Moon
+#define STD_ENCRESCENT_MOON           "\x84\x5c"  // 045C Encrescent Moon
+#define STD_MOON_FIRST_WEEK           "\x84\x5d"  // 045D Moon first week
+#define STD_WAXING_GIBBOUS_MOON       "\x84\x5e"  // 045E Waxing gibbous Moon
+#define STD_MOON                      "\x84\x5f"  // 045F Fully illuminated Moon
+#define STD_WANING_GIBBOUS_MOON       "\x84\x60"  // 0460 Waning gibbous Moon
+#define STD_MOON_LAST_WEEK            "\x84\x61"  // 0461 Moon last week
+#define STD_DECRESCENT_MOON           "\x84\x62"  // 0462 Decrescent Moon
+#define STD_OCCULTATION               "\x84\x63"  // 0463 Occultation
+#define STD_PLANETARY_RINGS           "\x84\x64"  // 0464 Planetary rings
+#define STD_QUADRATURE                "\xa5\xa1"  // 25A1 Quadrature
+#define STD_COMET                     "\xa6\x04"  // 2604 Comet
+#define STD_STAR                      "\xa6\x05"  // 2605 Star
+#define STD_VARIABLE_STAR             "\xa6\x06"  // 2606 Variable star
+#define STD_ASCENDING_NODE            "\xa6\x0a"  // 260A Ascending node
+#define STD_DESCENDING_NODE           "\xa6\x0b"  // 260B Descending node
+#define STD_CONJUNCTION               "\xa6\x0c"  // 260C Conjunction
+#define STD_OPPOSITION                "\xa6\x0d"  // 260D Opposition
+#define STD_WAXING_MOON               "\xa6\x3d"  // 263D Waxing Moon
+#define STD_WANING_MOON               "\xa6\x3e"  // 263E Waning Moon
+#define STD_MERCURY                   "\xa6\x3f"  // 263F Mercury
+#define STD_VENUS                     "\xa6\x40"  // 2640 Venus
+#define STD_EARTH                     "\xa6\x41"  // 2641 Earth
+#define STD_MARS                      "\xa6\x42"  // 2642 Mars
+#define STD_JUPITER                   "\xa6\x43"  // 2643 Jupiter
+#define STD_SATURN                    "\xa6\x44"  // 2644 Saturn
+#define STD_NEPTUNE                   "\xa6\x46"  // 2646 Neptune
+#define STD_PLUTO                     "\xa6\x47"  // 2647 Pluto
+#define STD_ARIES                     "\xa6\x48"  // 2648 Aries
+#define STD_TAURUS                    "\xa6\x49"  // 2649 Taurus
+#define STD_GEMINI                    "\xa6\x4a"  // 264A Gemini
+#define STD_CANCER                    "\xa6\x4b"  // 264B Cancer
+#define STD_LEO                       "\xa6\x4c"  // 264C Leo
+#define STD_VIRGO                     "\xa6\x4d"  // 264D Virgo
+#define STD_LIBRA                     "\xa6\x4e"  // 264E Libra
+#define STD_SCORPIO                   "\xa6\x4f"  // 264F Scorpio
+#define STD_SAGITARIUS                "\xa6\x50"  // 2650 Sagittarius
+#define STD_CAPRICORN                 "\xa6\x51"  // 2651 Capricorn
+#define STD_ACQUARIUS                 "\xa6\x52"  // 2652 Aquarius
+#define STD_PISCES                    "\xa6\x53"  // 2653 Pisces
+#define STD_KING_WHITE                "\xa6\x54"  // 2654 White King
+#define STD_QUEEN_WHITE               "\xa6\x55"  // 2655 White Queen
+#define STD_ROOK_WHITE                "\xa6\x56"  // 2656 White Rook
+#define STD_BISHOP_WHITE              "\xa6\x57"  // 2657 White Bishop
+#define STD_KNIGHT_WHITE              "\xa6\x58"  // 2658 White Knight
+#define STD_PAWN_WHITE                "\xa6\x59"  // 2659 White Pawn
+#define STD_KING_BLACK                "\xa6\x5a"  // 265A Black King
+#define STD_QUEEN_BLACK               "\xa6\x5b"  // 265B Black Queen
+#define STD_ROOK_BLACK                "\xa6\x5c"  // 265C Black Rook
+#define STD_BISHOP_BLACK              "\xa6\x5d"  // 265D Black Bishop
+#define STD_KNIGHT_BLACK              "\xa6\x5e"  // 265E Black Knight
+#define STD_PAWN_BLACK                "\xa6\x5f"  // 265F Black Pawn
+#define STD_SPADE_BLACK               "\xa6\x60"  // 2660 Black Spade
+#define STD_SPADE_WHITE               "\xa6\x61"  // 2661 White Spade
+#define STD_CLUB_WHITE                "\xa6\x62"  // 2662 White Club
+#define STD_CLUB_BLACK                "\xa6\x63"  // 2663 Black Club
+#define STD_HEAR_WHITE                "\xa6\x64"  // 2664 White Heart
+#define STD_HEAR_BLACK                "\xa6\x65"  // 2665 Black Heart
+#define STD_DIAMOND_BLACK             "\xa6\x66"  // 2666 Black Diamond
+#define STD_DIAMOND_WHITE             "\xa6\x67"  // 2667 White Diamond
+#define STD_DIE_FACE_1                "\xa6\x80"  // 2680 Die Face 1
+#define STD_DIE_FACE_2                "\xa6\x81"  // 2681 Die Face 2
+#define STD_DIE_FACE_3                "\xa6\x82"  // 2682 Die Face 3
+#define STD_DIE_FACE_4                "\xa6\x83"  // 2683 Die Face 4
+#define STD_DIE_FACE_5                "\xa6\x84"  // 2684 Die Face 5
+#define STD_DIE_FACE_6                "\xa6\x85"  // 2685 Die Face 6
+#define STD_MEDIUM_WHITE_CIRCLE       "\xa6\xaa"  // 26AA Medium White Circle
+#define STD_MEDIUM_BLACK_CIRCLE       "\xa6\xab"  // 26AB Medium Black Circle
+#define STD_CERES                     "\xa6\xb3"  // 26B3 Ceres
+#define STD_DRAUGHTS_MAN_WHITE        "\xa6\xc0"  // 26C0 White Draughts Man
+#define STD_DRAUGHTS_KING_WHITE       "\xa6\xc1"  // 26C1 White Draughts King
+#define STD_DRAUGHTS_MAN_BLACK        "\xa6\xc2"  // 26C2 Black Draughts Man
+#define STD_DRAUGHTS_KING_BLACK       "\xa6\xc3"  // 26C3 Black Draughts King
+#define STD_OPHIUCHUS                 "\xa6\xce"  // 26CE Ophiuchus
+#define STD_URANUS                    "\xa6\xe2"  // 26E2 Uranus
+
 #endif // !FONTS_H

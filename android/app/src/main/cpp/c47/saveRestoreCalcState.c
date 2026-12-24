@@ -523,7 +523,12 @@ void _updateConstantsInEquations(void) {
 //#endif
 
 #define isXFN true
-static char aimBuffer1[16];       //Holds a register's 4 character type tag plus the ":MULTPI" and "p" markers textTag() appends, so 13 bytes at most.
+#if defined(OPTION_UNIT_ALGEBRA)
+  static char aimBuffer1[124];    //A unit register's tag takes its whole expression, "Real:U{kg*m/s^2}", so the unit spelling sets the size here.
+  _Static_assert(sizeof(aimBuffer1) >= sizeof("Real:U{") + UNIT_ASCII_MAX + sizeof("}"), "aimBuffer1 too small for the longest unit expression");
+#else
+  static char aimBuffer1[16];     //Holds a register's 4 character type tag plus the ":MULTPI" and "p" markers textTag() appends, so 13 bytes at most.
+#endif // OPTION_UNIT_ALGEBRA
 _Static_assert(sizeof(aimBuffer1) >= sizeof("Cplx" ":MULTPI" "p"), "aimBuffer1 too small for the longest type tag");
 
   static void UI64toString(uint64_t value, char * tmpRegisterString);
@@ -593,6 +598,16 @@ _Static_assert(sizeof(aimBuffer1) >= sizeof("Cplx" ":MULTPI" "p"), "aimBuffer1 t
         textTag(aimBuffer1, sizeof(aimBuffer1), getRegisterAngularMode(regist), 0);
         break;
       }
+
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34: {                                                       // Real:U{m*kg/s^2}; a parser without the algebra matches no tag and loads the bare number
+        real34ToString(REGISTER_REAL34_DATA(regist), tmpRegisterString);
+        strcpy(aimBuffer1, "Real:U{");
+        unitToAsciiString(REGISTER_UNIT_BLOB(regist), aimBuffer1 + strlen(aimBuffer1));
+        strcat(aimBuffer1, "}");
+        break;
+      }
+      #endif // OPTION_UNIT_ALGEBRA
 
       case dtComplex34: {
         if(dataFileMode) {
@@ -1708,6 +1723,26 @@ int64_t stringToInt64(const char *str) {
     //printf("restoreRegister:%i %s %s\n",regist, type, value);
 
     if(type[4] == ':') {
+      #if defined(OPTION_UNIT_ALGEBRA)
+      if(strncmp(type, "Real:U{", 7) == 0) {                                     // Real:U{kg*m/s^2}
+        char *closing = strchr(type + 7, '}');
+        unitBlob_t blob;
+        if(closing != NULL) {
+          *closing = 0;
+          if(unitParseAscii(type + 7, &blob) && !unitBlobIsEmpty(&blob)) {       // m/m is no unit
+            real34_t v34;
+            if(dataFileMode) {
+              dataFileCommaToPeriod(value);
+            }
+            stringToReal34(value, &v34);
+            unitMaterialize(regist, &v34, &blob);                                // a pure degree, radian or grad written as a unit value is restored tagged
+            return false;
+          }
+        }
+        type[4] = 0;                                                             // unparseable unit expression: degrade to the bare Real
+      }
+      else
+      #endif // OPTION_UNIT_ALGEBRA
       if(type[5] == 'R') {
         tag = amRadian;
       }
@@ -2095,7 +2130,7 @@ int64_t stringToInt64(const char *str) {
       while(*value != ' ' && *value != 0) {
         value++;
       }
-      if(*value == 0 || value - line < 4 || value - line > 15 || (value - line > 4 && line[4] != ':')) {
+      if(*value == 0 || value - line < 4 || value - line >= (int32_t)sizeof(aimBuffer1) || (value - line > 4 && line[4] != ':')) {
         return false;
       }
       *(value++) = 0;

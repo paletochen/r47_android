@@ -266,7 +266,9 @@ static void _storeOp(uint16_t regist, void (* const op[NUMBER_OF_DATA_TYPES_FOR_
     const uint32_t xType = getRegisterDataType(REGISTER_X);
     const uint32_t yType = getRegisterDataType(REGISTER_Y);
     const bool_t integerOnly = (xType == dtShortInteger || xType == dtLongInteger) && (yType == dtShortInteger || yType == dtLongInteger);
-    op[xType][yType]();
+    if(!unitDyadicCoreFor(op)) {
+      op[xType][yType]();
+    }
 
     copySourceRegisterToDestRegister(SAVED_REGISTER_Y, REGISTER_Y);
     if(integerOnly) {

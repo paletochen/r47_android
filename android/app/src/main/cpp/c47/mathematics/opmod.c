@@ -88,14 +88,17 @@ void fnOpMod(uint16_t mode) {
 
   switch(getRegisterDataType(REGISTER_Z)) {
     case dtLongInteger: {
+      UNIT_BLOCKS_XY();
       opModL[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)](mode);
       break;
     }
     case dtShortInteger: {
+      UNIT_BLOCKS_XY();
       opModS[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)](mode);
       break;
     }
     case dtReal34: {
+      UNIT_BLOCKS_XY();
       opModR[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)](mode);
       break;
     }

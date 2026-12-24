@@ -23,5 +23,8 @@ static void ceilCplx(void) {
  * \return void
  ***********************************************/
 void fnCeil(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicValueOp(&ceilReal)) {                                          // ceil(3.2 m) is 4 m: the value operates, the unit stays
+    return;
+  }
   processIntRealComplexMonadicFunction(&ceilReal, &ceilCplx, &integerPartNoOp, &integerPartNoOp);
 }

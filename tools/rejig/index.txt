@@ -27,3 +27,10 @@ File                                                     Changes                
 2026-08-12_TEST-menu-extensions-to-SI-logic_...          adds ANDbits, ORbits, XORbits                                    TEST-menu-extensions-to-SI-logic
 2026-10-01_units-algebra_...                             adds UBASE→, UNIT.OP, →UBASE, UVAL, CONVERT, →UNIT, UFACT,       units/algebra, davidemerson/units branches
                                                          UNIT.PFX
+
+Charset patch, not an op-table patch.
+
+2026-11-06_C47-astro-game-glyphs_rejig-trunk_62d1d72ed6.patch adds the chess, draughts, dice, planet, zodiac, star and
+Moon-phase code points to the font tables in program/charset.go. A listing using the new font glyphs then encodes with no
+undefined-character warning. It adds no op and changes no encoded byte. Its base is rejig trunk 62d1d72ed6, the current
+checkout, which is past the e801844761 the patches above name. Apply it with patch -p0 from the checkout root rpn.

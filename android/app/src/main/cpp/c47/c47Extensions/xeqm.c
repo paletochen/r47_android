@@ -49,7 +49,7 @@ void fnXSWAP (uint16_t mode) {
         }
         return;
       }
-      if(type_x == dtReal34 || type_x == dtComplex34 || type_x == dtLongInteger || type_x == dtShortInteger || type_x == dtTime || type_x == dtDate) {
+      if(type_x == dtReal34 || type_x == dtComplex34 || type_x == dtLongInteger || type_x == dtShortInteger || type_x == dtTime || type_x == dtDate || type_x == dtUnitReal34) {
         //Backup Y; Use Y as temp to add to X; Convert number in X to string; Restore Y; Leave X as string
         copySourceRegisterToDestRegister(REGISTER_Y, TEMP_REGISTER_1);              //Save Y to temp register
         char tmp[2];
@@ -57,7 +57,9 @@ void fnXSWAP (uint16_t mode) {
         int16_t len = stringByteLength(tmp) + 1;
         reallocateRegister(REGISTER_Y, dtString, TO_BLOCKS(len), amNone);           //Make blank string in Y
         xcopy(REGISTER_STRING_DATA(REGISTER_Y), tmp, len);
-        addition[type_x][getRegisterDataType(REGISTER_Y)]();                        //Convert X (number) to string in X
+        if(!unitDyadicCoreFor(addition)) {
+          addition[type_x][getRegisterDataType(REGISTER_Y)]();                      //Convert X (number) to string in X
+        }
         adjustResult(REGISTER_X, false, false, -1, -1, -1);
 
         copySourceRegisterToDestRegister(TEMP_REGISTER_1, REGISTER_Y);              //restore Y

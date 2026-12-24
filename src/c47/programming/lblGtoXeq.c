@@ -708,7 +708,24 @@ static void _putLiteral(uint8_t *literalAddress) {
       break;
       }
 
-
+      case STRING_UNIT_REAL34: {              // the number before the underscore lands in X as a plain real, the unit typed after it is attached as UENTRY does; L is not touched;
+        char *underscore;                     // a build without the algebra lands the number alone, as with a unit value from a state file
+        getStringLabelOrVariableName(literalAddress);
+        underscore = strchr(tmpStringLabelOrVariableName, '_');
+        if(underscore != NULL) {
+          *underscore = 0;
+        }
+        liftStack();
+        setSystemFlag(FLAG_ASLIFT);
+        reallocateRegister(REGISTER_X, dtReal34, 0, amNone);
+        stringToReal34(tmpStringLabelOrVariableName, REGISTER_REAL34_DATA(REGISTER_X));
+        #if defined(OPTION_UNIT_ALGEBRA)
+          if(underscore != NULL) {
+            unitAttachTyped(underscore + 1);
+          }
+        #endif // OPTION_UNIT_ALGEBRA
+        break;
+      }
 
       case STRING_ANGLE_RADIAN:
       case STRING_ANGLE_GRAD:

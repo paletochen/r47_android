@@ -24,9 +24,8 @@ static void powerRealWithParity(const real_t *y, const real_t *x, real_t *res, r
     if(integerParity >= 0) {
       isOdd = integerParity == 1;
     }
-    else if(!realIsInfinite(x)) {                        // realIsAnInteger() is true for an infinity, which is neither odd nor even
-      realDivideRemainder(x, const_2, &lny, realContext);
-      isOdd = !realIsZero(&lny);
+    else {
+      isOdd = realGetParity(x) == REAL_PARITY_ODD;
     }
     realCopyAbs(y, &lny);
     WP34S_Ln(&lny, &lny, realContext);
@@ -46,6 +45,217 @@ static void powerRealWithParity(const real_t *y, const real_t *x, real_t *res, r
 
 void PowerReal(const real_t *y, const real_t *x, real_t *res, realContext_t *realContext) {
   powerRealWithParity(y, x, res, realContext, -1);
+}
+
+
+/********************************************//**
+ * \brief Converts an exponent that is an integer of at most 9 digits to an int32_t
+ *
+ * The digits are taken from the coefficient, as decNumberPower does, with no realToInt32C47 and no comparison.
+ *
+ * \param[in]  y const real_t* the exponent
+ * \param[out] n int32_t*      y, when the result is true
+ * \return bool_t true when y is an integer of at most 9 digits
+ ***********************************************/
+static bool_t powerExponentToInt32(const real_t *y, int32_t *n) {
+  TO_QSPI static const uint16_t powersOfTen[DECDPUN] = {1, 10, 100};
+  int32_t magnitude = 0;
+
+  if(realIsZero(y)) {
+    *n = 0;
+    return true;
+  }
+  if(realIsSpecial(y) || y->digits + y->exponent > 9) {
+    return false;
+  }
+  for(int32_t position = y->digits - 1; position >= 0; position--) {
+    const int32_t digit = y->lsu[position / DECDPUN] / powersOfTen[position % DECDPUN] % 10;
+
+    if(position >= -y->exponent) {
+      magnitude = magnitude * 10 + digit;
+    }
+    else if(digit != 0) {
+      return false;
+    }
+  }
+  for(int32_t shift = y->exponent; shift > 0; shift--) {
+    magnitude *= 10;
+  }
+  *n = realIsNegative(y) ? -magnitude : magnitude;
+  return true;
+}
+
+
+/********************************************//**
+ * \brief x to the integer power n by repeated squaring
+ *
+ * \param[in]  x           const real_t*  the base, finite and not zero
+ * \param[in]  n           int32_t        the exponent, not zero
+ * \param[in]  inverse     real_t*        a working real of the context digits, for 1/x when n is negative
+ * \param[in]  accumulator real_t*        a working real of the context digits, for the powers of x
+ * \param[out] res         real_t*        x^n
+ * \param[in]  context     realContext_t* the working context, with its status cleared
+ * \param[in]  realContext realContext_t* the context of the result
+ ***********************************************/
+static void powerByRepeatedSquaring(const real_t *x, int32_t n, real_t *inverse, real_t *accumulator, real_t *res, realContext_t *context, realContext_t *realContext) {
+  const real_t *factor = x;
+  uint32_t magnitude = n < 0 ? (uint32_t)0 - (uint32_t)n : (uint32_t)n;
+  uint32_t bit = 0x80000000u;
+
+  if(n < 0) {
+    realDivide(const_1, x, inverse, context);
+    factor = inverse;
+  }
+  while((magnitude & bit) == 0) {
+    bit >>= 1;
+  }
+  realPlus(factor, accumulator, context);
+  while((bit >>= 1) != 0 && (context->status & DEC_Overflow) == 0 && !realIsZero(accumulator)) {
+    realMultiply(accumulator, accumulator, accumulator, context);
+    if(magnitude & bit) {
+      realMultiply(accumulator, factor, accumulator, context);
+    }
+  }
+  realSetPositiveSign(accumulator);
+  if(realIsNegative(x) && (n & 1) != 0) {
+    realSetNegativeSign(accumulator);
+  }
+  realContext->status |= context->status;
+  realPlus(accumulator, res, realContext);
+  if(realIsNegative(accumulator)) {
+    realSetNegativeSign(res);  // realPlus returns +0 for -0, and an odd power of a negative base that underflows is -0
+  }
+}
+
+
+/********************************************//**
+ * \brief x to the power y, for a context of any width
+ *
+ * An integer y of at most 9 digits takes repeated squaring at the context digits plus the digits of y plus 2, as decNumberPower does: an exact power comes out
+ * exact, and the Inexact status of the context reports a rounding. The working reals are on the frame up to 86 digits, the 75 digits of the widest fixed context
+ * plus the 9 digits of y plus 2, and on the heap above that. Any other y takes e^(y ln x) with ln x and the product at 10 digits above the context, the 6
+ * digits of the largest exponent of e^x and 4 guard digits, as decNumberPower does. WP34S_LnOrExp computes the logarithm up to 75 digits, so the guard digits
+ * shrink above a context of 65 digits; a wider context or a wider base takes WP34S_LnExtended. The special values are those of decNumberPower.
+ *
+ * \param[in]  x           const real_t*  the base
+ * \param[in]  y           const real_t*  the exponent
+ * \param[out] res         real_t*        x^y
+ * \param[in]  realContext realContext_t* the context of the result
+ ***********************************************/
+void realPower(const real_t *x, const real_t *y, real_t *res, realContext_t *realContext) {
+  realContext_t context = *realContext;
+  REAL_T_PTR(scratch, 86);  // ln x and y ln x, or the powers of x
+  REAL_T_PTR(inverse, 86);
+  int32_t n;
+  const bool_t isInteger = powerExponentToInt32(y, &n);
+  bool_t isOdd = isInteger && (n & 1) != 0;
+
+  if(realIsNaN(x) || realIsNaN(y)) {
+    realSetNaN(res);
+    return;
+  }
+  if(realIsInfinite(y)) {
+    if(realIsNegative(x) && !realIsZero(x)) {
+      goto invalid;
+    }
+    if(realCompareEqual(x, const_1)) {
+      realCopy(const_1, res);
+    }
+    else if(realCompareLessThan(x, const_1) == realIsNegative(y)) {
+      realSetPlusInfinity(res);
+    }
+    else {
+      realSetZero(res);
+    }
+    return;
+  }
+
+  if(realIsInfinite(x) || realIsZero(x)) {
+    if(realIsZero(y)) {
+      if(realIsZero(x)) {
+        goto invalid;
+      }
+      realCopy(const_1, res);
+      return;
+    }
+    if(!isInteger) {
+      const realParity_t exponentParity = realGetParity(y);
+
+      isOdd = exponentParity == REAL_PARITY_ODD;
+      if(realIsInfinite(x) && realIsNegative(x) && exponentParity == REAL_PARITY_NONE) {
+        goto invalid;
+      }
+    }
+    if(realIsInfinite(x) == realIsNegative(y)) {
+      realSetZero(res);
+    }
+    else {
+      realSetPlusInfinity(res);
+    }
+    if(realIsNegative(x) && isOdd) {
+      realSetNegativeSign(res);
+    }
+    return;
+  }
+
+  if(isInteger) {
+    if(n == 0) {
+      realCopy(const_1, res);
+      return;
+    }
+    context.digits += realGetExponent(y) + 3;
+    context.round = DEC_ROUND_HALF_EVEN;
+    context.status = 0;
+    if(context.digits <= 86) {
+      powerByRepeatedSquaring(x, n, inverse, scratch, res, &context, realContext);
+      return;
+    }
+    #if defined(OPTION_CUBIC_159) || defined(OPTION_EIGEN_159) || defined(OPTION_XFN_1000)
+      else {
+        REAL_T_ALLOC(wideInverse,     context.digits);
+        REAL_T_ALLOC(wideAccumulator, context.digits);
+        if(wideInverse == NULL || wideAccumulator == NULL) {
+          REAL_T_FREE(wideInverse,     context.digits);
+          REAL_T_FREE(wideAccumulator, context.digits);
+          goto invalid;
+        }
+        powerByRepeatedSquaring(x, n, wideInverse, wideAccumulator, res, &context, realContext);
+        REAL_T_FREE(wideInverse,     context.digits);
+        REAL_T_FREE(wideAccumulator, context.digits);
+        return;
+      }
+    #endif // OPTION_CUBIC_159 || OPTION_EIGEN_159 || OPTION_XFN_1000
+    goto invalid;
+  }
+
+  if(realIsNegative(x)) {
+    goto invalid;
+  }
+  if(context.digits <= 75 && realStoredDigits(x) <= 75) {
+    context.digits = min(context.digits + 10, 75);
+    WP34S_LnOrExp(x, scratch, &context, false);
+    realMultiply(scratch, y, scratch, &context);
+    realExp(scratch, res, realContext);
+    return;
+  }
+  #if defined(OPTION_CUBIC_159) || defined(OPTION_EIGEN_159) || defined(OPTION_XFN_1000)
+    else {
+      context.digits = max(context.digits, realStoredDigits(x)) + 10;
+      REAL_T_ALLOC(logarithm, context.digits);
+      if(logarithm == NULL) {
+        goto invalid;
+      }
+      WP34S_LnExtended(x, logarithm, &context);
+      realMultiply(logarithm, y, logarithm, &context);
+      realExp(logarithm, res, realContext);
+      REAL_T_FREE(logarithm, context.digits);
+      return;
+    }
+  #endif // OPTION_CUBIC_159 || OPTION_EIGEN_159 || OPTION_XFN_1000
+
+invalid:
+  realSetNaN(res);
+  realContext->status |= DEC_Invalid_operation;
 }
 
 
@@ -271,26 +481,19 @@ static void powReal(void) {
       realSetNaN(&res);
     }
     else {
-      bool_t oddIntegerExponent = false;
-      if(!realIsInfinite(&x)) {                        // ReM p.202: y^(+/-inf) follows the exponent sign alone; realIsAnInteger() is true for an infinity
-        if(integerParity >= 0) {
-          oddIntegerExponent = integerParity == 1;
-        }
-        else if(realIsAnInteger(&x)) {
-          WP34S_Mod(&x, const_2, &res, &ctxtReal39);
-          oddIntegerExponent = !realIsZero(&res);
-        }
-        else if(realIsNegative(&y)) {                  // (-inf) ^ non-integer is not a real number
-          if(getFlag(FLAG_CPXRES)) {
-            powCplx();
-            return;
-          }
-          displayCalcErrorMessage(ERROR_ARG_EXCEEDS_FUNCTION_DOMAIN, ERR_REGISTER_LINE);
-          #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-            moreInfoOnError("In function powReal:", "cannot do complex results if CPXRES is not set", NULL, NULL);
-          #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+      // integerParity is exact for a long integer of any width and is -1 for an infinity: ReM p.202, y^(+/-inf) follows the exponent sign alone.
+      const bool_t oddIntegerExponent = integerParity == 1;
+
+      if(integerParity < 0 && !realIsInfinite(&x) && realIsNegative(&y)) {  // (-inf) ^ non-integer is not a real number
+        if(getFlag(FLAG_CPXRES)) {
+          powCplx();
           return;
         }
+        displayCalcErrorMessage(ERROR_ARG_EXCEEDS_FUNCTION_DOMAIN, ERR_REGISTER_LINE);
+        #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+          moreInfoOnError("In function powReal:", "cannot do complex results if CPXRES is not set", NULL, NULL);
+        #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+        return;
       }
       if(realIsPositive(&x)) {                         // exponent > 0  ==> +/- infinity
         realSetPlusInfinity(&res);
@@ -627,5 +830,10 @@ static void powCplx(void) {
  * \return void
  ***********************************************/
 void fnPower(uint16_t unusedButMandatoryParameter) {
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(unitDispatchPower()) {
+    return;
+  }
+  #endif // OPTION_UNIT_ALGEBRA
   processIntRealComplexDyadicFunction(&powReal, &powCplx, &powShoI, &powLonI);
 }

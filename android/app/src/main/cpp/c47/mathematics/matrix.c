@@ -4396,8 +4396,8 @@ static bool_t invCpxMat(cplx_t *matrix, uint16_t n, int32_t toleranceExponent, r
             realCopy(&p, &maxVal);
           }
         }
-        WP34S_Log10(&maxVal, &p, realContext);
-        WP34S_Log10(&minVal, &q, realContext);
+        realLog10(&maxVal, &p, realContext);
+        realLog10(&minVal, &q, realContext);
         realSubtract(&p, &q, &p, realContext);
         int32ToReal(33 - displayFormatDigits, &q);
         if(realCompareLessEqual(&q, &p)) {

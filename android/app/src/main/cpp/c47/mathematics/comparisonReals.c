@@ -337,32 +337,46 @@ bool_t real34IsAnInteger(const real34_t *x) {
 
 
 
-bool_t realIsAnInteger(const real_t *x) {
-  realContext_t c = ctxtReal75;
-  c.digits = max(75, x->digits);
-  #if defined(ALLOW_159)
-    REAL_T_PTR(y, 159);
-    const int32_t k = 159;
-  #else
-    REAL_T_PTR(y, 75);
-    const int32_t k = 75;
-  #endif //ALLOW_159
-  if(c.digits > k) {
-    sprintf(errorMessage, "Exceed %" PRId32 " digits :realIsAnInteger", k);
-    displayBugScreen(errorMessage);
-  }
+/********************************************//**
+ * \brief Returns the parity of a real
+ *
+ * The coefficient keeps DECDPUN digits a unit, the lowest unit first, and the units digit is at position -exponent. The digits below it are zero for an integer.
+ *
+ * \param[in] x const real_t* the real
+ * \return realParity_t REAL_PARITY_NONE for NaN or a real that is not an integer
+ ***********************************************/
+realParity_t realGetParity(const real_t *x) {
+  int32_t units = -x->exponent;  // position of the units digit in the coefficient
+  uint32_t unit;
+
   if(realIsNaN(x)) {
-    return false;
+    return REAL_PARITY_NONE;
   }
 
   if(realIsInfinite(x)) {
-    return true;
+    return REAL_PARITY_INF;
   }
 
-  realToIntegralValue(x, y, DEC_ROUND_DOWN, &c);
-  realSubtract(x, y, y, &c);
+  if(units < 0) {
+    return REAL_PARITY_EVEN;
+  }
 
-  return realCompareEqual(y, const_0);
+  if(units >= x->digits) {
+    return realIsZero(x) ? REAL_PARITY_EVEN : REAL_PARITY_NONE;
+  }
+  for(int32_t index = 0; index < units / DECDPUN; index++) {
+    if(x->lsu[index] != 0) {
+      return REAL_PARITY_NONE;
+    }
+  }
+  unit = x->lsu[units / DECDPUN];
+  for(units %= DECDPUN; units > 0; units--) {
+    if(unit % 10 != 0) {
+      return REAL_PARITY_NONE;
+    }
+    unit /= 10;
+  }
+  return (unit & 1) != 0 ? REAL_PARITY_ODD : REAL_PARITY_EVEN;
 }
 
 

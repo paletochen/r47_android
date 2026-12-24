@@ -202,6 +202,8 @@ BINGRP,                              xxx,        _gprbin,                       
 3,                                   0,          FLAG_CPXMULT,                   xxx,             xxx,                  xxx,                    xxx,             xxx,             xxx,
 3,                                   1,          FLAG_LARGELI,                   xxx,             xxx,                  xxx,                    xxx,             xxx,             xxx,
 3,                                   0,          FLAG_PFX_ALL,                   xxx,             xxx,                  xxx,                    xxx,             xxx,             xxx,
+3,                                   0,          FLAG_UCNST,                     xxx,             xxx,                  xxx,                    xxx,             xxx,             xxx,
+3,                                   1,          FLAG_UCOMB,                     xxx,             xxx,                  xxx,                    xxx,             xxx,             xxx,
 3,                                   0,          FLAG_DREAL,                     xxx,             xxx,                  xxx,                    xxx,             xxx,             xxx,
 3,                                   1,          xxx,                            xxx,             FLAG_DREAL,           FLAG_DREAL,             xxx,             xxx,             xxx,
 3,                                   1,          FLAG_AUTOVALID,                 xxx,             FLAG_AUTOVALID,       FLAG_AUTOVALID,         FLAG_AUTOVALID,  xxx,             xxx,
@@ -1909,6 +1911,9 @@ void doFnReset(uint16_t confirmation, bool_t autoSav) {
   }
   else {
     void *memPtr;
+    #if defined(OPTION_T47REMOTE)
+      const bool_t keepRemote = getSystemFlag(FLAG_SERCON) && getSystemFlag(FLAG_T47);  // With both set, a PC drives the calculator: the reset keeps the link
+    #endif // OPTION_T47REMOTE
 
     if(ram == NULL) {
       ram = (uint32_t *)malloc(TO_BYTES(RAM_SIZE_IN_BLOCKS));
@@ -1943,8 +1948,8 @@ void doFnReset(uint16_t confirmation, bool_t autoSav) {
                                                                               // errorMessage     from    0 to (4095       )
        aimBuffer        = errorMessage + ERROR_MESSAGE_LENGTH;   // + 512     // aimBuffer        from  512 to (512  + 1024) or 1536
        nimBufferDisplay = aimBuffer + AIM_BUFFER_LENGTH;         // +1024     // nimBufferDisplay from 1536 to (1536 +  200) or 1736
-       tamBuffer        = nimBufferDisplay + NIM_BUFFER_LENGTH;  // + 200     // tamBuffer        from 1736 to (1736 +   56) or 1792
-                                          // TAM_BUFFER_LENGTH   // +  56
+       tamBuffer        = nimBufferDisplay + NIM_BUFFER_LENGTH;  // + 200     // tamBuffer        from 1736 to (1736 +   80) or 1816
+                                          // TAM_BUFFER_LENGTH   // +  80
 
        tmpStringLabelOrVariableName = tmpString + 1000;
     }
@@ -2116,6 +2121,7 @@ void doFnReset(uint16_t confirmation, bool_t autoSav) {
     menuPageNumber = 1;                              // Set default menu page number for OPENM
 
     aimBuffer[0] = 0;
+    nimNumberPart = NP_EMPTY;
     lastErrorCode = 0;
     previousErrorCode = 0;
 
@@ -2319,6 +2325,12 @@ void doFnReset(uint16_t confirmation, bool_t autoSav) {
 
     fnClearFlag(FLAG_USER);
     fnRefreshState();
+    #if defined(OPTION_T47REMOTE)
+      if(keepRemote) {
+        setSystemFlag(FLAG_SERCON);
+        setSystemFlag(FLAG_T47);
+      }
+    #endif // OPTION_T47REMOTE
     serialConsoleApply();
   }
 }
@@ -2588,8 +2600,8 @@ void fnKeysManagement(uint16_t choice) {
         Norm_Key_00.funcParam[0] = 0;
         Norm_Key_00.used = Norm_Key_00.func != kbd_std[Norm_Key_00_key].primary;
         char *funcParam = (char *)getUserKeyLabelString(Norm_Key_00_key * 6);
-        if((funcParam[0] != 0) && ((Norm_Key_00.func == -MNU_DYNAMIC)|| (Norm_Key_00.func == ITM_XEQ) || (Norm_Key_00.func == ITM_RCL)))  {
-          strcpy(Norm_Key_00.funcParam, (char *)getUserKeyLabelString(Norm_Key_00_key * 6));       // name of a user menu, program or variable assigned to the Norm key
+        if((funcParam[0] != 0) && ((Norm_Key_00.func == -MNU_DYNAMIC)|| (Norm_Key_00.func == ITM_XEQ) || (Norm_Key_00.func == ITM_RCL) || (Norm_Key_00.func == ITM_UNITOP)))  {
+          strcpy(Norm_Key_00.funcParam, (char *)getUserKeyLabelString(Norm_Key_00_key * 6));       // name of a user menu, program, variable or unit cell assigned to the Norm key
         }
         fnRefreshState();
         fnClearFlag(FLAG_USER);

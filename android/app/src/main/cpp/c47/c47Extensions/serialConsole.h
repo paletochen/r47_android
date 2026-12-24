@@ -31,7 +31,9 @@
   #define SERCON_REQUEST_CHAR 0x05       // First byte of a request from the PC, and of its answer
   #define SERCON_REQUEST_CHANNEL 3       // Channel for the requests and their answers; S.RCV and S.RCV_p also take lines from it
   #define SERCON_HELD_LINES   4          // How many non-request lines of SERCON_REQUEST_CHANNEL are kept for S.RCV and S.RCV_p while later requests are answered
-  #define SERCON_REQUEST_POLL_MS 50      // While S.CON is set and the cable is in, the wait for a key ends at least this often, to answer requests
+  #define SERCON_REQUEST_POLL_MS 50      // While S.CON is set, the cable is in and a host has the port open, the wait for a key ends at least this often, to answer requests
+  #define SERCON_IDLE_POLL_MS 1000       // While S.CON is set and the cable is in, but no host has the port open, the wait for a key ends this often, to find a host
+  #define SERCON_T47_FILE_MAX 64         // Maximum length of the file name that the T47 request I gives to the next file function, its final 0 included
 
   // The DMCP5 build defines SERCON_DMCP5: S.CON and S.MOD switch the serial console of the DMCP5 firmware, version 3.58 or newer, and dmcp.h declares the calls and
   // the names below. The simulator build defines SERCON_SIM: src/c47/c47Extensions/usbcon.c provides the same calls, over the pseudo-terminal and the TCP port of
@@ -201,13 +203,15 @@
   void serialConsoleIrByte  (uint8_t byte);
 
   /********************************************//**
-   * \brief Returns true while requests from the PC are answered: S.CON is set and the USB cable is in (SERIO_IS_ACTIVE)
+   * \brief Returns the longest wait for a key, in ms, while requests from the PC are answered, and 0 while they are not
    *
-   * The wait for a key then ends at least every SERCON_REQUEST_POLL_MS, so that serialConsoleRequestPoll() can run.
+   * S.CON set and the USB cable in (SERIO_IS_ACTIVE): SERCON_REQUEST_POLL_MS when a host has the port open (SERIO_IS_CONNECTED), otherwise SERCON_IDLE_POLL_MS, so
+   * that the first request of a host is answered within SERCON_IDLE_POLL_MS. The wait for a key then ends at least that often, and serialConsoleRequestPoll() runs.
+   * Neither wait restarts the auto-off time: an idle calculator powers off with the cable in.
    *
-   * \return bool
+   * \return uint32_t
    ***********************************************/
-  bool serialConsoleRequestWake(void);
+  uint32_t serialConsoleRequestWake(void);
 
   /********************************************//**
    * \brief Takes the requests V, X and M waiting on SERCON_REQUEST_CHANNEL, runs them, and answers each one on the same channel

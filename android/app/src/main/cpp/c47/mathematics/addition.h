@@ -72,6 +72,9 @@ void addStriShoI(void);
 void addStriReal(void);
 void addStriCplx(void);
 void addRegYStri(void);   //JM
+#if defined(OPTION_UNIT_ALGEBRA)
+void addStriUnit(void);   // Y(string) + X(unit value): the value's on-screen text appends
+#endif // OPTION_UNIT_ALGEBRA
 
 //      RegYRegX
   void addRemaLonI(void);

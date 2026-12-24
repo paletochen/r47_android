@@ -85,5 +85,14 @@ void fnChangeSign(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  #if defined(OPTION_UNIT_ALGEBRA)
+  unitBlob_t savedUnit;
+  const bool_t hadUnit = unitStripToReal(REGISTER_X, &savedUnit);              // the sign changes, the unit expression stays
+  #endif // OPTION_UNIT_ALGEBRA
   processIntRealComplexMonadicFunction(&chsReal, &chsCplx, &chsShoI, &chsLonI);
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(hadUnit) {
+    unitRewrap(REGISTER_X, &savedUnit);
+  }
+  #endif // OPTION_UNIT_ALGEBRA
 }

@@ -1429,7 +1429,7 @@
 #define ITM_SNDPRF                  1387
 #define ITM_SNDIR                   1388
 #define ITM_GET_USBMOD              1389
-#define ITM_1390                    1390 // General items / any items spare
+#define ITM_T47                     1390
 #define ITM_1391                    1391 // General items / any items spare
 #define ITM_1392                    1392 // General items / any items spare
 #define ITM_1393                    1393 // General items / any items spare
@@ -2356,9 +2356,9 @@
 #define SFL_SERCON                  2304
 #define SFL_2305                    2305
 #define SFL_2306                    2306
-#define SFL_2307                    2307
-#define SFL_2308                    2308
-#define SFL_2309                    2309
+#define SFL_T47                     2307
+#define SFL_UCNST                   2308 // System flag: the CNST constants take their SI unit
+#define SFL_UCOMB                   2309 // System flag: a unit result combines onto its named SI unit
 #define SFL_2310                    2310
 #define SFL_2311                    2311
 #define SFL_2312                    2312
@@ -2987,10 +2987,10 @@
          // It is best to only add CONV items incrementally, without re-using old available slots, to keep the tables sorted incrementally
          // Next Step: CONV step 5/6 in src/c47/items.c.
 //==============================================================================
-#define ITM_2876                    2876 // General items / any items spare (reserved: Units, kPa→Pa)
-#define ITM_2877                    2877 // General items / any items spare (reserved: Units, Pa→kPa)
-#define ITM_2878                    2878 // General items / any items spare (reserved: Units, kWh→J)
-#define ITM_2879                    2879 // General items / any items spare (reserved: Units, J→kWh)
+#define ITM_KPAtoPA                 2876
+#define ITM_PAtoKPA                 2877
+#define ITM_KWHtoJ                  2878
+#define ITM_JtoKWH                  2879
 #define ITM_MWtoDBM                 2880
 #define ITM_DBMtoMW                 2881
 #define ITM_PGMDRV                  2882
@@ -3302,38 +3302,39 @@
 #define ITM_3179                    3179 // General items / any items spare (reserved: Menus)
 #define ITM_3180                    3180 // General items / any items spare (reserved: Menus)
 
-#define ITM_3181                    3181 // General items / any items spare (reserved: Units, →SI)
-#define ITM_3182                    3182 // General items / any items spare (reserved: Units, SI→)
-#define ITM_3183                    3183 // General items / any items spare (reserved: Units, UNIT.OP)
-#define ITM_3184                    3184 // General items / any items spare (reserved: Units, UBASE)
-#define ITM_3185                    3185 // General items / any items spare (reserved: Units, UVAL)
-#define ITM_3186                    3186 // General items / any items spare (reserved: Units, CONVERT)
-#define ITM_3187                    3187 // General items / any items spare (reserved: Units, →UNIT)
-#define ITM_3188                    3188 // General items / any items spare (reserved: Units, UFACT)
-#define ITM_3189                    3189 // General items / any items spare (reserved: Units, UNIT.PFX)
-#define ITM_3190                    3190 // General items / any items spare (reserved: Units, UEXPR)
-#define ITM_3191                    3191 // General items / any items spare (reserved: Units, UNITS)
-#define ITM_3192                    3192 // General items / any items spare (reserved: Units, U:LENG)
-#define ITM_3193                    3193 // General items / any items spare (reserved: Units, U:AREA)
-#define ITM_3194                    3194 // General items / any items spare (reserved: Units, U:VOL)
-#define ITM_3195                    3195 // General items / any items spare (reserved: Units, U:MASS)
-#define ITM_3196                    3196 // General items / any items spare (reserved: Units, U:TIME)
-#define ITM_3197                    3197 // General items / any items spare (reserved: Units, U:TEMP)
-#define ITM_3198                    3198 // General items / any items spare (reserved: Units, U:PRES)
-#define ITM_3199                    3199 // General items / any items spare (reserved: Units, U:FORCE)
-#define ITM_3200                    3200 // General items / any items spare (reserved: Units, U:ENRG)
-#define ITM_3201                    3201 // General items / any items spare (reserved: Units, U:POWR)
-#define ITM_3202                    3202 // General items / any items spare (reserved: Units, U:SPD)
-#define ITM_3203                    3203 // General items / any items spare (reserved: Units, U:ANGL)
-#define ITM_3204                    3204 // General items / any items spare (reserved: Units, U:ELEC)
-#define ITM_3205                    3205 // General items / any items spare (reserved: Units, U:STRUCT)
-#define ITM_3206                    3206 // General items / any items spare (reserved: Units, U:LIGHT)
-#define ITM_3207                    3207 // General items / any items spare (reserved: Units, U:RAD)
-#define ITM_3208                    3208 // General items / any items spare (reserved: Units, U:VISC)
-#define ITM_3209                    3209 // General items / any items spare (reserved: Units, U:SI×)
-#define ITM_3210                    3210 // General items / any items spare (reserved: Units, U.FCNS)
-#define ITM_3211                    3211 // General items / any items spare (reserved: Units, U:NIM)
-#define ITM_3212                    3212 // General items / any items spare (reserved: Units)
+// The unit initiative takes slots of the reserved Units block; its two CONV pairs sit on the CONV spares 2876-2879, after the angle pairs at 2870-2875.
+#define ITM_UCOMB                   3181 // Toggle: a unit result combines onto the one coherent SI unit of its dimension
+#define ITM_UBASE_FROM              3182 // Rewrite a unit value onto the one coherent SI unit of its dimension
+#define ITM_UNITOP                  3183 // Unit attach / convert-to / divide; param = (op << 8) | masterUnits index
+#define ITM_UBASE                   3184 // Rewrite a unit value in SI base units
+#define ITM_UVAL                    3185 // Strip the unit expression, keeping the value
+#define ITM_UNITCONV                3186 // Y expressed in X's units
+#define ITM_TOUNIT                  3187 // Y takes X's unit expression
+#define ITM_UFACT                   3188 // Y as X's unit times the SI-base remainder
+#define ITM_UNITPFX                 3189 // Set or convert to an SI prefix; param = (op << 8) | prefix slot
+#define ITM_UENTRY                  3190 // Attach a typed unit expression to X; keyboard only
+#define MNU_UNITS                   3191 // The UNITS menu tree: softkey attaches, f converts to, g divides by the unit
+#define MNU_U_LENGTH                3192
+#define MNU_U_AREA                  3193
+#define MNU_U_VOLUME                3194
+#define MNU_U_MASS                  3195
+#define MNU_U_TIME                  3196
+#define MNU_U_TEMPERATURE           3197
+#define MNU_U_PRESSURE              3198
+#define MNU_U_FORCE                 3199
+#define MNU_U_ENERGY                3200
+#define MNU_U_POWER                 3201
+#define MNU_U_SPEED                 3202
+#define MNU_U_ANGLE                 3203
+#define MNU_U_ELEC                  3204
+#define MNU_U_STRUCT                3205
+#define MNU_U_LIGHT                 3206
+#define MNU_U_RADIATION             3207
+#define MNU_U_VISCOSITY             3208
+#define MNU_U_PREFIX                3209 // The SI prefixes: softkey relabels the unit in X, f converts to it
+#define MNU_U_FCNS                  3210 // The unit commands as one assignable menu
+#define MNU_NIM_UNITS               3211 // Alpha menu for the unit typed into a number in NIM
+#define ITM_UCNST                   3212 // Toggle: the CNST constants take their SI unit
 #define ITM_3213                    3213 // General items / any items spare (reserved: Units)
 #define ITM_3214                    3214 // General items / any items spare (reserved: Units)
 #define ITM_3215                    3215 // General items / any items spare (reserved: Units)
@@ -3668,7 +3669,84 @@
 #define ITM_42DDAYS                 3539 // Free42 / Time Module DDAYS
 #define ITM_42DOW                   3540 // Free42 / Time Module DOW (0=Sun…6=Sat)
 
-#define LAST_ITEM                   3541
+// C47 astro and game glyph items, reserved continuous block (itemToBeCoded until a function is coded).
+#define ITM_FULLY_DARK_MOON         3541 // 045B Fully dark Moon
+#define ITM_ENCRESCENT_MOON         3542 // 045C Encrescent Moon
+#define ITM_MOON_FIRST_WEEK         3543 // 045D Moon first week
+#define ITM_WAXING_GIBBOUS_MOON     3544 // 045E Waxing gibbous Moon
+#define ITM_MOON                    3545 // 045F Fully illuminated Moon
+#define ITM_WANING_GIBBOUS_MOON     3546 // 0460 Waning gibbous Moon
+#define ITM_MOON_LAST_WEEK          3547 // 0461 Moon last week
+#define ITM_DECRESCENT_MOON         3548 // 0462 Decrescent Moon
+#define ITM_OCCULTATION             3549 // 0463 Occultation
+#define ITM_PLANETARY_RINGS         3550 // 0464 Planetary rings
+#define ITM_QUADRATURE              3551 // 25A1 Quadrature
+#define ITM_COMET                   3552 // 2604 Comet
+#define ITM_STAR                    3553 // 2605 Star
+#define ITM_VARIABLE_STAR           3554 // 2606 Variable star
+#define ITM_ASCENDING_NODE          3555 // 260A Ascending node
+#define ITM_DESCENDING_NODE         3556 // 260B Descending node
+#define ITM_CONJUNCTION             3557 // 260C Conjunction
+#define ITM_OPPOSITION              3558 // 260D Opposition
+#define ITM_WAXING_MOON             3559 // 263D Waxing Moon
+#define ITM_WANING_MOON             3560 // 263E Waning Moon
+#define ITM_MERCURY                 3561 // 263F Mercury
+#define ITM_VENUS                   3562 // 2640 Venus
+#define ITM_EARTH                   3563 // 2641 Earth
+#define ITM_MARS                    3564 // 2642 Mars
+#define ITM_JUPITER                 3565 // 2643 Jupiter
+#define ITM_SATURN                  3566 // 2644 Saturn
+#define ITM_NEPTUNE                 3567 // 2646 Neptune
+#define ITM_PLUTO                   3568 // 2647 Pluto
+#define ITM_ARIES                   3569 // 2648 Aries
+#define ITM_TAURUS                  3570 // 2649 Taurus
+#define ITM_GEMINI                  3571 // 264A Gemini
+#define ITM_CANCER                  3572 // 264B Cancer
+#define ITM_LEO                     3573 // 264C Leo
+#define ITM_VIRGO                   3574 // 264D Virgo
+#define ITM_LIBRA                   3575 // 264E Libra
+#define ITM_SCORPIO                 3576 // 264F Scorpio
+#define ITM_SAGITARIUS              3577 // 2650 Sagittarius
+#define ITM_CAPRICORN               3578 // 2651 Capricorn
+#define ITM_ACQUARIUS               3579 // 2652 Aquarius
+#define ITM_PISCES                  3580 // 2653 Pisces
+#define ITM_KING_WHITE              3581 // 2654 White King
+#define ITM_QUEEN_WHITE             3582 // 2655 White Queen
+#define ITM_ROOK_WHITE              3583 // 2656 White Rook
+#define ITM_BISHOP_WHITE            3584 // 2657 White Bishop
+#define ITM_KNIGHT_WHITE            3585 // 2658 White Knight
+#define ITM_PAWN_WHITE              3586 // 2659 White Pawn
+#define ITM_KING_BLACK              3587 // 265A Black King
+#define ITM_QUEEN_BLACK             3588 // 265B Black Queen
+#define ITM_ROOK_BLACK              3589 // 265C Black Rook
+#define ITM_BISHOP_BLACK            3590 // 265D Black Bishop
+#define ITM_KNIGHT_BLACK            3591 // 265E Black Knight
+#define ITM_PAWN_BLACK              3592 // 265F Black Pawn
+#define ITM_SPADE_BLACK             3593 // 2660 Black Spade
+#define ITM_SPADE_WHITE             3594 // 2661 White Spade
+#define ITM_CLUB_WHITE              3595 // 2662 White Club
+#define ITM_CLUB_BLACK              3596 // 2663 Black Club
+#define ITM_HEAR_WHITE              3597 // 2664 White Heart
+#define ITM_HEAR_BLACK              3598 // 2665 Black Heart
+#define ITM_DIAMOND_BLACK           3599 // 2666 Black Diamond
+#define ITM_DIAMOND_WHITE           3600 // 2667 White Diamond
+#define ITM_DIE_FACE_1              3601 // 2680 Die Face 1
+#define ITM_DIE_FACE_2              3602 // 2681 Die Face 2
+#define ITM_DIE_FACE_3              3603 // 2682 Die Face 3
+#define ITM_DIE_FACE_4              3604 // 2683 Die Face 4
+#define ITM_DIE_FACE_5              3605 // 2684 Die Face 5
+#define ITM_DIE_FACE_6              3606 // 2685 Die Face 6
+#define ITM_MEDIUM_WHITE_CIRCLE     3607 // 26AA Medium White Circle
+#define ITM_MEDIUM_BLACK_CIRCLE     3608 // 26AB Medium Black Circle
+#define ITM_CERES                   3609 // 26B3 Ceres
+#define ITM_DRAUGHTS_MAN_WHITE      3610 // 26C0 White Draughts Man
+#define ITM_DRAUGHTS_KING_WHITE     3611 // 26C1 White Draughts King
+#define ITM_DRAUGHTS_MAN_BLACK      3612 // 26C2 Black Draughts Man
+#define ITM_DRAUGHTS_KING_BLACK     3613 // 26C3 Black Draughts King
+#define ITM_OPHIUCHUS               3614 // 26CE Ophiuchus
+#define ITM_URANUS                  3615 // 26E2 Uranus
+
+#define LAST_ITEM                   3616
 
 #define SCREENDUMP                  9875 // Used to signal screen dump operated (not to be confused with SNAP)
 #define NOPARAM                     9876 // Item for function who don't need an item

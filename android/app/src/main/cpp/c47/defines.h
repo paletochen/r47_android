@@ -86,6 +86,8 @@
 #define OPTION_STRUCTURED_PGM          //                   // STRUCT: IF/ELSE/ENDIF, DO/WHILE/ENDDO, FOR/NEXT, REPEAT/UNTIL; 63 nesting levels, 18 FOR loops, 255 numbers
 #define OPTION_EEX_PREFIX              //                   // EEX SI prefix menu on the EEX key in NIM, and the centi deci deca hecto items
 #define OPTION_SERCON                  //                   // USB menu: S.CON system flag, S.MOD, S.MOD#, S.SEND, S.RCV, S.SENDb, S.SENDp, S.RCVp, →LCD, →KEY, →PRT, →IR: the serial console, and the requests V, X and M from the PC on channel 3
+#define OPTION_T47REMOTE               //                   // T47 system flag: a t47 script on the PC controls the calculator through requests on serial console channel 3
+#define OPTION_UNIT_ALGEBRA            //                   // Unit algebra: values with unit expressions (dtUnitReal34), the UNITS menus and their commands
 
 #undef  OPTION_VECTOR_EDIT  //NOT AN OPTION. TEST, TO REMOVE, TO PHASE OUT. Enable vector editing in matrix editor: to be removed altogether?
 
@@ -148,6 +150,7 @@
       #undef  OPTION_TVM_AMORT         //             // Use additional AMORT in tvm
       #undef  OPTION_VECTOR            //  10k ? bytes// Vector
       #undef  OPTION_ELEC              //  2k ?  bytes// ELEC functions
+      #undef  OPTION_UNIT_ALGEBRA      //       bytes // Unit algebra: values with unit expressions (dtUnitReal34), the UNITS menus and their commands
 
            // DECNUMBER_FASTMUL        // manually include or exclude this option in the Makefile, DECNUMBER_FASTMUL
   #endif // !TWO_FILE_PGM && !NEW_HW
@@ -229,7 +232,7 @@
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑ 22096 bytes // (1) Without Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
     #define OPTION_DIST_B                // ☑ 16648 bytes // (2) Without Cauch, chi2, Expon, Weibl, Logis, t: 24 items, submenus CAUCH CHI2 EXPON WEIBL LOGIS T; +DIST_C
-    #define OPTION_DIST_C                // ☑ 17272 bytes // (3) Without F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
+    #define OPTION_DIST_C                // ☑  9568 bytes // (3) Without F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
     #define OPTION_DIST_D                // ☑  3256 bytes // (4) Without GEV, Prto, Prto2, Unfm, DisU: 20 items, submenus GEV PARETO UNIFORM DISUNIFORM
             #undef  OPTION_TVM_FORMULAS  // ☑  2744 bytes // Use TVM analytical formulas where possible
             #undef  OPTION_TVM_NEWTON    // ☑  2128 bytes // Use TVM additional newton raphson in the brent solver for tvm where possible
@@ -248,7 +251,7 @@
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑  9264 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
     #define OPTION_DIST_B                // ☑  7080 bytes // Without (2) Cauch, chi2, Expon, Weibl, Logis, t: 24 items, submenus CAUCH CHI2 EXPON WEIBL LOGIS T; +DIST_C
-            #undef  OPTION_DIST_C        // ✓ 17336 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
+            #undef  OPTION_DIST_C        // ✓  9624 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
             #undef  OPTION_DIST_D        // ✓  3280 bytes // Without (4) GEV, Prto, Prto2, Unfm, DisU: 20 items, submenus GEV PARETO UNIFORM DISUNIFORM
             #undef  OPTION_TVM_FORMULAS  // ✓  2744 bytes // Use TVM analytical formulas where possible
             #undef  OPTION_TVM_NEWTON    // ✓  2032 bytes // Use TVM additional newton raphson in the brent solver for tvm where possible
@@ -267,7 +270,7 @@
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑  2200 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
             #undef  OPTION_DIST_B        // ✓  7136 bytes // Without (2) Cauch, chi2, Expon, Weibl, Logis, t: 24 items, submenus CAUCH CHI2 EXPON WEIBL LOGIS T; +DIST_C
-            #undef  OPTION_DIST_C        // ✓ 17336 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
+            #undef  OPTION_DIST_C        // ✓  9624 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
             #undef  OPTION_DIST_D        // ✓  3280 bytes // Without (4) GEV, Prto, Prto2, Unfm, DisU: 20 items, submenus GEV PARETO UNIFORM DISUNIFORM
     #define OPTION_TVM_FORMULAS          // ☑  2744 bytes // Use TVM analytical formulas where possible
     #define OPTION_TVM_NEWTON            // ☑  2088 bytes // Use TVM additional newton raphson in the brent solver for tvm where possible
@@ -291,7 +294,7 @@
             #undef  OPTION_DISTRIBUTIONS // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
             #undef  OPTION_DIST_NORMAL   // ✓  2000 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
             #undef  OPTION_DIST_B        // ✓  7136 bytes // Without (2) Cauch, chi2, Expon, Weibl, Logis, t: 24 items, submenus CAUCH CHI2 EXPON WEIBL LOGIS T; +DIST_C
-            #undef  OPTION_DIST_C        // ✓ 17336 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
+            #undef  OPTION_DIST_C        // ✓  9624 bytes // Without (3) F, Binom, NBin, Hyper, Poiss, Geom: 24 items, submenus F BINOM HYPER POISS GEOM
             #undef  OPTION_DIST_D        // ✓  3280 bytes // Without (4) GEV, Prto, Prto2, Unfm, DisU: 20 items, submenus GEV PARETO UNIFORM DISUNIFORM
             #undef  OPTION_TVM_FORMULAS  // ✓  2744 bytes // Use TVM analytical formulas where possible
             #undef  OPTION_TVM_NEWTON    // ✓  2032 bytes // Use TVM additional newton raphson in the brent solver for tvm where possible
@@ -320,10 +323,11 @@
     #define OPTION_HP35                  // ✓    88 bytes // Without config file activations only. Not complete removal
     #define OPTION_DEVPROFILES           // ✓   360 bytes // Without any dev profile shortcuts, and no JM, RJ & HP35
     #define OPTION_SERCON                // ✓   600 bytes // USB menu, S.CON, S.MOD, S.MOD#, S.SEND, S.RCV, S.SENDb, S.SENDp, S.RCVp, →LCD, →KEY, →PRT, →IR: DMCP5 serial console. Package 4 has no console, so the five send and receive functions show an I/O error
+    #define OPTION_T47REMOTE             // ✓     0 bytes // T47 flag and the requests of t47 --remote on channel 3. Package 4 has no console, so nothing is compiled
             #undef  OPTION_SAMPLEPGMS    // ✓   200 bytes // All hardware without Load programming sample programs testPgms
     #define OPTION_STOPWATCH             // ✓  1432 bytes // Without STOPW
-    #define OPTION_EDIT_X                // ✓  1560 bytes // Without number editing in X-register. Not complete EDIT removal.
-    #define OPTION_EDIT_PEM              // ✓  1368 bytes // Without number and function parameter editing in PEM. Not complete EDIT removal.
+    #define OPTION_EDIT_X                // ✓  3240 bytes // Without number editing in X-register. Not complete EDIT removal.
+    #define OPTION_EDIT_PEM              // ✓  1808 bytes // Without number and function parameter editing in PEM. Not complete EDIT removal.
     #define OPTION_LONGPRESS_CFG         // ✓  1248 bytes // Logic for longpress assignment to the f/g key
     #define OPTION_INFSUMS               // ✓   376 bytes // Infinity sum with the early stop; the plain programmable sum and product stay
     #define OPTION_EML                   // ✓   368 bytes // EML: e^Y - Ln X, the universal function
@@ -340,6 +344,7 @@
             #undef  OPTION_VECTOR        // ✓ 13672 bytes // Vector 12952 saving if ELEC is not in; 9568 saving if ELEC is in
             #undef  OPTION_ALGDEP        // ✓  3896 bytes // Without x->POLY, V->SUM=0 algebraic number identification
             #undef  OPTION_MX_SHOW       // ✓  5408 bytes // Matrix SHOW off: 9 rows not 11, no rolled out [[...] [...]], vector on one line, 15 digits not 34, ALL not user format, no per line SIG
+            #undef  OPTION_UNIT_ALGEBRA  // ✓ 16696 bytes // Unit algebra: values with unit expressions (dtUnitReal34), the UNITS menus and their commands
     #define OPTION_DATAFILE              // ✓  2112 bytes // Without register/variable .d47 export & import
 
    // DECNUMBER_FASTMUL        // manually include or exclude this option in the Makefile, DECNUMBER_FASTMUL
@@ -349,6 +354,9 @@
 // OPTION_FACTOR (factorisation) requires OPTION_PRIME (it prime-tests its candidate factors): never leave FACTOR on without PRIME
 #if !defined(OPTION_PRIME)
   #undef OPTION_FACTOR
+#endif
+#if !defined(OPTION_SERCON)
+  #undef OPTION_T47REMOTE // T47 answers on the serial console
 #endif
 
 // OPTION_ATEXT_FONTS (GRFNT) selects the font ATEXT displays with, and is undefined without OPTION_ATEXT
@@ -394,11 +402,11 @@
 #endif // OPTION_DIST_B
 
 #if defined(OPTION_DIST_C)       // one knot, shared discrete solvers
-  #define OPTION_DIST_BINOM      // 17272 bytes for the six of group 3 together. None of them comes out on its own: WP34S_Qf_Newton in f.c and
-  #define OPTION_DIST_F          //       WP34S_qf_discrete_final in geometric.c are shared solvers: the first calls the density and the distribution of binomial and
-  #define OPTION_DIST_GEOM       //       negative binomial by name, the second the distribution of each discrete one, and f.c and negBinom.c call each other.
-  #define OPTION_DIST_HYPER      //       Splitting group 3 means giving those two solvers the density and the distribution as arguments, which is a code change and
-  #define OPTION_DIST_NBIN       //       not an option change.
+  #define OPTION_DIST_BINOM      // 17008 bytes for the six of group 3 together. None of them comes out on its own: WP34S_Qf_Newton in f.c and
+  #define OPTION_DIST_F          //       WP34S_qf_discrete_final in geometric.c are shared solvers that call the density and the distribution of
+  #define OPTION_DIST_GEOM       //       each one by name, and f.c and negBinom.c call each other. Splitting group 3 means giving those two
+  #define OPTION_DIST_HYPER      //       solvers the density and the distribution as arguments, which is a code change and not an option change.
+  #define OPTION_DIST_NBIN       //
   #define OPTION_DIST_POISS      //
 #endif // OPTION_DIST_C
 
@@ -429,7 +437,7 @@
   #undef OPTION_DIST_GEOM
 #endif // !OPTION_DIST_F || !OPTION_DIST_NBIN
 
-#if !defined(OPTION_DIST_HYPER) || !defined(OPTION_DIST_POISS) || !defined(OPTION_DIST_BINOM) || !defined(OPTION_DIST_GEOM)  // the solvers name the five discrete ones
+#if !defined(OPTION_DIST_HYPER) || !defined(OPTION_DIST_POISS) || !defined(OPTION_DIST_BINOM) || !defined(OPTION_DIST_GEOM)  // the solvers name all six
   #undef OPTION_DIST_HYPER
   #undef OPTION_DIST_POISS
   #undef OPTION_DIST_BINOM
@@ -870,7 +878,9 @@
 #define NUMBER_OF_STANDARD_FONT_LINES_PER_SCREEN   8 // Used in the font browser application
 
 #define AIM_BUFFER_LENGTH                       1024 // WP=199 double byte glyphs + trailing 0 + 1 byte to round up to a 4 byte boundary; JM increase from WP43 to 512*2 so as to exceed the 508*2+extras;
-#define TAM_BUFFER_LENGTH                         56 // Longest TAM prompt is ASSIGN of a conversion with a quoted key name, worst case 55 bytes:
+#define UNIT_ENTRY_MAX_GLYPHS                     32 // The unit expression UENTRY takes, which is what the prompt line has room for
+#define TAM_BUFFER_LENGTH                         80 // Longest TAM prompt is UENTRY: "UENTRY " 7 + quotes 2+2 + 32 double byte glyphs 64 + cursor 2 + trailing 0 = 78.
+                                                     // The next is ASSIGN of a conversion with a quoted key name, worst case 55 bytes:
                                                      // "ASSIGN " 7 + name 26 + " " 1 + quotes 2+2 + 7 double byte glyphs 14 + cursor 2 + trailing 0 = 55.
                                                      // Widest name kWh/100km STD_RIGHT_ARROW kWh/100mi: 20 bytes, 26 after compressBinary() expands 100k and 100m.
 #define NIM_BUFFER_LENGTH                        200 // TODO: find the exact maximum needed
@@ -962,7 +972,9 @@
 #define ERROR_INVALID_COUNTER_REGISTER            73
 #define ERROR_STEP_OF_ZERO                        74
 #define ERROR_NOT_INITIALIZED                     75
-#define LAST_ERROR_MESSAGE                        75
+#define ERROR_MULTIPLE_SOLUTIONS                  76
+#define ERROR_INVALID_UNIT                        77
+#define LAST_ERROR_MESSAGE                        77
 
 //Status output messages for time consuming tasks, to keep user informed
 #define LOADING_STATE_FILE                       100
@@ -1167,8 +1179,11 @@
 #define FLAG_LINK                             0x8075 //54
 #define FLAG_GRFRHS                           0x8076 //55
 #define FLAG_SERCON                           0x8077 //56
+#define FLAG_T47                              0x8078 //57
+#define FLAG_UCNST                            0x8079 //58 the CNST constants take their SI unit
+#define FLAG_UCOMB                            0x807A //59 a unit result combines onto the one coherent SI unit of its dimension
 
-#define NUMBER_OF_SYSTEM_FLAGS                 64+56 // We can have a maximum of 128 system flags
+#define NUMBER_OF_SYSTEM_FLAGS                 64+59 // We can have a maximum of 128 system flags
 
                                                      // only used as bit count for setting change detection
 #define SETTING_AMODE                         0x0080 // current angle mode
@@ -1214,12 +1229,12 @@
 #define X_OFFSET_LETTER                            3 //JM original GUI legacy
 #define Y_OFFSET_Aim                              25 //JM original GUI legacy
 
-#define DELTA_KEYS_X                              78 // Horizontal key step in pixel (row of 6 keys)
-#define DELTA_KEYS_Y                              74 // Vertical key step in pixel
-#define KEY_WIDTH_1                               47 // Width of small keys (STO, RCL, ...)
-#define KEY_WIDTH_2                               56 // Width of large keys (1, 2, 3, ...)
-#define LARGE_KEY_SPACING_1                       18 // Spacing 1st large key --> 7, 4, 1 and 0
-#define LARGE_KEY_SPACING_2                       17 // Spacing next large keys --> 8, 9, ÷, 5, 6, …
+  #define DELTA_KEYS_X                              78 // Horizontal key step in pixel (row of 6 keys)
+  #define DELTA_KEYS_Y                              74 // Vertical key step in pixel
+  #define KEY_WIDTH_1                               47 // Width of small keys (STO, RCL, ...)
+  #define KEY_WIDTH_2                               56 // Width of large keys (1, 2, 3, ...)
+  #define LARGE_KEY_SPACING_1                       18 // Spacing 1st large key --> 7, 4, 1 and 0
+  #define LARGE_KEY_SPACING_2                       17 // Spacing next large keys --> 8, 9, ÷, 5, 6, …
 
 #define X_LEFT_PORTRAIT                           45 // Horizontal offset for a portrait calculator
 #define X_LEFT_LANDSCAPE                         544 // Horizontal offset for a landscape calculator
@@ -1940,6 +1955,9 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 #define NP_HP32SII_DENOMINATOR                    10 // Denominator of the fraction (HP32SII mode)
 #define NP_COMPLEX_FRACTION_DENOMINATOR           11 // Denominator of the complex imaginary part fraction
 #define NP_COMPLEX_HP32SII_DENOMINATOR            12 // Denominator of the complex imaginary part fraction (HP32SII mode)
+#define NP_INT_UNIT                               13 // Unit expression attached to a long integer
+#define NP_REAL_FLOAT_UNIT                        14 // Unit expression attached to the decimal part of the real
+#define NP_REAL_EXPONENT_UNIT                     15 // Unit expression attached to the exponent part of the real
 
 // Temporary information
 #define TI_NO_INFO                                 0
@@ -2274,7 +2292,7 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 
 #define MAX_STRING_BYTE_LENGTH                  1020 // a string register's byte limit: 1019 bytes stored plus a terminator, which the editor buffer and the equation store both take
 #define UTF8_STRING_LENGTH   (MAX_STRING_BYTE_LENGTH * 3 / 2 + 1) // a string register as UTF-8: an internal two-byte glyph takes up to three bytes
-#define NUMBER_OF_GLYPH_ROWS                     291 //Used in the font browser application
+#define NUMBER_OF_GLYPH_ROWS                     328 //Used in the font browser application
 
 #define YY_OFF                                     2 // 2 is off and gets transferred to bit 15 (32768 + YY)
 #define YY_TRACKING                                1 // 1 gets transferred to bit 14 (16384 + YY)
@@ -2337,6 +2355,7 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 #define STRING_ANGLE_DEGREE                       20
 #define STRING_ANGLE_DMS                          21
 #define STRING_ANGLE_MULTPI                       22
+#define STRING_UNIT_REAL34                        23
 
 // OP parameter type
 #define PARAM_DECLARE_LABEL                        1
@@ -2419,6 +2438,7 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 
 #define ASSIGN_NAMED_VARIABLES                 10000
 #define ASSIGN_LABELS                          12000
+#define ASSIGN_UNITS                           20000   // + ((op << 8) | masterUnits index): a captured UNITS cell, spans 20000..20767, above the last label (16955)
 #define ASSIGN_RESERVED_VARIABLES                  (ASSIGN_NAMED_VARIABLES + FIRST_RESERVED_VARIABLE - FIRST_NAMED_VARIABLE)
 #define ASSIGN_USER_MENU                     (-10000)
 #define ASSIGN_CLEAR                         (-32768)

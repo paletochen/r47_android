@@ -1,4 +1,4 @@
-.PHONY: all clean sim test test_asan dmcp dmcpr47 dmcp5 dmcp5r47 docs testPgms both_asan dist_windows dist_macos dist_linux dist_dmcp dist_dmcpr47 dist_dmcp5 dist_dmcp5r47 repeattest simc47 simr47 t47 benchbin bench
+.PHONY: all clean sim test test_asan dmcp dmcpr47 dmcp5 dmcp5r47 docs testPgms both_asan dist_windows dist_macos dist_linux dist_dmcp dist_dmcpr47 dist_dmcp5 dist_dmcp5r47 repeattest simc47 simr47 t47 benchbin bench c47test r47test
 
 all: sim
 both: sim simr47
@@ -48,7 +48,7 @@ clean: $(GMP_MESON_BUILD)
 	rm -rf c47-windows* c47-macos* c47-linux* c47-dmcp* r47-dmcp*
 	rm -rf build build.sim build.sim.t47 build.dmcp build.dmcp.* build.dmcp5 build.rel build.rel.debug
 	rm -rf res/testPgms/ALLPGMS
-	rm -f src/generated/*.c src/generated/constantPointers.h src/generated/softmenuCatalogs.h
+	rm -f src/generated/*.c src/generated/constantPointers.h src/generated/softmenuCatalogs.h src/generated/unitTableIndices.h
 	rm -f src_files_stamp testPgms_stamp
 
 build.sim:
@@ -123,6 +123,7 @@ sim: $(BUILD_PC)
 	install -C $(BUILD_PC)/src/generateConstants/constantPointers.c src/generated/
 	install -C $(BUILD_PC)/src/generateConstants/constantPointers2.c src/generated/
 	install -C $(BUILD_PC)/src/ttf2RasterFonts/rasterFontsData.c src/generated/
+	install -C $(BUILD_PC)/src/c47/unitTableIndices.h src/generated/
 
 simc47: sim
 
@@ -135,6 +136,7 @@ simr47: $(BUILD_PC)
 	install -C $(BUILD_PC)/src/generateConstants/constantPointers.c src/generated/
 	install -C $(BUILD_PC)/src/generateConstants/constantPointers2.c src/generated/
 	install -C $(BUILD_PC)/src/ttf2RasterFonts/rasterFontsData.c src/generated/
+	install -C $(BUILD_PC)/src/c47/unitTableIndices.h src/generated/
 
 ifeq ($(MAKECMDGOALS),t47)
 t47: simr47
@@ -409,3 +411,13 @@ dist_dmcp_pkgs_small:
 # this syntax is only needed, if target is not one of dist_dmcp_pkgs_* pre-defined targets
 dist_dmcp:
 	$(MAKE) PKG=$(DMCP_PACKAGE) dist_dmcp_pkg$(DMCP_PACKAGE)
+
+# hwSuite: run the old-style testSuite files listed in src/hwSuite/tests/testSuiteList.txt against a calculator over t47 --remote --hwtest.
+# HWTEST_PORT is the calculator's serial device; override it on the command line. The driver model must match the target: c47test for a C47, r47test for an R47.
+HWTEST_PORT ?= /dev/cu.usbmodemX0B06P0MH70P1
+c47test:
+	$(MAKE) simc47 t47
+	./t47 --remote $(HWTEST_PORT) --hwtest
+r47test:
+	$(MAKE) simr47 t47
+	./t47 --remote $(HWTEST_PORT) --hwtest

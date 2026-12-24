@@ -53,6 +53,7 @@ void fnIDiv(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  UNIT_BLOCKS_XY();
   idiv[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
 
   adjustResult(REGISTER_X, true, false, REGISTER_X, REGISTER_Y, -1);

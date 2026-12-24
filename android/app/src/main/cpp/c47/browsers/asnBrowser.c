@@ -90,14 +90,14 @@
         Name[0]=0;
       }
       if(Norm_Key_00_used) {
-         if((Norm_Key_00.funcParam[0] != 0) && ((Norm_Key_00.func == -MNU_DYNAMIC)|| (Norm_Key_00.func == ITM_XEQ) || (Norm_Key_00.func == ITM_RCL)))  {
-          strcpy(Name, (char *)&Norm_Key_00.funcParam);       // name of a user menu, program or variable assigned to the Norm key
+         if((Norm_Key_00.funcParam[0] != 0) && ((Norm_Key_00.func == -MNU_DYNAMIC)|| (Norm_Key_00.func == ITM_XEQ) || (Norm_Key_00.func == ITM_RCL) || (Norm_Key_00.func == ITM_UNITOP)))  {
+          strcpy(Name, (char *)&Norm_Key_00.funcParam);       // name of a user menu, program, variable or unit cell assigned to the Norm key
         }
       }
       else {
         char *funcParam = (char *)getUserKeyLabelString(key * 6 + (page-1));
-        if((funcParam[0] != 0) && ((strcmp(Name, "DYNMNU") == 0) || (strcmp(Name, "XEQ") == 0) || (strcmp(Name, "RCL") == 0)))  {
-          strcpy(Name, (char *)getUserKeyLabelString(key * 6 + (page-1)));       // name of a user menu, program or variable assigned to a key
+        if((funcParam[0] != 0) && ((strcmp(Name, "DYNMNU") == 0) || (strcmp(Name, "XEQ") == 0) || (strcmp(Name, "RCL") == 0) || (strcmp(Name, "UNIT.OP") == 0)))  {
+          strcpy(Name, (char *)getUserKeyLabelString(key * 6 + (page-1)));       // name of a user menu, program, variable or unit cell assigned to a key
         }
       }
 

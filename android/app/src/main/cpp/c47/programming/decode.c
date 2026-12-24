@@ -369,7 +369,17 @@ uint8_t  opParam   = *(uint8_t *)(paramAddress++);
         else {
           if(opCode == ITM_PNORM && (opParam * 256) + *(paramAddress) == pNorm_inf_RNORM) {
             sprintf(tmpString, "%s %s", op, STD_INFINITY "\0");
-          } else {
+          }
+          #if defined(OPTION_UNIT_ALGEBRA)
+          else if(opCode == ITM_UNITOP && opParam <= UNIT_OP_DIVIDE && *(paramAddress) < numMasterUnits()) {
+            const char *opMark = opParam == UNIT_OP_CONVERT ? STD_RIGHT_ARROW : opParam == UNIT_OP_DIVIDE ? "/" : STD_CROSS;  // the high byte is the operation, the low the unit
+            sprintf(tmpString, "%s %s%s", op, opMark, masterUnits[*(paramAddress)].symbol);
+          }
+          else if(opCode == ITM_UNITPFX && opParam <= UNIT_PFX_CONVERT && *(paramAddress) <= numUnitPrefixes()) {
+            sprintf(tmpString, "%s %s%s", op, opParam == UNIT_PFX_CONVERT ? STD_RIGHT_ARROW : STD_CROSS, unitPrefixLabelOfSlot(*(paramAddress)));
+          }
+          #endif // OPTION_UNIT_ALGEBRA
+          else {
             sprintf(tmpString, "%s %u", op, (opParam * 256) + *(paramAddress));
           }
         }
@@ -655,6 +665,20 @@ static void decodeLiteral(uint8_t *literalAddress) {
     case STRING_REAL34: {
       getStringLabelOrVariableName(literalAddress);
       _decodeNumeral(tmpString, tmpStringLabelOrVariableName, false, NULL, NULL);
+      break;
+    }
+
+    case STRING_UNIT_REAL34: {                                                  // the number, then the unit part as typed behind its underscore; listed on every build
+      getStringLabelOrVariableName(literalAddress);
+      char *underscore = strchr(tmpStringLabelOrVariableName, '_');
+      if(underscore != NULL) {
+        *underscore = 0;
+      }
+      _decodeNumeral(tmpString, tmpStringLabelOrVariableName, false, NULL, NULL);
+      if(underscore != NULL) {
+        *underscore = '_';
+        strcat(tmpString, underscore);
+      }
       break;
     }
 

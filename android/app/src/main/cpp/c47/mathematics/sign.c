@@ -56,5 +56,8 @@ static void signReal(void) {
  * \return void
  ***********************************************/
 void fnSign(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicValueOp(&signReal)) {                                          // the sign of a unit value is dimensionless: no rewrap happens
+    return;                                                                    // because the result is a long integer
+  }
   processIntRealComplexMonadicFunction(&signReal, &unitVectorCplx, &signShoI, &signLonI);
 }

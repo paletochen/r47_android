@@ -170,9 +170,10 @@
   void fn42DDays               (uint16_t unusedButMandatoryParameter);
   void fn42Dow                 (uint16_t unusedButMandatoryParameter);
 
-  #if defined(TESTSUITE_BUILD)
-    extern bool_t testClockFrozen;                 // true only inside fnSNAP, so a stored capture hash does not move with the calendar
-  #endif // TESTSUITE_BUILD
+  #if defined(PC_BUILD)
+    extern bool_t testClockFrozen;                 // fnSNAP in the test build, or a script's freezeclock, fixes the rendered date so a stored capture reproduces on any day
+    void freezeTestClock(uint32_t year, uint32_t month, uint32_t day);
+  #endif // PC_BUILD
 
   /********************************************//**
    * \brief Gets the system date

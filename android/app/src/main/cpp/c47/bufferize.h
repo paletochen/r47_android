@@ -50,5 +50,16 @@
   #endif // OPTION_DRG_CFG
   void    closeAim                 (void);
   void    nimBufferToDisplayBuffer (const char *buffer, char *displayBuffer);
+  #if defined(OPTION_UNIT_ALGEBRA)
+    extern int16_t nimUnitLengthWhenPressed;  // the length of aimBuffer as the key was pressed: a long press takes back what the press typed, which can be nothing
+    bool_t  inNimUnitPart          (void);
+    bool_t  nimUnitPartValid       (void);
+    bool_t  nimUnitPartChar        (int16_t item);
+    int16_t posUnderscore          (const char *buffer);
+    void    nimUnitTrimExponent    (void);
+    void    nimUnitMenusPop        (void);
+  #else
+    #define inNimUnitPart()        false                                        // without the algebra a number has no unit part, and the tests fold away
+  #endif // OPTION_UNIT_ALGEBRA
   bool_t  checkShortIntegerDigits  (char *buffer);
 #endif // !BUFFERIZE_H

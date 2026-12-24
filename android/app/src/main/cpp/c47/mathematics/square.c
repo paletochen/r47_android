@@ -100,5 +100,8 @@ static void squareCplx(void) {
  * \return void
  ***********************************************/
 void fnSquare(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicPowerOp(2, 1, &squareReal)) {
+    return;
+  }
   processIntRealComplexMonadicFunction(&squareReal, &squareCplx, &squareShoI, &squareLonI);
 }

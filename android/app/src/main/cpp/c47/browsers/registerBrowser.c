@@ -22,6 +22,21 @@
         break;
       }
 
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34: {
+        if(showContent) {
+          char unitSuffix[160];
+          unitSuffix[0] = '_';
+          unitToDisplayString(REGISTER_UNIT_BLOB(regist), unitSuffix + 1);
+          unitValueToDisplayString(REGISTER_REAL34_DATA(regist), REGISTER_UNIT_BLOB(regist), tmpString, &standardFont, SCREEN_WIDTH - 1 - registerNameWidth - stringWidth(unitSuffix, &standardFont, true, true), 34, !LIMITEXP, !FRONTSPACE, LIMITIRFRAC);
+        }
+        else {
+          sprintf(tmpString, "%d bytes", (int16_t)TO_BYTES(UNIT_REAL34_SIZE_IN_BLOCKS));
+        }
+        break;
+      }
+      #endif // OPTION_UNIT_ALGEBRA
+
       case dtComplex34: {
         if(showContent) {
           complex34ToDisplayString(REGISTER_COMPLEX34_DATA(regist), tmpString, &standardFont, SCREEN_WIDTH - 1 - registerNameWidth, 34, !LIMITEXP, !FRONTSPACE, LIMITIRFRAC, getComplexRegisterAngularMode(regist), getComplexRegisterPolarMode(regist), getRegisterExpStep(regist));

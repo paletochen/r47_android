@@ -333,6 +333,14 @@ static void _readDestinationRegister(uint16_t regist) {
       break;
     }
 
+    #if defined(OPTION_UNIT_ALGEBRA)
+    case dtUnitReal34: {
+      unitValueToDisplayString(REGISTER_REAL34_DATA(regist), REGISTER_UNIT_BLOB(regist), tmpString, &standardFont, SCREEN_WIDTH, NUMBER_OF_DISPLAY_DIGITS, !LIMITEXP, FRONTSPACE, FULLIRFRAC);
+      trimLeadingSpace(tmpString);
+      break;
+    }
+    #endif // OPTION_UNIT_ALGEBRA
+
     default: {
       tmpString[0] = 0;
       break;
@@ -1242,7 +1250,9 @@ void fnAlphaIP(uint16_t regist) {
       copySourceRegisterToDestRegister(SAVED_REGISTER_Y, REGISTER_Y);
     }
 
-    addition[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
+    if(!unitDyadicCoreFor(addition)) {                                         // a unit-valued destination takes the text like a number would
+      addition[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
+    }
 
     if(lastErrorCode == ERROR_NONE) {                  // the append may overflow the string limit; leave the destination untouched when it does
       copySourceRegisterToDestRegister(REGISTER_X, regist);

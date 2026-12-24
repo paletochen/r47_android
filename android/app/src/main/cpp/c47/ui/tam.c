@@ -264,6 +264,14 @@
     min2 = (tam.indirect ? 0 : min);
     max2 = (tam.indirect ? (tam.dot ? (calcMode == CM_PEM ? 98 : currentNumberOfLocalRegisters-1) : 99) : max);
     maxLen = (tam.mode == TM_MENU ? 8 : tam.mode == TM_STRING ? (tam.function == ITM_42STRING ? 14 : 13) : 6);
+    #if defined(OPTION_UNIT_ALGEBRA)
+      if(tam.function == ITM_UENTRY && tam.alpha) {                      // a unit expression runs on ENTER alone: a prefix of it, kg.m^2/s^3/A/K of kg.m^2/s^3/A/K/mol, is another unit
+        maxLen = UNIT_ENTRY_MAX_GLYPHS;
+        if(stringGlyphLength(aimBuffer) > maxLen) {
+          deleteAlphaCharacter(&alphaCursor);
+        }
+      }
+    #endif // OPTION_UNIT_ALGEBRA
     dupNum = 0;
     if((item == ITM_ENTER && !(tam.function == ITM_toINT || tam.function == ITM_HASH_JM)) || (tam.alpha && stringGlyphLength(aimBuffer) > maxLen)) {
       forceTry = true;
@@ -620,7 +628,9 @@
       else {
         saveForUndo();
         fnFp(NOPARAM);       // retain data type
-        fnToReal(NOPARAM);   // change to real fp output
+        if(getRegisterDataType(REGISTER_X) != dtUnitReal34) {                  // a unit value is real already, and fnToReal would take it to SI base units
+          fnToReal(NOPARAM);   // change to real fp output
+        }
       }
       leaveTamModeIfEnabled();
       return;
@@ -1145,6 +1155,16 @@ printf("tam.value: %d\n", tam.value);
 
 
   void tamEnterMode(int16_t func) {
+    #if defined(OPTION_UNIT_ALGEBRA)
+    if(func == ITM_UENTRY && calcMode == CM_PEM) {                     // a typed string is not a program operand, so the step could never be recorded:
+      displayCalcErrorMessage(ERROR_NON_PROGRAMMABLE_COMMAND, ERR_REGISTER_LINE);  // report it rather than take the typing and drop it
+      #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+        moreInfoOnError("In function tamEnterMode:", "UENTRY is a keyboard command;", "record UNIT.OP, UNIT.PFX or " STD_RIGHT_ARROW "UNIT instead", NULL);
+      #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+      return;
+    }
+    #endif // OPTION_UNIT_ALGEBRA
+
     tam.mode = func == ITM_ASSIGN ? TM_LABEL : func == ITM_USERMODE ? TM_NEWMENU : indexOfItems[func].param; // TM_LABEL should be fine and TM_LBLONLY not needed here
     func = func == ITM_USERMODE ? ITM_ASSIGN : func;
     tam.function = func;

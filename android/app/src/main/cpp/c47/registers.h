@@ -27,6 +27,7 @@
   // Helper macros to get register data in the appropriate format
   #define REGISTER_REAL34_DATA(a)                                ((real34_t             *)(getRegisterDataPointer(a)))
   #define REGISTER_IMAG34_DATA(a)                                ((real34_t             *)(getRegisterDataPointer(a) + REAL34_SIZE_IN_BYTES))
+  #define REGISTER_UNIT_BLOB(a)                                  ((unitBlob_t           *)(getRegisterDataPointer(a) + REAL34_SIZE_IN_BYTES))
   #define REGISTER_COMPLEX34_DATA(a)                             ((complex34_t          *)(getRegisterDataPointer(a)))
 
   #define REGISTER_STRING_HEADER(a)                              ((strLgIntHeader_t     *)(getRegisterDataPointer(a)))

@@ -43,6 +43,7 @@ void fnUnitVector(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  UNIT_BLOCKS_X();
   unitVector[getRegisterDataType(REGISTER_X)]();
 
   adjustResult(REGISTER_X, false, true, REGISTER_X, -1, -1);

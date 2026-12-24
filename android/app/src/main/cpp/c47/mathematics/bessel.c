@@ -534,16 +534,14 @@ static void bessel(const real_t *alpha, const real_t *x, bool_t neg, real_t *res
 /**
  * Copies the order alpha to a, without its sign for an integer order, and returns whether alpha is an odd integer: J and Y of order -n are (-1)^n times those of order n.
  */
-static bool_t bessel_order(const real_t *alpha, real_t *a, realContext_t *realContext) {
-  real_t parity;
+static bool_t bessel_order(const real_t *alpha, real_t *a) {
+  const realParity_t parity = realGetParity(alpha);
 
   realCopy(alpha, a);
-  if(!realIsAnInteger(alpha)) {
-    return false;
+  if(parity != REAL_PARITY_NONE) {
+    realSetPositiveSign(a);
   }
-  realSetPositiveSign(a);
-  realDivideRemainder(alpha, const_2, &parity, realContext);
-  return !realIsZero(&parity);
+  return parity == REAL_PARITY_ODD;
 }
 
 /**
@@ -590,7 +588,7 @@ void WP34S_BesselJ(const real_t *alpha, const real_t *x, real_t *res, realContex
     realSetZero(res);
     return;
   }
-  odd = bessel_order(alpha, &a, realContext);
+  odd = bessel_order(alpha, &a);
   negate = odd && realIsNegative(alpha);
   if(realIsZero(x)) {
     if(realIsZero(alpha)) {
@@ -730,7 +728,7 @@ void WP34S_BesselY(const real_t *alpha, const real_t *x, real_t *res, realContex
     realSetZero(res);
     return;
   }
-  negate = bessel_order(alpha, &a, realContext) && realIsNegative(alpha);
+  negate = bessel_order(alpha, &a) && realIsNegative(alpha);
   if(realIsZero(x)) {
     realSetMinusInfinity(res);
     if(negate) {

@@ -69,5 +69,17 @@ static void exptReal(void) {
  * \return void
  ***********************************************/
 void fnExpt(uint16_t unusedButMandatoryParameter) {
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(getRegisterDataType(REGISTER_X) == dtUnitReal34) {                        // the exponent of a unit value is dimensionless: LASTx keeps the united value
+    if(!saveLastX()) {
+      return;
+    }
+    unitBlob_t saved;
+    unitStripToReal(REGISTER_X, &saved);
+    exptReal();
+    adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
+    return;
+  }
+  #endif // OPTION_UNIT_ALGEBRA
   processIntRealComplexMonadicFunction(&exptReal, NULL, NULL, &exptLonI);
 }

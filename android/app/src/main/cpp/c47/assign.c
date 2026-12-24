@@ -891,6 +891,13 @@ void updateAssignTamBuffer(void) {
   else if(itemToBeAssigned == ASSIGN_CLEAR) {
     tbPtr = stringCopy(tbPtr, "NULL");
   }
+  #if defined(OPTION_UNIT_ALGEBRA)
+  else if(itemToBeAssigned >= ASSIGN_UNITS) {
+    char unitName[16];
+    unitOpAssignName((uint16_t)(itemToBeAssigned - ASSIGN_UNITS), unitName);
+    tbPtr = stringCopy(tbPtr, unitName);
+  }
+  #endif // OPTION_UNIT_ALGEBRA
   else if(itemToBeAssigned >= ASSIGN_LABELS) {
     uint8_t *lblPtr = labelList[itemToBeAssigned - ASSIGN_LABELS].labelPointer;
     uint32_t count = *(lblPtr++);
@@ -955,6 +962,12 @@ void _assignItem(userMenuItem_t *menuItem) {
     menuItem->item            = ITM_NULL;
     menuItem->argumentName[0] = 0;
   }
+  #if defined(OPTION_UNIT_ALGEBRA)
+  else if(itemToBeAssigned >= ASSIGN_UNITS) {                                    // a UNITS cell: the op and unit are encoded in the name, like a label's name does
+    menuItem->item            = ITM_UNITOP;
+    unitOpAssignName((uint16_t)(itemToBeAssigned - ASSIGN_UNITS), menuItem->argumentName);
+  }
+  #endif // OPTION_UNIT_ALGEBRA
   else if(itemToBeAssigned >= ASSIGN_LABELS) {
     lblPtr                    = labelList[itemToBeAssigned - ASSIGN_LABELS].labelPointer;
     menuItem->item            = ITM_XEQ;

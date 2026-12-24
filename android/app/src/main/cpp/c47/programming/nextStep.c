@@ -94,6 +94,7 @@ int16_t literalTailBytes(uint8_t literalType) {
     case STRING_SHORT_INTEGER:  return PARAM_TAIL_BASE_LENGTH_PREFIXED; // base byte, then a length-prefixed string
     case STRING_LONG_INTEGER:
     case STRING_REAL34:
+    case STRING_UNIT_REAL34:
     case STRING_LABEL_VARIABLE:
     case STRING_COMPLEX34:
     case STRING_DATE:
@@ -321,6 +322,9 @@ void fnBst(uint16_t unusedButMandatoryParameter) {
       }
       else {
         pemCloseNumberInput();
+        if(inNimUnitPart()) {   // the unit is refused and its entry is still open, as after EXIT
+          return;
+        }
       }
       aimBuffer[0] = 0;
       --currentLocalStepNumber;
@@ -400,6 +404,9 @@ void fnSst(uint16_t unusedButMandatoryParameter) {
       }
       else {
         pemCloseNumberInput();
+        if(inNimUnitPart()) {   // the unit is refused and its entry is still open, as after EXIT
+          return;
+        }
       }
       aimBuffer[0] = 0;
       --currentLocalStepNumber;

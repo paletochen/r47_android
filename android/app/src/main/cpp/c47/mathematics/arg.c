@@ -133,6 +133,7 @@ void fnArg(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  UNIT_BLOCKS_X();
   arg[getRegisterDataType(REGISTER_X)]();
 
   adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);

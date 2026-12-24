@@ -98,7 +98,16 @@ void fnRsd(uint16_t digits) {
     return;
   }
 
+  #if defined(OPTION_UNIT_ALGEBRA)
+  unitBlob_t savedUnit;
+  const bool_t hadUnit = unitStripToReal(REGISTER_X, &savedUnit);              // the value rounds, the unit expression stays
+  #endif // OPTION_UNIT_ALGEBRA
   Rsd[getRegisterDataType(REGISTER_X)](digits);
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(hadUnit) {
+    unitRewrap(REGISTER_X, &savedUnit);
+  }
+  #endif // OPTION_UNIT_ALGEBRA
 
   adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
 }

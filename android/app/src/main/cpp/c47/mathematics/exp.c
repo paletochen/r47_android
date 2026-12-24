@@ -32,7 +32,12 @@ inf:
 
 void realExp(const real_t *x, real_t *res, realContext_t *set) {
   if(realExpLimitCheck(x, res, const_0)) {
-    decNumberExp(res, x, set);
+    if(set->digits <= 75) {
+      WP34S_LnOrExp(x, res, set, true);
+    }
+    else {
+      decNumberExp(res, x, set);
+    }
   }
 }
 

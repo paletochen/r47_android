@@ -439,6 +439,14 @@ static void _editX(void) {  // X opens in NIM as its number typed from the keys;
   uint16_t dataType = getRegisterDataType(REGISTER_X);
   angularMode_t xangularMode = amNone;
   uint8_t base = 0;
+  #if defined(OPTION_UNIT_ALGEBRA)
+    char unitAscii[UNIT_ASCII_MAX + 1];                                       // the unit's spelling, taken before X is replaced by the number under edit
+    unitAscii[0] = 0;
+    if(dataType == dtUnitReal34) {
+      unitToAsciiString(REGISTER_UNIT_BLOB(REGISTER_X), unitAscii);
+      copySourceRegisterToDestRegister(REGISTER_X, TEMP_REGISTER_1);
+    }
+  #endif // OPTION_UNIT_ALGEBRA
 
   if(dataType == dtLongInteger) {
     longInteger_t lgInt;
@@ -461,9 +469,10 @@ static void _editX(void) {  // X opens in NIM as its number typed from the keys;
     }
     int16_t lessEqualGreater = 1;
     #if defined(OPTION_DRG_CFG)
-      if(getSystemFlag(FLAG_FRACT) && xangularMode != amDMS) {  // a D.MS angle keeps its degrees, minutes and seconds, as on the display
+      if(getSystemFlag(FLAG_FRACT) && xangularMode != amDMS && dataType != dtUnitReal34) {  // a D.MS angle keeps its degrees, minutes and seconds, as on the display;
+                                                                                             // a unit value has no fraction form
     #else // !OPTION_DRG_CFG
-      if(getSystemFlag(FLAG_FRACT)) {
+      if(getSystemFlag(FLAG_FRACT) && dataType != dtUnitReal34) {  // a unit value has no fraction form
     #endif // OPTION_DRG_CFG
       _fractionToString(REGISTER_X, text, &lessEqualGreater);
     }
@@ -485,7 +494,13 @@ static void _editX(void) {  // X opens in NIM as its number typed from the keys;
   _editReplay(text, base == 0 ? 0 : BINARY_SHORT_INTEGER, base);
   Input_Default = inputDefault;
 
-  if(dataType == dtLongInteger && stringWidth(nimBufferDisplay + 2, &standardFont, true, true) >= SCREEN_WIDTH * 2 - 8) {  // 8 is the standard font cursor width
+  int16_t editWidth = stringWidth(nimBufferDisplay + 2, &standardFont, true, true);
+  #if defined(OPTION_UNIT_ALGEBRA)
+    if(unitAscii[0] != 0) {
+      editWidth += stringWidth("_", &standardFont, true, true) + stringWidth(unitAscii, &standardFont, true, true);
+    }
+  #endif // OPTION_UNIT_ALGEBRA
+  if((dataType == dtLongInteger || dataType == dtUnitReal34) && editWidth >= SCREEN_WIDTH * 2 - 8) {  // 8 is the standard font cursor width
     copySourceRegisterToDestRegister(TEMP_REGISTER_1, REGISTER_X);
     calcMode = CM_NORMAL;
     aimBuffer[0] = 0;
@@ -501,6 +516,14 @@ static void _editX(void) {  // X opens in NIM as its number typed from the keys;
   xCursor = 1;
   cursorEnabled = true;
   cursorFont = &numericFont;
+  #if defined(OPTION_UNIT_ALGEBRA)
+    if(unitAscii[0] != 0) {                                                   // reopen the unit part as f . opens it, the spelling typed back behind the underscore;
+      addItemToNimBuffer(ITM_SHOW);                                           // the line shows the part as typed, so the same ascii goes into both buffers
+      strcat(aimBuffer, unitAscii);
+      strcat(nimBufferDisplay, unitAscii);
+      screenUpdatingMode &= ~SCRUPD_SKIP_STACK_ONE_TIME;
+    }
+  #endif // OPTION_UNIT_ALGEBRA
 }
 #endif // OPTION_EDIT_X
 
@@ -534,6 +557,9 @@ void fnEdit (uint16_t unusedParamButMandatory) {
               break;
             }
 
+          #if defined(OPTION_UNIT_ALGEBRA)
+            case dtUnitReal34:                                                          // a unit value edits as its number, _editX spelling the unit back into the unit part
+          #endif // OPTION_UNIT_ALGEBRA
             case dtReal34: {
               if(real34IsSpecial(REGISTER_REAL34_DATA(REGISTER_X))) {  // infinity and NaN have no digits to type
                 goto err;
@@ -723,16 +749,20 @@ void fnEdit (uint16_t unusedParamButMandatory) {
           }
 #if defined(OPTION_EDIT_PEM)
           else if((opParam == BINARY_SHORT_INTEGER) || (opParam == STRING_SHORT_INTEGER) || (opParam == STRING_LONG_INTEGER) ||
-                  (opParam == BINARY_REAL34)        || (opParam == STRING_REAL34)        ||
+                  (opParam == BINARY_REAL34)        || (opParam == STRING_REAL34)        || (opParam == STRING_UNIT_REAL34)   ||
                   (opParam == BINARY_COMPLEX34)     || (opParam == STRING_COMPLEX34)     ||
                   (opParam == STRING_DATE)          || (opParam == STRING_TIME)          || (opParam == STRING_ANGLE_DMS)    ||
                   (opParam == STRING_ANGLE_RADIAN)  || (opParam == STRING_ANGLE_GRAD)    ||
                   (opParam == STRING_ANGLE_DEGREE)  || (opParam == STRING_ANGLE_MULTPI)) {
             char *tempBuffer = errorMessage + 3000;
+            char *unitPart = NULL;                                                  // the unit typed behind the number's underscore, put back once the number is replayed
 
-            if((opParam == STRING_REAL34)|| (opParam == STRING_COMPLEX34))  {
+            if((opParam == STRING_REAL34) || (opParam == STRING_COMPLEX34) || (opParam == STRING_UNIT_REAL34)) {
               getStringLabelOrVariableName(&currentStep[2]);
               strcpy(tempBuffer, tmpStringLabelOrVariableName);
+              if(opParam == STRING_UNIT_REAL34 && (unitPart = strchr(tempBuffer, '_')) != NULL) {
+                *unitPart++ = 0;
+              }
             }
             else {
               grpGroupingLeftOld  = grpGroupingLeft;
@@ -764,6 +794,12 @@ void fnEdit (uint16_t unusedParamButMandatory) {
               default:
                 editingLiteralType = 0;
             }
+            #if defined(OPTION_UNIT_ALGEBRA)
+              if(unitPart != NULL) {                                                // f . reopens the unit part with its menu, the typed unit goes back in behind it
+                pemAddNumber(ITM_SHOW, false);
+                strcat(aimBuffer, unitPart);
+              }
+            #endif // OPTION_UNIT_ALGEBRA
             pemAddNumber(ITM_NOP, true);    // to insert the resulting number in program
             //printf("**[DL]** fnEdit editingLiteralType %d aimBuffer %s\n", editingLiteralType, aimBuffer);
             //fflush(stdout);
@@ -2129,7 +2165,23 @@ void fnDisplayFormatCycle (uint16_t unusedButMandatoryParameter) {
 
 //change the current state from the old state?
 void fnAngularModeJM(uint16_t AMODE) { //Setting to HMS does not change AM
+  #if defined(OPTION_UNIT_ALGEBRA)
+  real_t unitTagged;
+  const angularMode_t unitTag = (AMODE == TM_HMS) ? amDegree : (angularMode_t)AMODE;
+  const bool_t unitAngle = unitAngleToTag(REGISTER_X, unitTag, &unitTagged);    // a pure angle unit value leaves the units as the tagged angle it is;
+  if(!unitAngle && unitTypeBlocksOp(REGISTER_X, REGISTER_X)) {                   // any other unit value takes no angle tag: refuse, or the
+    return;                                                                      // fnToReal below would silently bare it
+  }
+  #endif // OPTION_UNIT_ALGEBRA
   copySourceRegisterToDestRegister(REGISTER_X, TEMP_REGISTER_1);
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(unitAngle) {
+    convertRealToResultRegister(&unitTagged, REGISTER_X, unitTag);              // LASTx keeps the unit value
+    if(AMODE != TM_HMS) {
+      goto to_return;
+    }
+  }
+  #endif // OPTION_UNIT_ALGEBRA
   if(AMODE == TM_HMS) {
     if(getRegisterDataType(REGISTER_X) == dtTime) {
       goto to_return;
@@ -2271,6 +2323,16 @@ void fnDRG(uint16_t unusedButMandatoryParameter) {
 
   copySourceRegisterToDestRegister(REGISTER_X, TEMP_REGISTER_1);
   uint16_t dest = 9999;
+  #if defined(OPTION_UNIT_ALGEBRA)
+  real_t unitTagged;
+  if(unitAngleToTag(REGISTER_X, currentAngularMode, &unitTagged)) {             // a pure angle unit value leaves the units as an angle tagged in the
+    convertRealToResultRegister(&unitTagged, REGISTER_X, currentAngularMode);   // current mode, the same first step a foreign tag takes
+    goto to_return;
+  }
+  if(unitTypeBlocksOp(REGISTER_X, REGISTER_X)) {                                // any other unit value takes no angle tag, as under ->DEG
+    goto to_return_noLastX;
+  }
+  #endif // OPTION_UNIT_ALGEBRA
 
   if(getRegisterDataType(REGISTER_X) == dtComplex34 || getRegisterDataType(REGISTER_X) == dtComplex34Matrix) {
     setComplexRegisterPolarMode(REGISTER_X, amPolar);      //re-set it to Polar iven if it was there already
@@ -2919,11 +2981,14 @@ void changeToSub(uint64_t denom, char *str) {  //denominator
 
 //** Helper to help create and format output string
 void changeToWholeString(int32_t intt, char *str, char *str1) {
+  const bool_t savedUpdateDisplayValueX = updateDisplayValueX;
+  updateDisplayValueX = false;                    // the whole part of a mixed number is not the value shown
   str[0]=0;
   longInteger_t lgInt;
   longIntegerInit(lgInt);
   int32ToLongInteger(intt, lgInt);
   longIntegerToDisplayString(lgInt, str, 30, SCREEN_WIDTH, 20, true);
+  updateDisplayValueX = savedUpdateDisplayValueX;
   strcat(str, str1);
   longIntegerFree(lgInt);
 }

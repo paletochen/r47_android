@@ -23,5 +23,8 @@ static void floorCplx(void) {
  * \return void
  ***********************************************/
 void fnFloor(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicValueOp(&floorReal)) {                                         // floor(3.7 m) is 3 m: the value operates, the unit stays
+    return;
+  }
   processIntRealComplexMonadicFunction(&floorReal, &floorCplx, &integerPartNoOp, &integerPartNoOp);
 }

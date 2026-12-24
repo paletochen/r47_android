@@ -26,6 +26,7 @@
   void pemCloseNumberInput                     (void);
   void insertStepInProgram                     (const int16_t func);
   void insertUserItemInProgram                 (int16_t func, char *funcParam);
+  void insertNumericParamItemInProgram         (int16_t func, uint16_t param);
   void addStepInProgram                        (int16_t func);
 
   calcRegister_t findNamedLabel                (const char *labelName, uint8_t labelType);

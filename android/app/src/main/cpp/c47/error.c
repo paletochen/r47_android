@@ -100,8 +100,8 @@ TO_QSPI const char commonBugScreenMessages[NUMBER_OF_BUG_SCREEN_MESSAGES][SIZE_O
   ENTRY(e073, "Invalid counter register") /*  73 */ \
   ENTRY(e074, "Step of zero") /*  74 */ \
   ENTRY(e075, "Data not initialized") /*  75 */ \
-  ENTRY(e076, "") /*  76 */ \
-  ENTRY(e077, "") /*  77 */ \
+  ENTRY(e076, "Any value satisfies these inputs") /*  76 */ \
+  ENTRY(e077, "Invalid unit expression") /*  77 */ \
   ENTRY(e078, "") /*  78 */ \
   ENTRY(e079, "") /*  79 */ \
   ENTRY(e080, "") /*  80 */ \

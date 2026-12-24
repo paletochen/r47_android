@@ -67,6 +67,45 @@ void fnPgmPlt(uint16_t label) {
   fnPgmSlv(label);
 }
 
+// The formula evaluator feeds variables through fnToReal onto its real/complex stack; any other type turns
+// every residual into NaN inside _executeSolver and the hunt fails long after the cause is out of sight.
+static bool_t _evaluatorTakesType(calcRegister_t regist) {
+  switch(getRegisterDataType(regist)) {
+    case dtLongInteger:
+    case dtShortInteger:
+    case dtReal34:
+    case dtComplex34:
+    case dtTime:
+    case dtDate: {
+      return true;
+    }
+    default: {
+      return false;
+    }
+  }
+}
+
+// Refuses the solve while a variable the formula uses contains a type the evaluator cannot take: the named
+// variable list comes from the MVAR parse, the variable being solved for is exempt (it gets overwritten).
+static bool_t _formulaVariablesReadable(uint16_t labelOrVariable) {
+  if(!(currentSolverStatus & SOLVER_STATUS_USES_FORMULA)) {
+    return true;
+  }
+  parseEquation(currentFormula, EQUATION_PARSER_MVAR, tmpString + TMP_STR_LENGTH - AIM_BUFFER_LENGTH, tmpString);
+  for(const char *name = tmpString; *name != 0; name += stringByteLength(name) + 1) {
+    const calcRegister_t ref = findNamedVariable(name);
+    if(ref != INVALID_VARIABLE && ref != (calcRegister_t)labelOrVariable && !_evaluatorTakesType(ref)) {
+      displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
+      #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+        sprintf(errorMessage, "variable %s contains a %s,", name, getRegisterDataTypeName(ref, false, false));
+        moreInfoOnError("In function fnSolve:", errorMessage, "which the equation evaluator does not take.", "");
+      #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+      return false;
+    }
+  }
+  return true;
+}
+
 void fnSolve(uint16_t labelOrVariable) {
   if((FIRST_UC_LOCAL_LABEL <= labelOrVariable && labelOrVariable <= LAST_LOCAL_LABEL) || (FIRST_LABEL <= labelOrVariable && labelOrVariable <= LAST_LABEL) || (REGISTER_X <= labelOrVariable && labelOrVariable <= REGISTER_T)) {
     // Interactive mode
@@ -91,6 +130,10 @@ void fnSolve(uint16_t labelOrVariable) {
     int resultCode = 0;
 
     if(engineNestingRefused(false)) {
+      return;
+    }
+    if(!_formulaVariablesReadable(labelOrVariable)) {
+      adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
       return;
     }
     if(getRegisterAsReal34Quiet(REGISTER_Y, &y) && getRegisterAsReal34Quiet(REGISTER_X, &x)) {

@@ -189,7 +189,7 @@
     #endif // PC_BUILD
 
     if(catalog) {
-      if(calcMode == CM_NIM) {
+      if(calcMode == CM_NIM && !inNimUnitPart()) {
         closeNim();
       }
       if(calcMode != CM_PEM || !getSystemFlag(FLAG_ALPHA)) {

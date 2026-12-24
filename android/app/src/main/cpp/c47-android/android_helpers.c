@@ -486,6 +486,20 @@ static char *formatRegisterStringAlloc(calcRegister_t regist) {
       break;
     }
 
+    #if defined(OPTION_UNIT_ALGEBRA)
+    case dtUnitReal34: {
+      real34_t reduced;
+      real34Reduce((const real34_t *)getRegisterDataPointer(regist), &reduced);
+      real34ToString(&reduced, coreBuf);
+      if(strchr(coreBuf, '.') == NULL && strchr(coreBuf, 'E') == NULL) {
+        strcat(coreBuf, ".");
+      }
+      strcat(coreBuf, "_");
+      unitToAsciiString(REGISTER_UNIT_BLOB(regist), coreBuf + strlen(coreBuf));
+      break;
+    }
+    #endif // OPTION_UNIT_ALGEBRA
+
     case dtComplex34: {
       bool_t isPolar = ((tag & amPolar) == amPolar) || getSystemFlag(FLAG_POLAR);
       if(isPolar) {
@@ -618,7 +632,11 @@ static char *formatRegisterStringAlloc(calcRegister_t regist) {
   asciiCleanToBuf(coreBuf, cleanBuf, cleanCap);
   free(coreBuf);
 
-  if(dataType != dtReal34Matrix && dataType != dtComplex34Matrix && dataType != dtString) {
+  if(dataType != dtReal34Matrix && dataType != dtComplex34Matrix && dataType != dtString
+     #if defined(OPTION_UNIT_ALGEBRA)
+       && dataType != dtUnitReal34
+     #endif // OPTION_UNIT_ALGEBRA
+    ) {
     trimTrailingRadix(cleanBuf);
   }
 
@@ -813,6 +831,7 @@ bool isProgramMode(void) {
 bool_t isAndroidAlphaKeyboardActive(void) {
   return (calcMode == CM_AIM) ||
          (calcMode == CM_EIM) ||
+         inNimUnitPart() ||
          (catalog != CATALOG_NONE && catalog != CATALOG_MVAR && calcMode != CM_NIM) ||
          (tam.alpha != 0) ||
          (calcMode == CM_ASSIGN && (previousCalcMode == CM_AIM || previousCalcMode == CM_EIM)) ||

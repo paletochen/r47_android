@@ -58,5 +58,8 @@ static void ipCplx(void) {
  * \return void
  ***********************************************/
 void fnIp(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicValueOp(&ipReal)) {                                            // IP(3.7 m) is 3 m: the value operates, the unit stays
+    return;
+  }
   processIntRealComplexMonadicFunction(&ipReal, &ipCplx, &integerPartNoOp, &integerPartNoOp);
 }

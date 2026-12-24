@@ -43,7 +43,19 @@ void fnRoundi(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  #if defined(OPTION_UNIT_ALGEBRA)
+  unitBlob_t savedUnit;
+  const bool_t hadUnit = unitStripToReal(REGISTER_X, &savedUnit);              // the value rounds, the unit expression stays
+  #endif // OPTION_UNIT_ALGEBRA
   Roundi[getRegisterDataType(REGISTER_X)]();
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(hadUnit) {
+    if(getRegisterDataType(REGISTER_X) == dtLongInteger) {                      // the rounded integer keeps its unit as a real: 3.7 m rounds to 4 m
+      convertLongIntegerRegisterToReal34Register(REGISTER_X, REGISTER_X);
+    }
+    unitRewrap(REGISTER_X, &savedUnit);
+  }
+  #endif // OPTION_UNIT_ALGEBRA
 
   adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
 }

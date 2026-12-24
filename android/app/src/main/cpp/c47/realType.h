@@ -84,6 +84,8 @@
   #define REAL34_SIZE_IN_BYTES     TO_BYTES(REAL34_SIZE_IN_BLOCKS)
   #define COMPLEX34_SIZE_IN_BYTES  TO_BYTES(COMPLEX34_SIZE_IN_BLOCKS)
 
+  #define UNIT_REAL34_SIZE_IN_BLOCKS TO_BLOCKS(REAL34_SIZE_IN_BYTES + sizeof(unitBlob_t))  // dtUnitReal34: the real34, then the unit expression
+
 
   // The 2 macros below are for checking the pointer type passed to the
   // decNumber library functions. Both macros are only used in this file.
@@ -214,7 +216,6 @@
   #define realMultiply(operand1, operand2, res, ctxt)            decNumberMultiply        (TO_REAL_T(res), TO_REAL_T(operand1), TO_REAL_T(operand2), ctxt)
   #define realNextToward(from, toward, res, ctxt)                decNumberNextToward      (TO_REAL_T(res), TO_REAL_T(from),     TO_REAL_T(toward),   ctxt)
   #define realPlus(operand, res, ctxt)                           decNumberPlus            (TO_REAL_T(res), TO_REAL_T(operand), ctxt)
-  #define realPower(operand1, operand2, res, ctxt)               decNumberPower           (TO_REAL_T(res), TO_REAL_T(operand1), TO_REAL_T(operand2), ctxt)
   #define realRescale(operand, res, acc, ctxt)                   decNumberRescale         (TO_REAL_T(res), TO_REAL_T(operand), TO_REAL_T(acc), ctxt)
   #define realReduce(operand, res, ctxt)                         decNumberReduce          (TO_REAL_T(res), TO_REAL_T(operand), ctxt)
   #define realSetNegativeSign(operand)                           TO_REAL_HEADER(operand)->bits |= DECNEG

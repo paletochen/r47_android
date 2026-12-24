@@ -734,22 +734,41 @@ Java_org_rpncalculators_r47_MainActivity_pasteTextNative(
     return;
   }
 
-  char typeTag[32];
+  char typeTag[160];
   strcpy(typeTag, "Real");
 
   char multpiDefaultBuf[8] = "";
 
-  char *degTag = strstr(s, ":DEG");
-  char *radTag = strstr(s, ":RAD");
-  char *gradTag = strstr(s, ":GRAD");
-  char *multpiTag = strstr(s, ":MULTPI");
+  bool_t hasUnitTag = false;
+  #if defined(OPTION_UNIT_ALGEBRA)
+  char *unitSep = strchr(s, '_');
+  if(unitSep != NULL && unitSep > s && unitSep[1] != '\0') {
+    const char *unitPart = unitSep + 1;
+    size_t unitLen = strlen(unitPart);
+    if(unitLen <= UNIT_ASCII_MAX) {
+      unitBlob_t parsedUnit;
+      if(unitParseAscii(unitPart, &parsedUnit) && !unitBlobIsEmpty(&parsedUnit)) {
+        snprintf(typeTag, sizeof(typeTag), "Real:U{%s}", unitPart);
+        *unitSep = '\0';
+        hasUnitTag = true;
+      }
+    }
+  }
+  #endif // OPTION_UNIT_ALGEBRA
 
-  char *piUtf8 = strstr(s, "\xcf\x80");     // UTF-8 lowercase pi 'π'
-  if(!piUtf8) {
+  char *degTag = hasUnitTag ? NULL : strstr(s, ":DEG");
+  char *radTag = hasUnitTag ? NULL : strstr(s, ":RAD");
+  char *gradTag = hasUnitTag ? NULL : strstr(s, ":GRAD");
+  char *multpiTag = hasUnitTag ? NULL : strstr(s, ":MULTPI");
+
+  char *piUtf8 = hasUnitTag ? NULL : strstr(s, "\xcf\x80");     // UTF-8 lowercase pi 'π'
+  if(!hasUnitTag && !piUtf8) {
     piUtf8 = strstr(s, "\xce\xa0");         // UTF-8 uppercase pi 'Π'
   }
 
-  if(multpiTag) {
+  if(hasUnitTag) {
+    // Unit expression already extracted into Real:U{...}
+  } else if(multpiTag) {
     strcpy(typeTag, "Real:MULTPI");
     *multpiTag = '\0';
   } else if(piUtf8) {

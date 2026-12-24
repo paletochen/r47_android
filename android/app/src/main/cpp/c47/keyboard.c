@@ -10,9 +10,17 @@ TO_QSPI static const char bugScreenItemNotDetermined[] = "In function determineI
 
 static void executeFunction(const char *data, int16_t item_);
 
+  #if defined(OPTION_UNIT_ALGEBRA)
+  static int32_t unitsMenuParam = -1;                                            // the pending (op << 8) | unit of a UNITS-menu softkey press
+  #endif // OPTION_UNIT_ALGEBRA
+
   int16_t determineFunctionKeyItem_C47(const char *data, bool_t shiftF, bool_t shiftG) { //Added itemshift param JM
     int16_t item = ITM_NOP;
     dynamicMenuItem = -1;
+    #if defined(OPTION_UNIT_ALGEBRA)
+    // only a UNITS-menu cell resolved in THIS press may execute; a press intercepted by TAM or alpha must not leave a live parameter behind
+    unitsMenuParam = -1;
+    #endif // OPTION_UNIT_ALGEBRA
     int16_t itemShift = (shiftF ? 6 : (shiftG ? 12 : 0));
     int16_t fn = *(data) - '0' - 1;
     const softmenu_t *sm;
@@ -39,7 +47,41 @@ static void executeFunction(const char *data, int16_t item_);
                     printf(">>>>Z 0090a determineFunctionKeyItem       -softmenu[menuId].menuItem=%i\n", -softmenu[menuId].menuItem);
                     #endif // VERBOSEKEYS
 
+    #if defined(OPTION_UNIT_ALGEBRA)
+    {                                                                            // a unit group menu: the cell names the unit, the row the operation. The
+      const unitsMenu_t *um = unitsMenuOf(-softmenu[menuId].menuItem);            // lookup IS the membership test, so a group added to unitsMenus[] is
+      if(um != NULL) {                                                           // decodable here without touching the keyboard
+        const int16_t op = itemShift / 6 + fn / 6;                               // a live press has the row in itemShift; the double-tap deferral has
+        const int16_t pos = (firstItem / 18) * 6 + fn % 6;                       // reset the shifts and folded the row into fn (execFnTimeout)
+        if(op <= 2 && pos < um->count) {                                         // a UNITS cell is its unit AND its row: ASN captures both in one pseudo-item,
+          if(calcMode == CM_ASSIGN) {                                            // stored as the label the cell renders and resolved back at press time
+            return (int16_t)(ASSIGN_UNITS + ((op << 8) | um->units[pos]));
+          }
+          unitsMenuParam = (int32_t)((op << 8) | um->units[pos]);
+          item = ITM_UNITOP;
+        }
+        return item;
+      }
+    }
+    #endif // OPTION_UNIT_ALGEBRA
+
     switch(-softmenu[menuId].menuItem) {
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case MNU_U_PREFIX: {                                                       // the cell names the prefix, the row selects set it or convert to it
+        const int16_t op = itemShift / 6 + fn / 6;
+        const int16_t pos = (firstItem / 18) * 6 + fn % 6;
+        unitsMenuParam = -1;
+        if(calcMode == CM_ASSIGN) {                                              // same as a UNITS cell: the assignment would lose the row
+          break;
+        }
+        if(op <= UNIT_PFX_CONVERT && pos < unitPrefixMenuCount()) {
+          unitsMenuParam = (int32_t)UNIT_PFX_PARAM(op, unitPrefixSlotOfCell((uint8_t)pos));
+          item = ITM_UNITPFX;
+        }
+        break;
+      }
+      #endif // OPTION_UNIT_ALGEBRA
+
       case MNU_MyMenu: {
         dynamicMenuItem = firstItem + itemShift + fn;
         item = userMenuItems[dynamicMenuItem].item;
@@ -550,9 +592,11 @@ static void executeFunction(const char *data, int16_t item_);
 
   uint8_t asnKey[4] = {0, 0, 0, 0};
   bool_t releaseOverride = false;
+  static bool_t nimUnitWhenButtonPressed = false;   // the key closed the unit part of a number, 3_m: the ENTER that did so ends the entry without the RPN duplicate
   bool_t showScreenDismissed = false;               //this press closed a SHOW or WHO screen, which clears temporaryInformation before EXIT is handled
 
     void btnFnPressed(void *data) {
+      nimUnitWhenButtonPressed = inNimUnitPart();
 
                     #if defined(VERBOSEKEYS)
                       printf(">>>>Z 0010 btnFnPressed SET FN_key_pressed            ; data=|%s| data[0]=%d shiftF=%d shiftG=%d\n", (char*)data, ((char*)data)[0], shiftF, shiftG);
@@ -890,6 +934,36 @@ endReturnTrue:
                     #if defined(VERBOSEKEYS)
                     printf(">>>> R000AB >>determineFunctionKeyItem_C47 %d |%s| shiftF=%d, shiftG=%d tam.mode=%i\n", item, data, shiftF, shiftG, tam.mode);
                     #endif //VERBOSEKEYS
+
+        #if defined(OPTION_UNIT_ALGEBRA)
+          // a softkey while the unit of a number is typed: a letter goes into the unit part, anything else runs (the prefixes, the case and numlock toggles)
+          if(inNimUnitPart() && item >= 0) {
+            if(item >= ITM_A && item <= ITM_z_DOT) {
+              if(calcMode == CM_PEM) {
+                addStepInProgram(item);
+              }
+              else {
+                addItemToNimBuffer(item);
+              }
+              item = ITM_NOP;
+              lastKeyItemDetermined = item;
+            }
+            else {
+              if(calcMode == CM_NIM && item != ITM_NOP && (indexOfItems[item].status & US_STATUS) != US_UNCHANGED) {   // what changes the stack takes the number: its entry closes first, as on a hard key
+                if(nimUnitPartValid()) {
+                  closeNim();
+                }
+                if(calcMode == CM_NIM) {                                         // the unit is refused and its entry stays open
+                  refreshScreen(127);
+                  return;
+                }
+              }
+              runFunction(item);
+            }
+            refreshScreen(127);
+            return;
+          }
+        #endif // OPTION_UNIT_ALGEBRA
 
       if(calcMode == CM_NIM && (item == ITM_HASH_JM || item == ITM_toINT)) {
         addItemToNimBuffer(item);
@@ -1315,6 +1389,14 @@ endReturnTrue:
                       }
                     }
                   }
+                  #if defined(OPTION_UNIT_ALGEBRA)
+                  else if(item == ITM_UNITOP && dynamicMenuItem > -1) {         // an assigned UNITS cell pressed from a user menu: capture the cell, not bare UNIT.OP
+                    uint16_t opParam;
+                    if(unitOpAssignDecode(dynmenuGetLabel(dynamicMenuItem), &opParam)) {
+                      item = ASSIGN_UNITS + opParam;
+                    }
+                  }
+                  #endif // OPTION_UNIT_ALGEBRA
                   else if(item == ITM_RCL && dynamicMenuItem > -1) {
                     char *varCatalogItem = dynmenuGetLabel(dynamicMenuItem);
                     if(strcmp(varCatalogItem, "RCL") != 0) {
@@ -1351,23 +1433,44 @@ endReturnTrue:
                       printf("keyboard.c: executeFunction calcmode=%u %i (before runfunction): %i, %s tam.mode=%i\n", calcMode, item, currentMenu(), indexOfItems[-currentMenu()].itemSoftmenuName, tam.mode);
                     #endif //VERBOSEKEYS
 
-                runFunction(item);
+                const bool_t keyLive = !(programRunStop == PGM_RUNNING || programRunStop == PGM_PAUSED) && item > 0;
 
+                #if defined(OPTION_UNIT_ALGEBRA)
+                if(keyLive && (item == ITM_UNITOP || item == ITM_UNITPFX) && unitsMenuParam >= 0) {  // a UNITS or SI prefix cell: the parameter is decided, no TAM
+                  const uint16_t unitsParam = (uint16_t)unitsMenuParam;
+                  const int16_t  unitsItem  = item;
+                  unitsMenuParam = -1;
+                  if(calcMode == CM_PEM && getSystemFlag(FLAG_ALPHA)) {
+                    // inserting into an alpha literal would swallow the step: ignore the press
+                  }
+                  else if(calcMode == CM_PEM) {
+                    insertNumericParamItemInProgram(unitsItem, unitsParam);      // the cursor lands ON the inserted step, after the current one
+                  }
+                  else {
+                    reallyRunFunction(unitsItem, unitsParam);
+                  }
+                }
+                else
+                #endif // OPTION_UNIT_ALGEBRA
 
-                // Double execution when a custom conversion: additional to the runfunction which operated the 'normal' conversion
-                if(!(programRunStop == PGM_RUNNING || programRunStop == PGM_PAUSED) && calcMode != CM_PEM && item > 0 && isItemConversion(item)) {
-                  int16_t itemNrPair;
-                  executionConversionPartner(item, &itemNrPair, NULL);
-                  if(itemNrPair != 0) {                                                                                                            // non-zero = custom non-standard pair needing the round-trip via SI
-                    if(!getSystemFlag(FLAG_HPCONV)) { //normal CONV_HP clear
-                      runConversionToSI(item);
-                      runConversionFromSI(itemNrPair);
-                    } else { //flipped CONV_HP set
-                      runFunction(conversionPartner(item, NULL, NULL, NULL));
-                      runConversionToSI(itemNrPair);
-                      runConversionFromSI(conversionPartner(item, NULL, NULL, NULL));
+                {
+                  runFunction(item);
+
+                  // Double execution when a custom conversion: additional to the runfunction which operated the 'normal' conversion
+                  if(keyLive && calcMode != CM_PEM && isItemConversion(item)) {
+                    int16_t itemNrPair;
+                    executionConversionPartner(item, &itemNrPair, NULL);
+                    if(itemNrPair != 0) {                                    // non-zero = custom non-standard pair needing the round-trip via SI
+                      if(!getSystemFlag(FLAG_HPCONV)) { //normal CONV_HP clear
+                        runConversionToSI(item);
+                        runConversionFromSI(itemNrPair);
+                      } else { //flipped CONV_HP set
+                        runFunction(conversionPartner(item, NULL, NULL, NULL));
+                        runConversionToSI(itemNrPair);
+                        runConversionFromSI(conversionPartner(item, NULL, NULL, NULL));
+                      }
+                      temporaryInformation = TI_CONV_MENU_STR;
                     }
-                    temporaryInformation = TI_CONV_MENU_STR;
                   }
                 }
 
@@ -1605,7 +1708,7 @@ endReturnTrue:
                       jm_show_comment(tmp);
                     #endif //PC_BUILD
                                                                                                                          //JM shifts
-    if( !tam.mode && (calcMode == CM_NIM || calcMode == CM_NORMAL) && (lastIntegerBase >= 2 && getSystemFlag(FLAG_TOPHEX)) && (key_no >= 0 && key_no <= 5 )) {               //JMNIM vv Added direct A-F for hex entry
+    if( !tam.mode && (calcMode == CM_NIM || calcMode == CM_NORMAL) && (lastIntegerBase >= 2 && getSystemFlag(FLAG_TOPHEX) && !inNimUnitPart()) && (key_no >= 0 && key_no <= 5 )) {               //JMNIM vv Added direct A-F for hex entry
       result = shiftF ? key->fShifted :
                shiftG ? key->gShifted :
                         key->primaryAim;
@@ -1649,6 +1752,13 @@ endReturnTrue:
     else if(tam.mode) {
       result = key->primaryTam; // No shifted function in TAM
     }
+    #if defined(OPTION_UNIT_ALGEBRA)
+    else if(inNimUnitPart()) {
+      result = shiftF ? key->fShiftedAim :
+      shiftG ? key->gShiftedAim :
+      key->primaryAim;
+    }
+    #endif // OPTION_UNIT_ALGEBRA
     else if(calcMode == CM_NORMAL || calcMode == CM_NIM || calcMode == CM_MIM || calcMode == CM_FONT_BROWSER || calcMode == CM_FLAG_BROWSER || calcMode == CM_ASN_BROWSER || calcMode == CM_REGISTER_BROWSER || calcMode == CM_BUG_ON_SCREEN || calcMode == CM_CONFIRMATION || calcMode == CM_PEM || GRAPHMODE || calcMode == CM_ASSIGN || calcMode == CM_TIMER  || calcMode == CM_LISTXY) {
       result = shiftF ? key->fShifted :
                shiftG ? key->gShifted :
@@ -1742,6 +1852,9 @@ endReturnTrue:
     }
 
 bool_t nimWhenButtonPressed = false;                  //PHM eRPN 2021-07
+#if defined(OPTION_UNIT_ALGEBRA)
+  int16_t nimUnitLengthWhenPressed = 0;
+#endif // OPTION_UNIT_ALGEBRA
 
 
     void btnPressed(void *data) {
@@ -1752,6 +1865,10 @@ bool_t nimWhenButtonPressed = false;                  //PHM eRPN 2021-07
 
       reDraw = false;
       nimWhenButtonPressed = (calcMode == CM_NIM);                  //PHM eRPN 2021-07
+      nimUnitWhenButtonPressed = inNimUnitPart();                   // read before the key closes the part
+      #if defined(OPTION_UNIT_ALGEBRA)
+        nimUnitLengthWhenPressed = stringByteLength(aimBuffer);
+      #endif // OPTION_UNIT_ALGEBRA
       lastT_cursorPos = T_cursorPos;
 
       int16_t item;
@@ -2096,6 +2213,11 @@ bool_t nimWhenButtonPressed = false;                  //PHM eRPN 2021-07
               #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
             }
           }
+          #if defined(OPTION_UNIT_ALGEBRA)
+          else if(item == ITM_UNITOP && (getSystemFlag(FLAG_USER) || Norm_Key_00_released) && funcParam[0] != 0) {
+            unitOpRunAssigned(funcParam);
+          }
+          #endif // OPTION_UNIT_ALGEBRA
           else {
                     #if defined(PC_BUILD) && defined(MONITOR_CLRSCR)
                       printf("btnReleased 2: Closed NIM (delayed) delayCloseNim=%u, ", delayCloseNim);
@@ -2767,7 +2889,13 @@ RELEASE_END:
                     refreshRegisterLine(REGISTER_X);
                     keyActionProcessed = true;
                   }
-
+                #if defined(OPTION_UNIT_ALGEBRA)
+                  else if(inNimUnitPart()) {                                   // the unit of a number is typed: alpha keys, shown on the press as in AIM
+                    screenUpdatingMode &= ~(SCRUPD_MANUAL_STACK | SCRUPD_SKIP_STACK_ONE_TIME);
+                    processAimInput(item);                                      // sets keyActionProcessed
+                    refreshRegisterLine(AIM_REGISTER_LINE);
+                  }
+                #endif // OPTION_UNIT_ALGEBRA
                   else {
                     //printf("6. NIM Addtobuffer\n");
                     addItemToNimBuffer(item);
@@ -3253,7 +3381,9 @@ void fnKeyEnter(uint16_t unusedButMandatoryParameter) {
     }
     switch(effectiveCalcMode) {
       case CM_NORMAL: {
-
+        // the ENTER that closed a unit typed into a number only ends the entry, no duplicate into Y (Plus42's rule): the operator keys are letters while the unit is
+        // typed, so 3_m ENTER 5_ft + adds them
+        bool_t unitEntry = nimUnitWhenButtonPressed && programRunStop != PGM_RUNNING;
         if(!getSystemFlag(FLAG_ERPN) || (!nimWhenButtonPressed && programRunStop != PGM_RUNNING) || (getSystemFlag(FLAG_ERPN) && programRunStop == PGM_RUNNING )) {     //vv PHM eRPN 2021-07;   JM corrected eRPN on 2024-03-19 on master 86fd2a5
           setSystemFlag(FLAG_ASLIFT);
                     #if defined(DEBUGUNDO)
@@ -3264,17 +3394,19 @@ void fnKeyEnter(uint16_t unusedButMandatoryParameter) {
           goto undo_disabled;
           }
 
-          liftStack();
-          if(lastErrorCode == ERROR_RAM_FULL) {
-            goto ram_full;
-          }
-          copySourceRegisterToDestRegister(REGISTER_Y, REGISTER_X);
-          if(lastErrorCode == ERROR_RAM_FULL) {
-            goto ram_full;
+          if(!unitEntry) {
+            liftStack();
+            if(lastErrorCode == ERROR_RAM_FULL) {
+              goto ram_full;
+            }
+            copySourceRegisterToDestRegister(REGISTER_Y, REGISTER_X);
+            if(lastErrorCode == ERROR_RAM_FULL) {
+              goto ram_full;
+            }
           }
         }
 
-        if(getSystemFlag(FLAG_ERPN)) {
+        if(getSystemFlag(FLAG_ERPN) || unitEntry) {                                     // the unit entry leaves the lift enabled, so the next number lifts as in eRPN
           setSystemFlag(FLAG_ASLIFT);
         }
         else {                                               //^^ PHM eRPN 2021-07
@@ -3699,7 +3831,7 @@ void fnKeyExit(uint16_t unusedButMandatoryParameter) {
           lastErrorCode = 0;
           break;
         }
-        if(getSystemFlag(FLAG_ALPHA) && !tam.mode) {
+        if((getSystemFlag(FLAG_ALPHA) || inNimUnitPart()) && !tam.mode) {
           if(isAlphaSubmenu(0)) {
             popSoftmenu();           // Current menu is an Alpha sub-menu: just pop it
             break;
@@ -3719,6 +3851,11 @@ void fnKeyExit(uint16_t unusedButMandatoryParameter) {
           }
           else {
             pemCloseNumberInput();
+            #if defined(OPTION_UNIT_ALGEBRA)
+              if(inNimUnitPart()) {                                            // a unit that is not one keeps the entry open under its error, as in NIM
+                break;
+              }
+            #endif // OPTION_UNIT_ALGEBRA
           }
           aimBuffer[0] = 0;
           fnBst(NOPARAM); // Set the PGM pointer to the original position

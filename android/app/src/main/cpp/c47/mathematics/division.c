@@ -68,6 +68,7 @@ static void divideLongIntegerMatrixElement(calcRegister_t integerRegister, const
 void fnDivide(uint16_t unusedButMandatoryParameter) {
   copySourceRegisterToDestRegister(REGISTER_X, REGISTER_L);
 
+  UNIT_DYADIC(UNIT_DYA_DIV);
   division[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
 
   adjustResult(REGISTER_X, true, true, REGISTER_X, REGISTER_Y, -1);

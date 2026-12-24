@@ -65,6 +65,7 @@ void fnAdd(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  UNIT_DYADIC(UNIT_DYA_ADD);
   addition[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
 
   adjustResult(REGISTER_X, true, true, REGISTER_X, REGISTER_Y, -1);
@@ -84,7 +85,9 @@ void addRegYStri(void) {
   reallocateRegister(REGISTER_Y, dtString, TO_BLOCKS(len), amNone);
   xcopy(REGISTER_STRING_DATA(REGISTER_Y), tmp, len);
 
-  addition[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
+  if(!unitDyadicCoreFor(addition)) {                                             // a unit value renders its text through the algebra, not the matrix
+    addition[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
+  }
 
   copySourceRegisterToDestRegister(REGISTER_X, REGISTER_Y);
   copySourceRegisterToDestRegister(TEMP_REGISTER_1, REGISTER_X);
@@ -627,6 +630,23 @@ void addStriCplx(void) {
   trimLeadingSpace(tmpString);
   _addString(tmpString);
 }
+
+
+
+#if defined(OPTION_UNIT_ALGEBRA)
+/********************************************//**
+ * \brief Y(string) + X(unit value) ==> X(string)
+ * The text is the one the stack shows: the digits as addStriReal renders them, an underscore, the unit expression
+ *
+ * \param void
+ * \return void
+ ***********************************************/
+void addStriUnit(void) {
+  unitValueToDisplayString(REGISTER_REAL34_DATA(REGISTER_X), REGISTER_UNIT_BLOB(REGISTER_X), tmpString, &standardFont, SCREEN_WIDTH, NUMBER_OF_DISPLAY_DIGITS, !LIMITEXP, FRONTSPACE, FULLIRFRAC);
+  trimLeadingSpace(tmpString);
+  _addString(tmpString);
+}
+#endif // OPTION_UNIT_ALGEBRA
 
 
 

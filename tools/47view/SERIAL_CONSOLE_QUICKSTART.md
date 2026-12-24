@@ -429,6 +429,7 @@ The USB menu offers the console functions on its softkeys:
 | F6 | bottom | S.SENDb, send bytes |
 | F1 | f-shift | S.MOD#, the stream selector returned to X as a binary short integer |
 | F1 | g-shift | S.MOD, the stream selector, set from X |
+| F2 | g-shift | T47, the requests of `t47 --remote` answered, with S.CON set |
 | F3 to F6 | g-shift | →IR, →PRT, →KEY, →LCD, the S.MOD check boxes, 8, 4, 2 and 1 |
 
 S.SEND and S.RCV take a channel number: press the function softkey, then a digit key for the channel, 2 to 9 for S.SEND and 2 or 3 for S.RCV.
@@ -741,7 +742,7 @@ While S.CON is set and the cable is in, the host can run any catalogue function 
 - A name goes as hexadecimal digits, two per byte of the calculator character encoding, so `S.MOD` is `532e4d4f44`. No byte of a name can then end or switch the line.
 - The parameter of X is `-` for the parameter given in the item table, a register number such as `2` for the channel of S.SEND, `@` and a variable name in hexadecimal digits, `&` and a name for a variable created when it is not there, or `#` and a label name.
 - A request that is not understood is answered `ERR` and the reason, such as `ERR no item of that name`.
-- The calculator takes the requests while it waits for a key, at least every 50 ms (`SERCON_REQUEST_POLL_MS`), and not while a program runs.
+- The calculator takes the requests while it waits for a key, and not while a program runs: at least every 50 ms (`SERCON_REQUEST_POLL_MS`) while a host has the port open, and every 1 s (`SERCON_IDLE_POLL_MS`) before that, so the first request is answered within 1 s. Each answered request restarts the auto-off time, as a key does.
 - Channel 3 also takes the lines of S.RCV and S.RCVp. A line that is not a request is kept for them, up to four lines, and the requests after it are answered; with four lines kept the requests wait until S.RCV or S.RCVp takes one or S.CON is switched off. A host that sends both uses channel 2 for S.RCV.
 
 Setting the streams to 3 and reading them back, with no key code:
@@ -757,6 +758,43 @@ request(fd, 3, 'M %s' % hexname('USB'))          # the USB menu opens; answer \x
 ```
 
 Measured against the simulator with S.CON set: V answered `OK C47 e9a9eeee-mod 3536`; S.MOD# then S.SEND 2 sent `\x03ShoI +0x3 2` on channel 2, a short integer 3 in base 2; M of an unknown name answered `NOMENU`. A value line `\x03LonI 42` sent before a V request was kept: V was answered only after S.RCV 3, pressed by keys, took 42 and sent its OK.
+
+### The requests of t47 --remote
+
+With the system flag T47 set as well as S.CON, channel 3 takes a further set of requests, the ones the `t47 --remote` host tool sends. They set and return the stack and the registers, press keys, run a program and give the screen, so a script on the computer drives the calculator over the cable without a key code. Each is one line on channel 3 and is answered there, as V, X and M are.
+
+| Verb | Arguments | Answer |
+|---|---|---|
+| P | a label name | XEQ of the global label: OK and the error code, or NOLABEL |
+| N | the keys | number entry of the digits, the point, E, and C for CHS: OK |
+| R | a register | OK and the count of value lines, then the value as those lines |
+| S | a register and a value | stores the value: OK |
+| F | a flag, and 0 or 1 | gives or sets a system flag: OK and 0 or 1 |
+| T | none | OK, the calculator mode, the run state and the last error code |
+| G | none | loads a program from the S.SENDp header and byte lines that follow |
+| D | none | the screen as SNAP takes it, then the stack from X down |
+| K | a key | a key pressed and released, F1 to F6, f, g or 00 to 36: OK and the error code |
+| H | a key, the milliseconds, and 0 or 1 | a key held for the milliseconds given |
+| Q | none | X as the display shows it, in hexadecimal digits |
+| Z | none | RESET, which keeps S.CON and T47 so the link stays |
+| I | a file name | the name the next file function takes in place of its chooser |
+
+A register of R and S is a register number, @ and a named variable, or & and a variable created when it is not there. A name goes as hexadecimal digits, as it does for X and M.
+
+A value too long for one request line, such as a long integer of hundreds of digits, follows the S request as the parts of a long line after an #L header, each part after an OK, joined up to 1600 bytes, the way S.RCV takes a long line in section 17.
+
+Storing a long integer of 300 digits into X, the value sent as two parts on channel 3:
+
+```text
+\x13\x059 S X #L 2        the request: store X, the value in 2 parts
+\x13\x03OK                the header taken
+\x13\x03LonI 1234…        part 1: the type tag and the first bytes of the value
+\x13\x03OK                part 1 taken
+\x13\x03…7890             part 2: the last part
+\x059 OK                  the request answered, the value stored in X
+```
+
+The header and every part but the last are answered with the value mark and OK on channel 3. The last part is answered by the request mark and OK, which is the answer to the request itself.
 
 ### The function list of 47view
 

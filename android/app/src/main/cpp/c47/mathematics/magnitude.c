@@ -79,6 +79,9 @@ void complexMagnitude(const cplx_t *a, real_t *c, realContext_t *realContext) {
  * \return void
  ***********************************************/
 void fnMagnitude(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicPowerOp(1, 1, &magnitudeReal)) {
+    return;
+  }
   if(getRegisterDataType(REGISTER_X) == dtComplex34Matrix) {
     if(saveLastX()) {
       magnitudeCxma();

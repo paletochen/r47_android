@@ -7,7 +7,7 @@
 
 #include "c47.h"
 
-TO_QSPI const char typeName[7][10 + 1][24 /* 21 characters + 1 sentinel + 2 padding */] = {
+TO_QSPI const char typeName[7][11 + 1][24 /* 21 characters + 1 sentinel + 2 padding */] = {
   {
     "???",
     "long integer",
@@ -20,6 +20,7 @@ TO_QSPI const char typeName[7][10 + 1][24 /* 21 characters + 1 sentinel + 2 padd
     "complex34 matrix",
     "short integer",
     "config data",
+    "unit real34",
     //"label",
     //"system integer",
     //"flags",
@@ -38,6 +39,7 @@ TO_QSPI const char typeName[7][10 + 1][24 /* 21 characters + 1 sentinel + 2 padd
     "complex34 matrix     ",
     "short integer        ",
     "config data          ",
+    "unit real34          ",
     //"label                ",
     //"system integer       ",
     //"flags                ",
@@ -56,6 +58,7 @@ TO_QSPI const char typeName[7][10 + 1][24 /* 21 characters + 1 sentinel + 2 padd
     "a complex34 matrix",
     "a short integer",
     "a config data",
+    "a unit real34",
     //"a label",
     //"a system integer",
     //"a flags",
@@ -74,6 +77,7 @@ TO_QSPI const char typeName[7][10 + 1][24 /* 21 characters + 1 sentinel + 2 padd
     "a complex34 matrix   ",
     "a short integer      ",
     "a config data        ",
+    "a unit real34        ",
     //"a label              ",
     //"a system integer     ",
     //"a flags              ",
@@ -142,6 +146,9 @@ const char *getDataTypeName(uint16_t dt, bool_t article, bool_t padWithBlanks) {
       case dtReal34:
       case dtComplex34:
       case dtConfig:
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34:
+      #endif // OPTION_UNIT_ALGEBRA
       //case dtLabel:
       //case dtSystemInteger:
       //case dtFlags:
@@ -167,6 +174,9 @@ const char *getDataTypeName(uint16_t dt, bool_t article, bool_t padWithBlanks) {
       case dtReal34:
       case dtComplex34:
       case dtConfig:
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34:
+      #endif // OPTION_UNIT_ALGEBRA
       //case dtLabel:
       //case dtSystemInteger:
       //case dtFlags:
@@ -192,6 +202,9 @@ const char *getDataTypeName(uint16_t dt, bool_t article, bool_t padWithBlanks) {
       case dtReal34:
       case dtComplex34:
       case dtConfig:
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34:
+      #endif // OPTION_UNIT_ALGEBRA
       //case dtLabel:
       //case dtSystemInteger:
       //case dtFlags:
@@ -217,6 +230,9 @@ const char *getDataTypeName(uint16_t dt, bool_t article, bool_t padWithBlanks) {
       case dtReal34:
       case dtComplex34:
       case dtConfig:
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34:
+      #endif // OPTION_UNIT_ALGEBRA
       //case dtLabel:
       //case dtSystemInteger:
       //case dtFlags:

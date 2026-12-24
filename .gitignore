@@ -47,12 +47,25 @@ c47regdumpTest.txt
 20*.REGS.TSV
 20*.bmp
 c47plotTest*.bmp
+# t47 capture artefacts: 'snap' writes a .bmp and 'tsvfn'/'expreg' a .T47.TSV beside the running
+# process, so a script run from the repo root leaves them here under whatever name it chose. The
+# two lines above only catch the default date-stamped names. Anchored to the root on purpose: the
+# off-images in res/offimg are tracked .bmp files and must stay that way.
+/*.bmp
+/*.T47.TSV
+# ./t47 --dslcommands writes this list of registered command names beside the binary
+/t47-op-commands.txt
+# the state file the unit-state.t47 replay writes and rewrites
+/unit-state.sav
 tags
 /PROGRAMS
 /SAVFILES
 # 'make repeattest' incremental markers, written to the repo root
 /src_files_stamp
 /testPgms_stamp
+# python bytecode caches
+__pycache__/
+*.pyc
 /src/generated/*
 !/src/generated/constantsVerification.txt
 # AGENTS.md and CLAUDE.md are tracked deliberately: they give the contribution rules to every clone.
@@ -195,6 +208,9 @@ compile_commands.json
 *.difpages
 
 # LaTeX byproducts from building an application note in docs/appnotes/sources
+# The fuzz harnesses write their row list beside themselves; the scratch state file goes to the temporary folder.
+src/generateTests/fuzz/rows.txt
+
 docs/appnotes/sources/**/*.aux
 docs/appnotes/sources/**/*.log
 docs/appnotes/sources/**/*.out

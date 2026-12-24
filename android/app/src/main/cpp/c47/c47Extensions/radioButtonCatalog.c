@@ -129,6 +129,9 @@ TO_QSPI const radiocb_t indexOfRadioCbEepromItems[] = {
   {ITM_ERPN,             FLAG_ERPN   ,           CB_JC},  //SetSetting
   {ITM_TOPFX,            FLAG_TOPFX  ,           CB_JC},  //SetSetting
   {ITM_SERCON,           FLAG_SERCON ,           CB_JC},  //SetSetting
+  #if defined(OPTION_T47REMOTE)
+    {ITM_T47,              FLAG_T47    ,           CB_JC},  //SetSetting
+  #endif // OPTION_T47REMOTE
   #if defined(OPTION_SERCON)
     {ITM_SNDSCR,           USBMOD_LCD,             CB_USB}, //fnUsbModeBit
     {ITM_SNDKEY,           USBMOD_KEYS,            CB_USB}, //fnUsbModeBit
@@ -263,6 +266,8 @@ TO_QSPI const radiocb_t indexOfRadioCbEepromItems[] = {
   {ITM_TRACE,            TRACE,                  RB_PM},
   {ITM_STRACE,           STRACE,                 RB_PM},
 
+  {ITM_UCNST,            FLAG_UCNST,             CB_JC},  //Attach units to constants
+  {ITM_UCOMB,            FLAG_UCOMB,             CB_JC},  //Combine a unit result onto its named SI unit
 };
 
 
@@ -300,6 +305,7 @@ TO_QSPI const uint16_t systemFlagParams[] = {  // CB_JC CHECK BOX System flags c
   FLAG_ERPN,
   FLAG_TOPFX,
   FLAG_SERCON,
+  FLAG_T47,
   FLAG_M_ALL,
   FLAG_CARRY,
   FLAG_OVERFLOW,
@@ -337,7 +343,9 @@ TO_QSPI const uint16_t systemFlagParams[] = {  // CB_JC CHECK BOX System flags c
   FLAG_3DXYZ,
   FLAG_TRACE,
   FLAG_AUTOVALID,
-  FLAG_GRFRHS
+  FLAG_GRFRHS,
+  FLAG_UCNST,
+  FLAG_UCOMB
 };
 
 
@@ -826,6 +834,12 @@ char *figlabel(const char *label, const char* showText, int16_t showValue) {    
       ii++;
     }
   }
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(strstr(tmp, STD_RIGHT_ARROW) != NULL || strstr(tmp, "kWh") == NULL) {  // E for kWh belongs to a conversion label, which always has the arrow
+    compressConversionName(tmp);                                              // here; a UNITS cell keeps its /kWh
+  }
+  #else // !OPTION_UNIT_ALGEBRA
   compressConversionName(tmp);
+  #endif // OPTION_UNIT_ALGEBRA
   return tmp;
 }                                                           //JM ^^

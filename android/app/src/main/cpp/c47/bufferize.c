@@ -7,6 +7,98 @@ bool_t delayCloseNim = false;
 
 TO_QSPI static const char bugScreenNoParam[] = "In function addItemToBuffer:item should not be NOPARAM=7654!";
 
+  #if defined(OPTION_UNIT_ALGEBRA)
+    bool_t inNimUnitPart(void) {                                                  // the unit typed after the underscore of a number: 123_mV
+      return  (calcMode == CM_NIM || calcMode == CM_PEM) &&  (nimNumberPart == NP_INT_UNIT || nimNumberPart == NP_REAL_FLOAT_UNIT || nimNumberPart == NP_REAL_EXPONENT_UNIT);
+    }
+
+
+
+    int16_t posUnderscore(const char *buffer) {                                   // 0 when the buffer contains no unit part; a number never starts with the underscore
+      const char *underscore = strchr(buffer, '_');
+      return underscore == NULL ? 0 : (int16_t)(underscore - buffer);
+    }
+
+
+    #define NIM_UNIT_MAX (NIM_BUFFER_LENGTH / 2)                                  // the typed unit part of a number takes half the display buffer, the number the other half
+    static void nimUnitAppend(int16_t item) {                                     // a glyph of the unit part, typed; limited to NIM_UNIT_MAX so the display buffer always fits
+      const char *glyph = indexOfItems[convertItemToSubOrSup(item, nextChar)].itemSoftmenuName;
+      lastErrorCode = ERROR_NONE;                                                 // editing the unit part takes its error off the screen
+      if(stringByteLength(aimBuffer) - posUnderscore(aimBuffer) + stringByteLength(glyph) <= NIM_UNIT_MAX) {
+        strcat(aimBuffer, glyph);
+      }
+    }
+
+
+    bool_t nimUnitPartValid(void) {                                               // nothing typed after the underscore closes as the plain number; anything else must parse,
+      const char *typed = aimBuffer + posUnderscore(aimBuffer) + 1;               // and a typo keeps the entry open under its error rather than dropping what was typed
+      return typed[0] == 0 || unitTypedValid(typed);
+    }
+
+
+    static bool_t nimUnitGlyph(int16_t item) {                                    // the glyphs a unit expression is spelled with: the letters and digits of a name, the operator
+      return (item >= ITM_A && item <= ITM_z_DOT)                                 // keys, and the marks in the table's own symbols, every one of them a spelling the parser takes
+          || item == ITM_SLASH  || item == ITM_OBELUS || item == ITM_ASTERISK || item == ITM_CROSS || item == ITM_DOT
+          || item == ITM_CIRCUMFLEX || item == ITM_LEFT_PARENTHESIS || item == ITM_RIGHT_PARENTHESIS
+          || item == ITM_DEGREE || item == ITM_MICRO || item == ITM_litre || item == ITM_UK || item == ITM_US
+          || item == ITM_PERIOD || item == ITM_COMMA;                            // the radix mark of a half exponent, s^0.5
+    }
+
+
+    static int16_t nimUnitRadixItem(void) {                                       // either mark typed lands as the radix mark the display setting names, which the parser takes
+      return RADIX34_MARK_CHAR == ',' ? ITM_COMMA : ITM_PERIOD;
+    }
+
+
+    // a key that types a glyph: a letter, a digit or an operator goes into the unit part and any other glyph is dropped;
+    bool_t nimUnitPartChar(int16_t item) {
+      return item >= 0 && indexOfItems[item].func == addItemToBuffer;             // a function is not typed, it closes the number with its unit first, as it closes a plain number
+    }
+
+
+    void nimUnitTrimExponent(void) {                                              // 1e_m and 1e+_m are 1 m: an exponent marker with no digit typed after it is no exponent
+      int16_t underscore = posUnderscore(aimBuffer);
+      int16_t cut = underscore;
+      if(nimNumberPart != NP_REAL_EXPONENT_UNIT || underscore == 0) {
+        return;
+      }
+      if(cut >= 2 && (aimBuffer[cut - 1] == '+' || aimBuffer[cut - 1] == '-') && aimBuffer[cut - 2] == 'e') {
+        cut -= 2;
+      }
+      else if(aimBuffer[cut - 1] == 'e') {
+        cut -= 1;
+      }
+      if(cut != underscore) {
+        memmove(aimBuffer + cut, aimBuffer + underscore, strlen(aimBuffer + underscore) + 1);
+      }
+    }
+
+
+    void nimUnitMenusPop(void) {                                                  // leave the alpha submenu a prefix key may have opened, then the unit menu itself
+      if(isAlphaSubmenu(0)) {
+        popSoftmenu();
+      }
+      if(currentMenu() == -MNU_NIM_UNITS) {
+        popSoftmenu();
+        calcModeNormalGui();
+      }
+    }
+
+
+    // the number before the underscore lands in X as a plain real, the unit typed after it is attached as UENTRY attaches; L is not touched
+    static void nimUnitClose(void) {
+      int16_t underscore;
+      nimUnitTrimExponent();
+      underscore = posUnderscore(aimBuffer);
+      aimBuffer[underscore] = 0;
+      reallocateRegister(REGISTER_X, dtReal34, 0, amNone);
+      stringToReal34(aimBuffer, REGISTER_REAL34_DATA(REGISTER_X));
+      unitAttachTyped(aimBuffer + underscore + 1);
+      nimUnitMenusPop();
+    }
+  #endif // OPTION_UNIT_ALGEBRA
+
+
   void fnAim(uint16_t unusedButMandatoryParameter) {
     if(calcMode != CM_AIM && calcMode != CM_EIM && (calcMode != CM_PEM || tam.mode || !getSystemFlag(FLAG_ALPHA))) {
       resetShiftState();  //JM
@@ -1060,7 +1152,7 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
         hint[2] = 0;
       }
     }
-    else if(aimBuffer[0] != 0 && aimBuffer[strlen(aimBuffer) - 1] == '/'
+    else if(aimBuffer[0] != 0 && aimBuffer[strlen(aimBuffer) - 1] == '/' && !inNimUnitPart()  // a quotient typed into a unit part is not a fraction
             #if defined(OPTION_DRG_CFG)
               && !nimDmsDigits()  // a bar in a D.MS entry makes no fraction
             #endif // OPTION_DRG_CFG
@@ -1085,7 +1177,7 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       }
     #endif // OPTION_IR_PRINTING
 
-    if(item >= ITM_A && item <= ITM_F && lastIntegerBase == 0) {
+    if(item >= ITM_A && item <= ITM_F && lastIntegerBase == 0 && !inNimUnitPart()) {
       lastIntegerBase = 16;
     }
 //    if(item != ITM_EXIT1) {
@@ -1303,6 +1395,15 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
             break;
           }
 
+        #if defined(OPTION_UNIT_ALGEBRA)
+          case NP_INT_UNIT:
+          case NP_REAL_FLOAT_UNIT:
+          case NP_REAL_EXPONENT_UNIT: {
+            nimUnitAppend(item);
+            break;
+          }
+        #endif // OPTION_UNIT_ALGEBRA
+
           default: {
             if(nimNumberPart == NP_EMPTY) {
               nimNumberPart = NP_INT_10;
@@ -1337,11 +1438,24 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
           }
           //debugNIM();
         }
+      #if defined(OPTION_UNIT_ALGEBRA)
+        else if(inNimUnitPart()) {
+          done = true;
+          nimUnitAppend(item);
+        }
+      #endif // OPTION_UNIT_ALGEBRA
         break;
       }
 
       case ITM_PERIOD: {
         done = true;
+
+        #if defined(OPTION_UNIT_ALGEBRA)
+          if(inNimUnitPart()) {                                                  // the radix mark of a half exponent, s^0.5: the i test below is the complex part's
+            nimUnitAppend(nimUnitRadixItem());
+            break;
+          }
+        #endif // OPTION_UNIT_ALGEBRA
 
         if(aimBuffer[strlen(aimBuffer)-1] == 'i') {
           strcat(aimBuffer, "0");
@@ -1652,7 +1766,7 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       }
 
       case ITM_BACKSPACE: {
-        lastChar = strlen(aimBuffer) - 1;
+        lastChar = stringLastGlyph(aimBuffer);
 
         done = true;
 
@@ -1685,6 +1799,20 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
             }
             break;
           }
+
+        #if defined(OPTION_UNIT_ALGEBRA)
+          case NP_INT_UNIT:
+          case NP_REAL_FLOAT_UNIT:
+          case NP_REAL_EXPONENT_UNIT: {
+            lastErrorCode = ERROR_NONE;                                        // editing the unit part takes its error off the screen
+            if(aimBuffer[lastChar] == '_') {                                   // the number is plain again
+              nimNumberPart = (nimNumberPart == NP_INT_UNIT ? NP_INT_10 : nimNumberPart == NP_REAL_FLOAT_UNIT ? NP_REAL_FLOAT_PART : NP_REAL_EXPONENT);
+              nimUnitMenusPop();
+              clearSystemFlag(FLAG_ALPHA);
+            }
+            break;
+          }
+        #endif // OPTION_UNIT_ALGEBRA
 
           case NP_REAL_FLOAT_PART: {
             if(aimBuffer[lastChar] == '.') {
@@ -1813,6 +1941,20 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       }
 
       case ITM_EXIT1: {
+        #if defined(OPTION_UNIT_ALGEBRA)
+          if(inNimUnitPart()) {
+            // leaving a glyph menu is not closing the number: the expression is judged when EXIT closes the entry, as in PEM
+            if(isAlphaSubmenu(0)) {
+              done = true;
+              popSoftmenu();
+              break;
+            }
+            if(!nimUnitPartValid()) {                                          // the entry stays open under the error
+              return;
+            }
+          }
+        #endif // OPTION_UNIT_ALGEBRA
+
         addItemToNimBuffer_exit:
         done = true;
         screenUpdatingMode &= ~SCRUPD_SKIP_STACK_ONE_TIME;
@@ -2119,6 +2261,25 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
         break;
       }
 
+    #if defined(OPTION_UNIT_ALGEBRA)
+      case ITM_SHOW: {                                                         // f . on a decimal number opens its unit part: 123_ with the prefix menu, alpha keys typing the unit
+        if(lastIntegerBase == 0 && (nimNumberPart == NP_INT_10 || nimNumberPart == NP_REAL_FLOAT_PART || nimNumberPart == NP_REAL_EXPONENT)) {
+          done = true;                                                           // complex, fraction and based numbers take no unit: there SHOW closes the number and shows it
+          strcat(aimBuffer, "_");
+          nimNumberPart = (nimNumberPart == NP_INT_10 ? NP_INT_UNIT : nimNumberPart == NP_REAL_FLOAT_PART ? NP_REAL_FLOAT_UNIT : NP_REAL_EXPONENT_UNIT);
+          alphaCase = CAPS_AIM_DEFAULT;
+          nextChar = NC_NORMAL;
+          clearSystemFlag(FLAG_NUMLOCK);
+          scrLock = NC_NORMAL;
+          showSoftmenu(-MNU_NIM_UNITS);
+          calcModeAimGui();
+          setSystemFlag(FLAG_ALPHA);
+          screenUpdatingMode &= ~SCRUPD_MANUAL_MENU;
+        }
+        break;
+      }
+    #endif // OPTION_UNIT_ALGEBRA
+
       case ITM_NOP: {   // NOP: do nothing in NIM
         #if defined(OPTION_DRG_CFG)
           if(calcMode == CM_PEM) {  // the display follows a literal type DRG changed
@@ -2129,6 +2290,15 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       }
 
       default: {
+        #if defined(OPTION_UNIT_ALGEBRA)
+          if(inNimUnitPart() && nimUnitPartChar(item)) {                         // the glyphs a unit is spelled with go into the unit part, every other glyph is dropped;
+            done = true;                                                         // a function is not a glyph: it closes the number with its unit below, as it closes a plain number
+            if(nimUnitGlyph(item)) {
+              nimUnitAppend(item == ITM_OBELUS ? ITM_SLASH : (item == ITM_CROSS || item == ITM_DOT) ? ITM_ASTERISK : item == ITM_COMMA ? nimUnitRadixItem() : item);
+              break;
+            }
+          }
+        #endif // OPTION_UNIT_ALGEBRA
         keyActionProcessed = false;
       }
     }
@@ -2138,19 +2308,28 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       strcpy(nimBufferDisplay, STD_SPACE_HAIR);
 
       switch(nimNumberPart) {
+       #if defined(OPTION_UNIT_ALGEBRA)
+        case NP_INT_UNIT:        // +12345_m/s
+       #endif // OPTION_UNIT_ALGEBRA
         case NP_INT_10 :         // +12345
         case NP_INT_16 :         // +123AB
-        case NP_INT_BASE: { // +123AB#16
+        case NP_INT_BASE: {      // +123AB#16
           nimBufferToDisplayBuffer(aimBuffer, nimBufferDisplay + 2);
           break;
         }
 
+       #if defined(OPTION_UNIT_ALGEBRA)
+        case NP_REAL_FLOAT_UNIT:   // +12345.6789_m/s
+       #endif // OPTION_UNIT_ALGEBRA
         case NP_REAL_FLOAT_PART: { // +12345.6789
           nimBufferToDisplayBuffer(aimBuffer, nimBufferDisplay + 2);
           break;
         }
 
-        case NP_REAL_EXPONENT: { // +12345.678e+3
+       #if defined(OPTION_UNIT_ALGEBRA)
+        case NP_REAL_EXPONENT_UNIT:   // +12345.678e+3_m/s
+       #endif // OPTION_UNIT_ALGEBRA
+        case NP_REAL_EXPONENT: {      // +12345.678e+3
           nimRealToDisplayBuffer(aimBuffer, exponentSignLocation, nimBufferDisplay + 2);
           break;
         }
@@ -2264,6 +2443,11 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
             break;
           }
           default:
+            #if defined(OPTION_UNIT_ALGEBRA)
+              if(inNimUnitPart() && !nimUnitPartValid()) {                      // the closing key is dropped, the entry stays open under the error
+                return;
+              }
+            #endif // OPTION_UNIT_ALGEBRA
             screenUpdatingMode &= ~SCRUPD_SKIP_STACK_ONE_TIME;
             closeNim();
             if(calcMode == CM_NIM && item > 0) {    // close refused, NIM stays open: a function does nothing more, a menu still opens
@@ -2426,7 +2610,7 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       default: ;
     }                                                         //JMGAP ^^
 
-    for(numDigits=0; buffer[numDigits]!=0 && buffer[numDigits]!='e' && buffer[numDigits]!='.' && buffer[numDigits]!=' ' && buffer[numDigits]!='/' && buffer[numDigits]!='#' && buffer[numDigits]!='+' && buffer[numDigits]!='-'; numDigits++) {
+    for(numDigits=0; buffer[numDigits]!=0 && buffer[numDigits]!='e' && buffer[numDigits]!='.' && buffer[numDigits]!=' ' && buffer[numDigits]!='/' && buffer[numDigits]!='#' && buffer[numDigits]!='+' && buffer[numDigits]!='-' && buffer[numDigits]!='_'; numDigits++) {
     }
 
     for(source=0, dest=0; source<numDigits; source++) {
@@ -2441,7 +2625,7 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       bool_t dms = (nimNumberPart == NP_REAL_FLOAT_PART || nimNumberPart == NP_COMPLEX_FLOAT_PART || nimPartIsFraction(nimNumberPart)) && nimDmsDigits();  // D.MS digits show their marks as typed and no gaps
       int16_t dmsDigits = 0;
     #endif // OPTION_DRG_CFG
-    if(nimNumberPart == NP_REAL_FLOAT_PART || nimNumberPart == NP_REAL_EXPONENT || nimNumberPart == NP_COMPLEX_FLOAT_PART || nimNumberPart == NP_COMPLEX_EXPONENT
+    if(nimNumberPart == NP_REAL_FLOAT_PART || nimNumberPart == NP_REAL_FLOAT_UNIT || nimNumberPart == NP_REAL_EXPONENT || nimNumberPart == NP_REAL_EXPONENT_UNIT || nimNumberPart == NP_COMPLEX_FLOAT_PART || nimNumberPart == NP_COMPLEX_EXPONENT
        #if defined(OPTION_DRG_CFG)
          || dms  // a fraction in D.MS shows as its digits: the gap, or a bar with no gap before it, is the degree mark
        #endif // OPTION_DRG_CFG
@@ -2460,7 +2644,7 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
 
       buffer += source + 1;
 
-      for(numDigits=0; buffer[numDigits]!=0 && buffer[numDigits]!='e' && buffer[numDigits]!='+' && buffer[numDigits]!='-'; numDigits++) {
+      for(numDigits=0; buffer[numDigits]!=0 && buffer[numDigits]!='e' && buffer[numDigits]!='+' && buffer[numDigits]!='-' && buffer[numDigits]!='_'; numDigits++) {
       }
 
       for(source=0; source<numDigits; source++) {
@@ -2477,11 +2661,21 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       }
 
       displayBuffer[dest] = 0;
+      #if defined(OPTION_UNIT_ALGEBRA)
+        if(nimNumberPart == NP_REAL_FLOAT_UNIT) {
+          strcpy(displayBuffer + dest, buffer + numDigits);
+        }
+      #endif // OPTION_UNIT_ALGEBRA
     }
 
     else if(nimNumberPart == NP_INT_BASE) {
       strcpy(displayBuffer + dest, buffer + numDigits);
     }
+  #if defined(OPTION_UNIT_ALGEBRA)
+    else if(nimNumberPart == NP_INT_UNIT) {
+      strcpy(displayBuffer + dest, buffer + numDigits);
+    }
+  #endif // OPTION_UNIT_ALGEBRA
   }
 
   void nimFractionToDisplayBuffer(const char *buffer, char *displayBuffer) {
@@ -2621,9 +2815,11 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
   }
 
   void nimRealToDisplayBuffer(const char *buffer, int16_t exponentLocation, char *displayBuffer) {
+  #if defined(OPTION_UNIT_ALGEBRA)
+    int16_t underscoreLocation = posUnderscore(buffer);
+  #endif // OPTION_UNIT_ALGEBRA
     nimBufferToDisplayBuffer(buffer, displayBuffer);
-
-    if(nimNumberPart == NP_REAL_EXPONENT || nimNumberPart == NP_COMPLEX_EXPONENT) {
+    if(nimNumberPart == NP_REAL_EXPONENT || nimNumberPart == NP_REAL_EXPONENT_UNIT || nimNumberPart == NP_COMPLEX_EXPONENT) {
       exponentToDisplayString(stringToInt32(buffer + exponentLocation), displayBuffer + stringByteLength(displayBuffer), NULL, true);
       if(buffer[exponentLocation + 1] == 0 && buffer[exponentLocation] == '-') {
         strcat(displayBuffer, STD_SUP_MINUS);
@@ -2631,6 +2827,11 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
       else if(buffer[exponentLocation + 1] == '0' && buffer[exponentLocation] == '+') {
         strcat(displayBuffer, STD_SUP_0);
       }
+    #if defined(OPTION_UNIT_ALGEBRA)
+      if(underscoreLocation != 0) {
+        strcpy(displayBuffer + strlen(displayBuffer), buffer + underscoreLocation);  // append unit expression
+      }
+    #endif // OPTION_UNIT_ALGEBRA
     }
   }
 
@@ -3031,6 +3232,11 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
               longIntegerFree(lgInt);
             }
           }
+        #if defined(OPTION_UNIT_ALGEBRA)
+          else if(nimNumberPart == NP_INT_UNIT) {                               // 123_mV: an integer with a unit is a real
+            nimUnitClose();
+          }
+        #endif // OPTION_UNIT_ALGEBRA
           else if(nimNumberPart == NP_INT_BASE) {
             if(!nimShortInteger(aimBuffer, REGISTER_X)) {
               goto closeNim_exit;
@@ -3103,8 +3309,12 @@ TO_QSPI static const numStr NumMsg[] = { { "^0" }, { "^1" }, { "^2" }, { "^3" },
                 }
               }              //JM Input default type
             }
-
           }
+        #if defined(OPTION_UNIT_ALGEBRA)
+          else if(nimNumberPart == NP_REAL_FLOAT_UNIT || nimNumberPart == NP_REAL_EXPONENT_UNIT) {
+            nimUnitClose();
+          }
+        #endif // OPTION_UNIT_ALGEBRA
           else if(nimNumberPart == NP_FRACTION_DENOMINATOR || nimNumberPart == NP_HP32SII_DENOMINATOR) {
             //reallocateRegister(REGISTER_X, dtReal34, 0, amNone);
             reallocateRegister(REGISTER_X, dtReal34, 0, getRegisterAngularMode(REGISTER_X));

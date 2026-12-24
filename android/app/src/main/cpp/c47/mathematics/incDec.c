@@ -36,7 +36,16 @@ void incDecError(uint16_t regist, uint8_t flag) {
  ***********************************************/
 void fnDec(uint16_t regist) {
   if(regist < FIRST_LOCAL_REGISTER + currentNumberOfLocalRegisters) {
+    #if defined(OPTION_UNIT_ALGEBRA)
+    unitBlob_t savedUnit;
+    const bool_t hadUnit = unitStripToReal(regist, &savedUnit);                // the value steps, the unit expression stays
+    #endif // OPTION_UNIT_ALGEBRA
     incDec[getRegisterDataType(regist)](regist, DEC_FLAG);
+    #if defined(OPTION_UNIT_ALGEBRA)
+    if(hadUnit) {
+      unitRewrap(regist, &savedUnit);
+    }
+    #endif // OPTION_UNIT_ALGEBRA
   }
 
   #if (EXTRA_INFO_ON_CALC_ERROR == 1)
@@ -57,7 +66,16 @@ void fnDec(uint16_t regist) {
  ***********************************************/
 void fnInc(uint16_t regist) {
   if(regist < FIRST_LOCAL_REGISTER + currentNumberOfLocalRegisters) {
+    #if defined(OPTION_UNIT_ALGEBRA)
+    unitBlob_t savedUnit;
+    const bool_t hadUnit = unitStripToReal(regist, &savedUnit);                // the value steps, the unit expression stays
+    #endif // OPTION_UNIT_ALGEBRA
     incDec[getRegisterDataType(regist)](regist, INC_FLAG);
+    #if defined(OPTION_UNIT_ALGEBRA)
+    if(hadUnit) {
+      unitRewrap(regist, &savedUnit);
+    }
+    #endif // OPTION_UNIT_ALGEBRA
   }
 
   #if (EXTRA_INFO_ON_CALC_ERROR == 1)

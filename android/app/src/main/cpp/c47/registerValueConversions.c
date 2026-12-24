@@ -323,11 +323,20 @@ int32_t getRegisterIntegerParity(calcRegister_t regist) {
       break;
     }
     case dtReal34: {
-      if(!real34IsAnInteger(REGISTER_REAL34_DATA(regist))) {
-        return -1;
+      REAL_T_PTR(value, 34);
+
+      real34ToReal(REGISTER_REAL34_DATA(regist), value);
+      switch(realGetParity(value)) {
+        case REAL_PARITY_ODD: {
+          return 1;
+        }
+        case REAL_PARITY_EVEN: {
+          return 0;
+        }
+        default: {
+          return -1;
+        }
       }
-      convertReal34ToLongInteger(REGISTER_REAL34_DATA(regist), integer, DEC_ROUND_DOWN);
-      break;
     }
     default: {
       return -1;
@@ -2378,7 +2387,21 @@ bool_t getRegisterAsRealAngle(calcRegister_t reg, real_t *val, angularMode_t *xA
         *xAngularMode = amRadian;
         break;
       }
-    /* fall through */
+      badTypeError(reg);
+      return false;
+
+    #if defined(OPTION_UNIT_ALGEBRA)
+    case dtUnitReal34:
+      if(!unitValueAsAngle(reg, val, xAngularMode)) {
+        badTypeError(reg);
+        return false;
+      }
+      if(*xAngularMode == amRadian && realGetExponent(val) > 999) {             // the refusal of the real case above
+        displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+        return false;
+      }
+      break;
+    #endif // OPTION_UNIT_ALGEBRA
 
     default:
       badTypeError(reg);
@@ -2518,6 +2541,11 @@ void processIntRealComplexMonadicFunction(void (*realf)(void), void (*complexf)(
   else if(type == dtComplex34Matrix && complexf != NULL) {
     elementwiseCxma(complexf);
   }
+  #if defined(OPTION_UNIT_ALGEBRA)
+  else if(type == dtUnitReal34 && realf != NULL && (lastFunc == ITM_sin || lastFunc == ITM_cos || lastFunc == ITM_tan)) {
+    realf();                                                                    // a pure angle unit value goes to the trigonometric functions as its radian
+  }                                                                             // measure through getRegisterAsRealAngle; anything else there refuses
+  #endif // OPTION_UNIT_ALGEBRA
   else if(getRegisterAsComplexOrReal(REGISTER_X, &a, &cmplxRes)) {
     if(!cmplxRes && realf != NULL) {
       realf();

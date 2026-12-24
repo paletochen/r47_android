@@ -36,7 +36,8 @@ bool_t  realCompareLessEqual        (const real_t *number1, const real_t *number
 bool_t  realCompareLessThan         (const real_t *number1, const real_t *number2);
 
 bool_t  real34IsAnInteger           (const real34_t *x);
-bool_t  realIsAnInteger             (const real_t *x);
+realParity_t realGetParity          (const real_t *x);
+#define realIsAnInteger(x)          (realGetParity(x) != REAL_PARITY_NONE)  // true for an infinity as well
 //int16_t realIdenticalDigits         (real_t *a, real_t *b);
 //bool_t  realCompareRoundedEqualConstant(const real_t *number, const real_t *constant, int32_t nn);
 

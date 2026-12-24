@@ -190,13 +190,46 @@
     constFactorDegMil,
     constFactorDegArcsec,
     constFactorDegMrad,         /* 172 */
+    constFactorKpaPa,
+    constFactorKwhJ,
 
     constFactorEND              /* MUST be last */
   };
 
 
 
-  #define NUM_CONVERT_PAIRS  336
+typedef enum {
+    UT_NOT_CONFIGURABLE = 0,    // Legacy partner-only conversion (e.g. dB/ratio, HMS/HR), not configurable using ASN
+    UT_DISTANCE,                // length / position   SI base: m     store exp relative to m (mm:-3, cm:-2, m:0, km:+3)
+    UT_AREA,                    // area                SI base: m^2   m^2:0, ha:+4 reached via m^2, km^2:+6
+    UT_VOLUME,                  // volume              SI base: L     L (litre), most members convert to L or mL. mL:-3, L:0, m^3:+3
+    UT_MASS,                    // mass                SI base: kg    g:-3, kg:0
+    UT_TIME,                    // time                SI base: s     convert to seconds (year, fortnight). HMS<->HR is UT_NOT_CONFIGURABLE
+    UT_TEMPERATURE,             // temperature         SI base: K     C<->F, F<->Ra via unity to land on K
+    UT_PRESSURE,                // pressure            SI base: Pa    pascal = N/m^2). land on Pa with exp 0
+    UT_ENERGY,                  // energy              SI base: J     joule). BTU, cal, Wh, eV, erg, foe
+    UT_POWER,                   // power               SI base: W     watt = J/s. hp variants
+    UT_FORCE,                   // force               SI base: N     newton. lbf, kgf
+    UT_TORQUE,                  // torque / moment     SI base: N*m   distinct from energy
+    UT_SPEED,                   // linear speed        SI base: m/s   km/h, mph, fps, fpf chain to m/s
+    UT_ANGLE,                   // plane angle         SI base: rad   deg, grad
+    UT_ANGULAR_SPEED,           // angular velocity    SI base: rad/s rpm, deg/s
+    UT_FUELECON,                // fuel economy        no SI base:    linked-function pairs only. L100/km per L/mpg US/mpg UK
+    UT_EVECON,                  // EV energy economy   no SI base:    linked-function pairs only. kWh/100km, kWh/100mi, km per kWh, mi per kWh, mpge US/UK
+    UT_ACCELERATION,            // acceleration        SI base:       m/s^2 ft/s^2, in/s^2
+    UT_DENSITY,                 // mass density        SI base:       kg/m^3 lbs/in^3, t/mm^3, blob/in^3
+    UT_LINEAR_FORCE_DENSITY,    // force density       SI base: N/m   lbf/ft, kgf/m land on N/m with exp 0
+    UT_LINEAR_MASS_DENSITY,     // mass per length     SI base: kg/m  lb/ft lands on kg/m with exp 0
+    UT_SECOND_MOMENT_OF_AREA,   // area moment         anchor: mm^4   in^4 lands on mm^4 with exp 0 (strict SI m^4 arrives with the unit table)
+    UT_WARPING_CONSTANT,        // warping constant    anchor: mm^6   in^6 lands on mm^6 with exp 0
+    // The dimensions the unit table reaches that no printed conversion pair anchors. They have no
+    // conversion items, so the audit derives them from their SI definitions alone.
+    UT_LUMINOUS,                // luminous flux and illuminance  lm, lx, fc, ph, sb, lambert
+    UT_RADIATION,               // absorbed and equivalent dose, activity, exposure  Gy, Sv, Bq, Ci, R
+    UT_VISCOSITY                // dynamic and kinematic viscosity  P, St
+  } unitType_t;
+
+  #define NUM_CONVERT_PAIRS  340
   extern const fInMim_t MimFunctionsType3Conv[NUM_CONVERT_PAIRS];
 
   bool_t  isStandardPair             (int16_t item1Nr, int16_t item2Nr);

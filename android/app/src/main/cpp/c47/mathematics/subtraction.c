@@ -72,6 +72,7 @@ void fnSubtract(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  UNIT_DYADIC(UNIT_DYA_SUB);
   subtraction[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
 
   adjustResult(REGISTER_X, true, true, REGISTER_X, REGISTER_Y, -1);

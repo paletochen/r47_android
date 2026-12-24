@@ -1,0 +1,88 @@
+Index: r47/rejig/program/charset.go
+==================================================================
+--- r47/rejig/program/charset.go	
++++ r47/rejig/program/charset.go	
+@@ -71,19 +71,26 @@
+ 	{0x221D, 0x2230}, // ∝, ∞, ∟, ∠, ∡, ∢, ∣, ∤, ∥, ∦, ∧, ∨, ∩, ∪, ∫, ∬, ∭, ∮, ∯, ∰
+ 	{0x22BB, 0x22BD}, // ⊻, ⊼, ⊽
+ 	{0x23A1, 0x23A6}, // ⎡, ⎢, ⎣, ⎤, ⎥, ⎦
+ 	{0x25B6, 0x25B9}, // ▶, ▷, ▸, ▹
+ 	{0x25ED, 0x25EF}, // ◭, ◮, ◯
++	{0x2604, 0x2606}, // comet, star, variable star
++	{0x260A, 0x260D}, // ascending node, descending node, conjunction, opposition
++	{0x263D, 0x2644}, // waxing Moon, waning Moon, Mercury, Venus, Earth, Mars, Jupiter, Saturn
++	{0x2646, 0x2667}, // Neptune, Pluto, the zodiac, chess pieces, card suits
++	{0x2680, 0x2685}, // die faces 1–6
++	{0x26C0, 0x26C3}, // draughts men and kings, white and black
+ 	{0x2B60, 0x2B63}, // ⭠, ⭡, ⭢, ⭣
+ }
+ 
+ // Ranges where 3+ C47 glyphs occupy Unicode codepoints with a different
+ // meaning.  The singletons and pairs are listed separately below.
+ var r47CustomSubranges = [][2]uint16{
+ 	{0x017F, 0x017F}, // a macron
+ 	{0x037F, 0x0383}, // x under root; u, v, w, and z bar
+ 	{0x03A2, 0x03A2}, // u circ2
++	{0x045B, 0x0464}, // Moon phases, occultation, planetary rings (C47 astro glyphs on Cyrillic slots)
+ 	{0x2110, 0x2110}, // irrational i
+ 	{0x2160, 0x2169}, // superscript digits 0–9
+ 	{0x216A, 0x216B}, // superscript plus, superscript minus
+ 	{0x221C, 0x221C}, // xth root
+ 	{0x2296, 0x2298}, // subscript alpha, delta, and mu
+@@ -120,12 +127,12 @@
+ 	0x220F, 0x2211, 0x2213, 0x2215, 0x2236, 0x2243, 0x2248, 0x2254,
+ 	0x2258, 0x2259, 0x2260, 0x2261, 0x2264, 0x2265, 0x226A, 0x226B,
+ 	0x2282, 0x2284, 0x2295, 0x2299, 0x229A, 0x22A2, 0x22A4, 0x22A5,
+ 	0x22C5, 0x231A, 0x231B, 0x238C, 0x2393, 0x2399, 0x23B5, 0x23CE,
+ 	0x23E6, 0x23F1, 0x23FB, 0x2404, 0x240A, 0x241B, 0x2423, 0x251C,
+-	0x2592, 0x25A2, 0x25A6, 0x25AA, 0x25C7, 0x25C8, 0x2610, 0x2612,
+-	0x267A, 0x267B, 0x267E, 0x2713, 0x2788, 0x2789, 0x29BF, 0x29D6,
++	0x2592, 0x25A1, 0x25A2, 0x25A6, 0x25AA, 0x25C7, 0x25C8, 0x2610, 0x2612,
++	0x267A, 0x267B, 0x267E, 0x26AA, 0x26AB, 0x26B3, 0x26CE, 0x26E2, 0x2713, 0x2788, 0x2789, 0x29BF, 0x29D6,
+ 	0x29F0, 0x29F1, 0x2C6F, 0x2E33, 0x2E34,
+ }
+ 
+ var r47DefinedCodepoints = map[rune]struct{}{}
+ 
+@@ -151,10 +158,20 @@
+ 	0x0382: {C47: "w bar", Unicode: "unassigned"},
+ 	0x0383: {C47: "z bar", Unicode: "unassigned"},
+ 	0x038B: {C47: "v circ", Unicode: "unassigned"},
+ 	0x038D: {C47: "z circ", Unicode: "unassigned"},
+ 	0x03A2: {C47: "u circ2", Unicode: "unassigned"},
++	0x045B: {C47: "fully dark Moon", Unicode: "Cyrillic small letter tshe"},
++	0x045C: {C47: "encrescent Moon", Unicode: "Cyrillic small letter kje"},
++	0x045D: {C47: "Moon first week", Unicode: "Cyrillic small letter i with grave"},
++	0x045E: {C47: "waxing gibbous Moon", Unicode: "Cyrillic small letter short u"},
++	0x045F: {C47: "fully illuminated Moon", Unicode: "Cyrillic small letter dzhe"},
++	0x0460: {C47: "waning gibbous Moon", Unicode: "Cyrillic capital letter omega"},
++	0x0461: {C47: "Moon last week", Unicode: "Cyrillic small letter omega"},
++	0x0462: {C47: "decrescent Moon", Unicode: "Cyrillic capital letter yat"},
++	0x0463: {C47: "occultation", Unicode: "Cyrillic small letter yat"},
++	0x0464: {C47: "planetary rings", Unicode: "Cyrillic capital letter iotified e"},
+ 	0x1E9D: {C47: "f-shift", Unicode: "Latin small letter long s with high stroke"},
+ 	0x1E9F: {C47: "g-shift", Unicode: "Latin small letter delta"},
+ 	0x2027: {C47: "binary one", Unicode: "hyphenation point"},
+ 	0x2073: {C47: "subscript e outline", Unicode: "unassigned"},
+ 	0x208F: {C47: "superscript asterisk", Unicode: "unassigned"},
+
+Index: r47/rejig/program/charset_test.go
+==================================================================
+--- r47/rejig/program/charset_test.go	
++++ r47/rejig/program/charset_test.go	
+@@ -77,12 +77,12 @@
+ //// TestR47DefinedCodepointCoverage ///////////////////////////////////
+ // Test that the R47 defined codepoint coverage is correct.  Includes
+ // the special HP-42S characters like the visible CR and LF glyphs.
+ 
+ func TestR47DefinedCodepointCoverage(t *testing.T) {
+-	if got := len(r47DefinedCodepoints); got != 749 {
+-		t.Fatalf("len(r47DefinedCodepoints) = %d, want 749", got)
++	if got := len(r47DefinedCodepoints); got != 823 {
++		t.Fatalf("len(r47DefinedCodepoints) = %d, want 823", got)
+ 	}
+ }
+ 
+ //// TestFontGlyphsNoUndefinedWarn /////////////////////////////////////
+ // fonts.h glyphs missing from the distilled set: STD_SUP_SLASH,
+

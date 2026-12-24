@@ -61,6 +61,18 @@ uint8_t calcMode = CM_NORMAL;
 uint8_t previousCalcMode = CM_NORMAL;
 int16_t catalog = CATALOG_NONE;
 tamState_t tam = {0};
+static bool_t mock_in_nim_unit_part = false;
+#if defined(OPTION_UNIT_ALGEBRA)
+bool_t inNimUnitPart(void) {
+  return mock_in_nim_unit_part;
+}
+void unitToAsciiString(const unitBlob_t *blob, char *out) {
+  (void)blob;
+  if(out != NULL) {
+    strcpy(out, "km/h");
+  }
+}
+#endif // OPTION_UNIT_ALGEBRA
 uint16_t numberOfPrograms = 1;
 uint16_t currentProgramNumber = 1;
 static programList_t mock_program_list[16] = {{0}};
@@ -1250,6 +1262,21 @@ void test_copy_x_register_conversions(void) {
     free(largePayload);
     mock_x_override.active = false;
     mock_x_override.ptr = NULL;
+
+    #if defined(OPTION_UNIT_ALGEBRA)
+    // Verify dtUnitReal34 clipboard formatting ("<real>_<unit>")
+    static uint8_t mock_unit_reg[sizeof(real34_t) + sizeof(unitBlob_t)];
+    memset(mock_unit_reg, 0, sizeof(mock_unit_reg));
+    mock_x_override.active = true;
+    mock_x_override.dataType = dtUnitReal34;
+    mock_x_override.ptr = mock_unit_reg;
+    char *unitStr = getXRegisterString();
+    TEST_ASSERT(unitStr != NULL && strstr(unitStr, "_km/h") != NULL,
+                "getXRegisterString must format dtUnitReal34 with '_<unit>' suffix");
+    free(unitStr);
+    mock_x_override.active = false;
+    mock_x_override.ptr = NULL;
+    #endif // OPTION_UNIT_ALGEBRA
 
     ram = NULL;
     mock_register_datatype = dtReal34;
@@ -5366,6 +5393,28 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
               "ITM_42DDAYS (42DDAYS) must have PTP_NONE status and be available on Android");
   TEST_ASSERT((indexOfItems[ITM_42DOW].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_42DOW),
               "ITM_42DOW (42DOW) must have PTP_NONE status and be available on Android");
+  #if defined(OPTION_UNIT_ALGEBRA)
+  TEST_ASSERT((indexOfItems[ITM_UBASE].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_UBASE),
+              "ITM_UBASE (->UBASE) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_UBASE_FROM].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_UBASE_FROM),
+              "ITM_UBASE_FROM (UBASE->) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_UVAL].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_UVAL),
+              "ITM_UVAL (UVAL) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_UNITCONV].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_UNITCONV),
+              "ITM_UNITCONV (CONVERT) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_TOUNIT].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_TOUNIT),
+              "ITM_TOUNIT (->UNIT) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_UFACT].status & PTP_STATUS) == PTP_NONE && !itemNotAvail(ITM_UFACT),
+              "ITM_UFACT (UFACT) must have PTP_NONE status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_UNITOP].status & PTP_STATUS) == PTP_NUMBER_16 && !itemNotAvail(ITM_UNITOP),
+              "ITM_UNITOP (UNIT.OP) must have PTP_NUMBER_16 status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_UNITPFX].status & PTP_STATUS) == PTP_NUMBER_16 && !itemNotAvail(ITM_UNITPFX),
+              "ITM_UNITPFX (UNIT.PFX) must have PTP_NUMBER_16 status and be available on Android");
+  TEST_ASSERT((indexOfItems[ITM_UCOMB].status & PTP_STATUS) == PTP_DISABLED &&
+              (indexOfItems[ITM_UCNST].status & PTP_STATUS) == PTP_DISABLED &&
+              (indexOfItems[ITM_UENTRY].status & PTP_STATUS) == PTP_DISABLED,
+              "ITM_UCOMB, ITM_UCNST, and ITM_UENTRY must have PTP_DISABLED status");
+  #endif // OPTION_UNIT_ALGEBRA
 
   // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), XSD#, %HPR, %MG, %AER, S.*, VERS, and 42* time/date ops.
   const char *upstrListing =
@@ -5401,6 +5450,11 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     "LASTT?\n"
     "xhat\n"
     "INC 01\n"
+    "UVAL\n"
+    "CONVERT\n"
+    "UFACT\n"
+    "UNIT.OP 5\n"
+    "UNIT.PFX 2\n"
     "END\n";
 
 #define OP2_BYTES(itm) (uint8_t)(((itm) >> 8) | 0x80u), (uint8_t)((itm) & 0xffu)
@@ -5438,6 +5492,11 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     OP2_BYTES(ITM_LASTT),
     OP2_BYTES(ITM_XCIRC),
     (uint8_t)ITM_INC, 1u,
+    OP2_BYTES(ITM_UVAL),
+    OP2_BYTES(ITM_UNITCONV),
+    OP2_BYTES(ITM_UFACT),
+    OP2_BYTES(ITM_UNITOP), 0x00u, 0x05u,
+    OP2_BYTES(ITM_UNITPFX), 0x00u, 0x02u,
     OP2_BYTES(ITM_END)
   };
   // clang-format on
@@ -5473,6 +5532,7 @@ static void resetAlphaKeyboardState(void) {
   catalog = CATALOG_NONE;
   memset(&tam, 0, sizeof(tam));
   clearSystemFlag(FLAG_ALPHA);
+  mock_in_nim_unit_part = false;
 }
 
 static void test_alpha_keyboard_active_mode_parity(void) {
@@ -5573,6 +5633,20 @@ static void test_alpha_keyboard_active_mode_parity(void) {
   previousCalcMode = CM_EIM;
   TEST_ASSERT(isAndroidAlphaKeyboardActive(),
               "CM_ASSIGN from CM_EIM must display alpha keycaps");
+
+  #if defined(OPTION_UNIT_ALGEBRA)
+  // 9. Typing a unit onto a number in NIM or PEM (inNimUnitPart) activates alpha keycaps.
+  resetAlphaKeyboardState();
+  calcMode = CM_NIM;
+  mock_in_nim_unit_part = true;
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "CM_NIM in unit-part entry (inNimUnitPart) must display alpha keycaps");
+
+  calcMode = CM_PEM;
+  mock_in_nim_unit_part = true;
+  TEST_ASSERT(isAndroidAlphaKeyboardActive(),
+              "CM_PEM in unit-part entry (inNimUnitPart) must display alpha keycaps");
+  #endif // OPTION_UNIT_ALGEBRA
 
   resetAlphaKeyboardState();
 }

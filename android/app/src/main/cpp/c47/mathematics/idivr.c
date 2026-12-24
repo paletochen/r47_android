@@ -53,6 +53,7 @@ void fnIDivR(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  UNIT_BLOCKS_XY();
   idivr[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
 
   adjustResult(REGISTER_X, false, false, REGISTER_X, REGISTER_Y, -1);

@@ -97,7 +97,12 @@ void fnDeltaPercent(uint16_t unusedButMandatoryParameter) {
   const bool_t exactQuotient = (typeX == dtLongInteger || typeY == dtLongInteger)
                                && deltaPercentExactRegisters(&exactResult);
 
-  if(!exactQuotient && (!getRegisterAsReal(REGISTER_X, &xReal) || !getRegisterAsReal(REGISTER_Y, &yReal))) {
+  const uint8_t uc = unitCompareSI(REGISTER_X, REGISTER_Y, &xReal, &yReal);    // two unit values of one dimension: the relative change of the
+  if(uc == UNIT_CMP_REFUSED) {                                                 // SI absolutes, dimensionless; mixed dimensions or a bare side
+    badTypeError(REGISTER_X);                                                  // are a type error
+    return;
+  }
+  if(uc != UNIT_CMP_OK && !exactQuotient && (!getRegisterAsReal(REGISTER_X, &xReal) || !getRegisterAsReal(REGISTER_Y, &yReal))) {
     return;
   }
 

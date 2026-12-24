@@ -1402,6 +1402,11 @@ uint16_t getRegisterFullSizeInBlocks(calcRegister_t regist) {
     case dtReal34: {
       return REAL34_SIZE_IN_BLOCKS;
     }
+    #if defined(OPTION_UNIT_ALGEBRA)
+    case dtUnitReal34: {
+      return UNIT_REAL34_SIZE_IN_BLOCKS;
+    }
+    #endif // OPTION_UNIT_ALGEBRA
     case dtComplex34: {
       return COMPLEX34_SIZE_IN_BLOCKS;
     }
@@ -1563,6 +1568,9 @@ void adjustResult(calcRegister_t res, bool_t dropY, bool_t setCpxRes, calcRegist
   // Round before checking the public result so an infinity created by SDIGS takes the same special-result route as an infinity created by the function.
   if(lastErrorCode == 0 && significantDigits > 0 && significantDigits < 34) {
     switch(resultDataType) {
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34:                                                          // the real34 leads the blob; SDIGS rounds a unit result like any other
+      #endif // OPTION_UNIT_ALGEBRA
       case dtReal34: {
         roundReal34ResultToSignificantDigits(REGISTER_REAL34_DATA(res));
         break;
@@ -1602,6 +1610,9 @@ void adjustResult(calcRegister_t res, bool_t dropY, bool_t setCpxRes, calcRegist
   if(getSystemFlag(FLAG_SPCRES) == false && lastErrorCode == 0) {
     switch(resultDataType) {
       case dtReal34:
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34:
+      #endif // OPTION_UNIT_ALGEBRA
       case dtTime:
       case dtDate: {
         adjustRealRegister(res, REGISTER_REAL34_DATA(res));
@@ -1696,6 +1707,9 @@ void copySourceRegisterToDestRegister(calcRegister_t sourceRegister, calcRegiste
       case dtShortInteger:
       case dtReal34:
       case dtComplex34:
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34:
+      #endif // OPTION_UNIT_ALGEBRA
       case dtConfig:          sizeInBlocks = 0;                                                                                                                                                 break;
 
       default: sprintf(errorMessage, commonBugScreenMessages[bugMsgDataTypeUnknown], "copySourceRegisterToDestRegister", getDataTypeName(getRegisterDataType(sourceRegister), false, false));
@@ -2256,6 +2270,10 @@ bool_t reallocateRegister(calcRegister_t regist, uint32_t dataType, uint16_t dat
     case dtTime:
     case dtDate:            dataSizeWithoutDataLenBlocks = REAL34_SIZE_IN_BLOCKS;        break;
 
+    #if defined(OPTION_UNIT_ALGEBRA)
+    case dtUnitReal34:      dataSizeWithoutDataLenBlocks = UNIT_REAL34_SIZE_IN_BLOCKS;   break;
+    #endif // OPTION_UNIT_ALGEBRA
+
     case dtShortInteger:    dataSizeWithoutDataLenBlocks = SHORT_INTEGER_SIZE_IN_BLOCKS; break;
 
     case dtConfig:          dataSizeWithoutDataLenBlocks = CONFIG_SIZE_IN_BLOCKS;        break;
@@ -2364,6 +2382,15 @@ void fnToReal(uint16_t unusedButMandatoryParameter) {
       }
       break;
     }
+
+    #if defined(OPTION_UNIT_ALGEBRA)
+    case dtUnitReal34: {                                       // the number in coherent SI base units, kg as the base; UVAL answers the stored number
+      copySourceRegisterToDestRegister(REGISTER_X, REGISTER_L);   // LASTx keeps the united value
+      unitToSIReal(REGISTER_X);
+      adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);   // 9E6144 km overflows, as it does in UBASE
+      break;
+    }
+    #endif // OPTION_UNIT_ALGEBRA
 
     case dtTime: {
       temporaryInformation = TI_FROM_HMS;
@@ -2535,19 +2562,17 @@ static void sortReg(uint16_t range_start, uint16_t range_end) {
       sortReg(range_center + 1, range_end   );
 
       for(uint16_t i = 0; i <= (range_end - range_start); ++i) {
-        if(registerCmp(pos1, pos2, &res)) {
-          if(pos2 > range_end) {
-            sortedReg[i] = globalRegister[pos1++];
-          }
-          else if(pos1 > range_center) {
-            sortedReg[i] = globalRegister[pos2++];
-          }
-          else if(res > 0) {
-            sortedReg[i] = globalRegister[pos2++];
-          }
-          else {
-            sortedReg[i] = globalRegister[pos1++];
-          }
+        if(pos2 > range_end) {                                                 // one half is used up: the other follows, and nothing is compared with a register past the range
+          sortedReg[i] = globalRegister[pos1++];
+        }
+        else if(pos1 > range_center) {
+          sortedReg[i] = globalRegister[pos2++];
+        }
+        else if(registerCmp(pos1, pos2, &res) && res > 0) {
+          sortedReg[i] = globalRegister[pos2++];
+        }
+        else {
+          sortedReg[i] = globalRegister[pos1++];
         }
       }
       for(uint16_t i = 0; i <= (range_end - range_start); ++i) {
@@ -2578,6 +2603,17 @@ void fnRegSort(uint16_t unusedButMandatoryParameter) {
         }
         break;
       }
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34: {                                                      // unit values of one dimension have an order: 1 ft sorts before 1 m
+        for(int i = s + 1; i < (s + n); ++i) {
+          if(!unitValuesConform(s, i)) {
+            displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
+            break;
+          }
+        }
+        break;
+      }
+      #endif // OPTION_UNIT_ALGEBRA
       case dtTime:
       case dtDate:
       case dtString: {
@@ -2589,6 +2625,10 @@ void fnRegSort(uint16_t unusedButMandatoryParameter) {
         }
         break;
     }
+      default: {                                                                // complex numbers, matrices and configurations have no order
+        displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
+        break;
+      }
     }
     if(lastErrorCode == ERROR_NONE) {
       sortReg(s, s + n - 1);

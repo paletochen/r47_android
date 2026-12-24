@@ -52,6 +52,7 @@ void fnAtan2(uint16_t unusedButMandatoryParameter) {
     return;
   }
 
+  UNIT_BLOCKS_XY();
   arctan2[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
 
   adjustResult(REGISTER_X, true, true, REGISTER_X, REGISTER_Y, -1);

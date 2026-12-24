@@ -42,5 +42,8 @@ static void fpReal(void) {
 }
 
 void fnFp(uint16_t unusedButMandatoryParameter) {
+  if(unitMonadicValueOp(&fpReal)) {                                            // FP(3.7 m) is 0.7 m: the value operates, the unit stays
+    return;
+  }
     processIntRealComplexMonadicFunction(&fpReal, NULL, &fpShoI, &fpLonI);
 }

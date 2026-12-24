@@ -95,6 +95,19 @@ bool_t registerCmp(calcRegister_t regist1, calcRegister_t regist2, int8_t *res) 
   const uint32_t type1 = getRegisterDataType(regist1);
   const uint32_t type2 = getRegisterDataType(regist2);
 
+  {                                                                              // unit values compare as SI absolutes when the dimensions agree,
+    real_t s1, s2, scmp;                                                         // so MIN/MAX pick the winner and keep its own unit
+    const uint8_t uc = unitCompareOrder(regist1, regist2, &s1, &s2);
+    if(uc == UNIT_CMP_REFUSED) {
+      return false;
+    }
+    if(uc == UNIT_CMP_OK) {
+      realCompare(&s1, &s2, &scmp, &ctxtReal39);
+      *res = realIsZero(&scmp) ? 0 : realIsPositive(&scmp) ? 1 : -1;
+      return true;
+    }
+  }
+
   if(type1 == dtString && type2 == dtString) {
     *res = compareString(REGISTER_STRING_DATA(regist1), REGISTER_STRING_DATA(regist2), CMP_EXTENSIVE);
   }
@@ -142,7 +155,8 @@ static void registerMinMax(calcRegister_t regist1, calcRegister_t regist2, calcR
   calcRegister_t where;
   real_t real1, real2;
 
-  if(getRegisterAsComparisonReal(regist1, &real1) && getRegisterAsComparisonReal(regist2, &real2)) {
+  const uint8_t uc = unitCompareOrder(regist1, regist2, &real1, &real2);
+  if(uc == UNIT_CMP_OK || (uc == UNIT_CMP_NONE && getRegisterAsComparisonReal(regist1, &real1) && getRegisterAsComparisonReal(regist2, &real2))) {
     const bool_t nan1 = realIsNaN(&real1);
     const bool_t nan2 = realIsNaN(&real2);
 
@@ -409,6 +423,18 @@ static void compareRegisters(uint16_t regist, uint8_t mode) {
   const uint16_t test = type_pair_u8(xType, rType);
 
   cplx_t x, r;
+
+  {                                                                              // unit values compare as SI absolutes when the dimensions agree
+    const uint8_t uc = unitCompareOrder(REGISTER_X, regist, &x.Real, &r.Real);      // (12 degC > 52 degF, as on the HP-48); mixed dimensions or a
+    if(uc == UNIT_CMP_OK) {                                                      // bare side are a type error
+      compare_reals_to_temporaryInformation(&x.Real, &r.Real, mode);
+      return;
+    }
+    if(uc == UNIT_CMP_REFUSED) {
+      badTypeError(regist);                                                      // the error alone: TI_FALSE would take the Z line and hide the message
+      return;
+    }
+  }
 
   switch(test) {
 

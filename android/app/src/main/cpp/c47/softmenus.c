@@ -518,7 +518,7 @@ TO_QSPI const int16_t menu_XXFCNS[]    =   { ITM_DEG2_XFN,                  ITM_
 /*                                          <---------------------------------------------------------------------- 6 f shifted functions ------------------------------------------------------------------------->  */
 /*                                          <---------------------------------------------------------------------- 6 g shifted functions ------------------------------------------------------------------------->  */
 TO_QSPI const int16_t menu_CATALOG[]     = { -MNU_FCNS,                    -MNU_CONST,                  -MNU_CHARS,               -MNU_PROGS,            -MNU_VARS,                   -MNU_MENUS,
-                                              ITM_NULL,                    ITM_NULL,                    ITM_NULL,                 ITM_NULL,              ITM_KEYMAP,                  -MNU_USRMENUS,              };
+                                              ITM_NULL,                    ITM_UCNST,                   ITM_NULL,                 ITM_NULL,              ITM_KEYMAP,                  -MNU_USRMENUS,              };
 
 TO_QSPI const int16_t menu_AIMCATALOG[]  = { -MNU_MyAlpha,                 -MNU_ALPHA_OMEGA,            -MNU_ALPHAMATH,           -MNU_ALPHAMISC,        -MNU_ALPHAINTL,              ITM_KEYMAP                    };
 
@@ -578,7 +578,178 @@ TO_QSPI const int16_t menu_AngleConv_43S[]= {ITM_DEG2,                      ITM_
 TO_QSPI const int16_t menu_UnitConv[]        = {
                                                     -MNU_CONVE,               -MNU_CONVM,               -MNU_CONVTEMP,            -MNU_CONVX,               -MNU_CONVA,               -MNU_CONVV,
                                                     -MNU_CONVP,               -MNU_CONVYMMV,            -MNU_CONVANG,             -MNU_CONVS,               -MNU_CONVFP,              -MNU_CONVCHEF,
-                                                    -MNU_MISC,                -MNU_STRUCT,              ITM_NULL,                 ITM_NULL,                 ITM_NULL,                 -MNU_CONVHUM};
+                                                    -MNU_MISC,                -MNU_STRUCT,              ITM_NULL,                 ITM_NULL,                 ITM_NULL,                 -MNU_CONVHUM,
+                                                    -MNU_U_LENGTH,            -MNU_U_AREA,              -MNU_U_VOLUME,            -MNU_U_MASS,              -MNU_U_TIME,              -MNU_U_TEMPERATURE,  // page 2: the unit groups
+                                                    -MNU_U_SPEED,             -MNU_U_ANGLE,             -MNU_U_PRESSURE,          -MNU_U_FORCE,             -MNU_U_ENERGY,            -MNU_U_POWER,
+                                                    -MNU_U_ELEC,              -MNU_U_STRUCT,            -MNU_U_LIGHT,             -MNU_U_RADIATION,         -MNU_U_VISCOSITY,         ITM_NULL,
+                                                    ITM_UNITCONV,             ITM_TOUNIT,               ITM_UBASE,                ITM_UBASE_FROM,           ITM_UVAL,                 ITM_UFACT,           // page 3: the unit commands
+                                                    ITM_UENTRY,               -MNU_U_PREFIX,            ITM_NULL,                 ITM_NULL,                 ITM_UCNST,                ITM_UCOMB};
+
+// The UNITS menu tree. The cells are uniform ITM_UNITOP placeholders: keyboard.c maps the pressed
+// cell onto the unit and operation and softmenus.c renders the labels from masterUnits[]; the
+// arrays only set the page count. On builds without OPTION_UNIT_ALGEBRA the items strike through.
+// menu_UNITS is the second page of menu_UnitConv cell for cell and menu_U_FCNS is its third page;
+// check_menu_copies() in unitsCheck.py fails the build on a difference.
+TO_QSPI const int16_t menu_UNITS[]       = { -MNU_U_LENGTH,                -MNU_U_AREA,                 -MNU_U_VOLUME,            -MNU_U_MASS,           -MNU_U_TIME,                 -MNU_U_TEMPERATURE,
+                                             -MNU_U_SPEED,                 -MNU_U_ANGLE,                -MNU_U_PRESSURE,          -MNU_U_FORCE,          -MNU_U_ENERGY,               -MNU_U_POWER,
+                                             -MNU_U_ELEC,                  -MNU_U_STRUCT,               -MNU_U_LIGHT,             -MNU_U_RADIATION,      -MNU_U_VISCOSITY,            ITM_NULL          };
+TO_QSPI const int16_t menu_U_LENGTH[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_AREA[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_VOLUME[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_MASS[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_TIME[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_TEMPERATURE[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_PRESSURE[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_FORCE[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_ENERGY[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_POWER[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_SPEED[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_ANGLE[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_ELEC[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_STRUCT[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_LIGHT[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_RADIATION[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_VISCOSITY[] = {
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP,
+                                             ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP, ITM_UNITOP};
+TO_QSPI const int16_t menu_U_PREFIX[] = {
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX,
+                                             ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX, ITM_UNITPFX};
+
+// The unit commands gathered as one assignable menu: a user puts UNITS and U.FCNS side by side
+// in MyMenu and has the whole system two keys deep. The prefix menu is on U.FCNS beside UENTRY, as it
+// is on the CONV page U.FCNS copies.
+TO_QSPI const int16_t menu_U_FCNS[]      = { ITM_UNITCONV,                 ITM_TOUNIT,                  ITM_UBASE,                ITM_UBASE_FROM,        ITM_UVAL,                    ITM_UFACT,
+                                             ITM_UENTRY,                   -MNU_U_PREFIX,               ITM_NULL,                 ITM_NULL,              ITM_UCNST,                   ITM_UCOMB         };
+
 TO_QSPI const int16_t menu_ConvA[]        = {
                                                     ITM_ACtoHA,               ITM_HAtoAC,               ITM_HECTAREtoM2,          ITM_M2toHECTARE,          ITM_MI2toKM2,             ITM_KM2toMI2,
                                                     ITM_ACUStoHA,             ITM_HAtoACUS,             ITM_MUtoM2,               ITM_M2toMU,               ITM_NMI2toKM2,            ITM_KM2toNMI2,
@@ -586,10 +757,10 @@ TO_QSPI const int16_t menu_ConvA[]        = {
 TO_QSPI const int16_t menu_ConvE[]        = {
                                                     ITM_WHtoJ,                ITM_JtoWH,                ITM_CALtoJ,               ITM_JtoCAL,               ITM_BTUtoJ,               ITM_JtoBTU,
                                                     ITM_EVtoJ,                ITM_JtoEV,                ITM_ERGtoJ,               ITM_JtoERG,               ITM_FoetoJ,               ITM_JtoFoe,
-                                                    ITM_NULL,                 ITM_NULL,                 ITM_NULL,                 ITM_NULL,                 ITM_NULL,                 ITM_NULL};
+                                                    ITM_KWHtoJ,               ITM_JtoKWH,               ITM_NULL,                 ITM_NULL,                 ITM_NULL,                 ITM_NULL};
 TO_QSPI const int16_t menu_ConvFP[]        = {
                                                     ITM_MMHGtoPA,             ITM_PAtoMMHG,             ITM_INCHHGtoPA,           ITM_PAtoINCHHG,           ITM_LBFtoN,               ITM_NtoLBF,
-                                                    ITM_ATMtoPA,              ITM_PAtoATM,              ITM_PSItoPA,              ITM_PAtoPSI,              ITM_NULL,                 ITM_NULL,
+                                                    ITM_ATMtoPA,              ITM_PAtoATM,              ITM_PSItoPA,              ITM_PAtoPSI,              ITM_KPAtoPA,              ITM_PAtoKPA,
                                                     ITM_BARtoPA,              ITM_PAtoBAR,              ITM_TORtoPA,              ITM_PAtoTOR,              ITM_NULL,                 ITM_NULL};
 TO_QSPI const int16_t menu_ConvM[]        = {
                                                     ITM_LBStoKG,              ITM_KGtoLBS,              ITM_CWTtoKG,              ITM_KGtoCWT,              ITM_OZtoG,                ITM_GtoOZ,
@@ -716,6 +887,10 @@ TO_QSPI const int16_t menu_CONV_PLoad[]     = {
 //---------//---------//---------//---------//---------
 
 
+TO_QSPI const int16_t menu_NimUnits[]    = { ITM_n,                         ITM_mu,                     ITM_m,                    ITM_k,                  ITM_M,                      ITM_G,             //DL
+                                             -MNU_ALPHA_OMEGA,             -MNU_ALPHAMATH,             -MNU_ALPHAMISC,           -MNU_MyAlpha,            ITM_A_RING,                 ITM_OMEGA,
+                                             CHR_case,                      CHR_num,                    ITM_SCR,                  ITM_USERMODE,           ITM_LEFT_PARENTHESIS,       ITM_RIGHT_PARENTHESIS,        };   //DL
+
 
 TO_QSPI const int16_t menu_alphaFN[]     = { ITM_FBR,                       ITM_ALPHAtoX,                 ITM_XtoALPHA,                 ITM_ALPHALENG,                ITM_ALPHAPOS,                ITM_XPARSE,
                                              ITM_ALPHASL,                   ITM_ALPHASR,                  ITM_ALPHARL,                  ITM_ALPHARR,                  ITM_ALPHALOWER,              ITM_ALPHAUPPER,
@@ -776,7 +951,23 @@ TO_QSPI const int16_t menu_alphaMisc[]    ={ ITM_CR,                        ITM_
                                              ITM_litre,                     ITM_LEFT_DOUBLE_QUOTE,        ITM_RIGHT_DOUBLE_QUOTE,       ITM_DIRECT_CURRENT,           ITM_ALTERN_CURRENT,           ITM_POWER_SYMBOL,
 
                                              ITM_CB_OFF,                    ITM_CB_ON,                    ITM_RB_OFF,                   ITM_RB_ON,                    ITM_DIA_OFF,                  ITM_DIA_ON,
-                                             ITM_LF_PIC,                    ITM_SMALL_SQUARE,             ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL                  };
+                                             ITM_LF_PIC,                    ITM_SMALL_SQUARE,             ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,
+
+                                             ITM_FULLY_DARK_MOON,           ITM_ENCRESCENT_MOON,          ITM_MOON_FIRST_WEEK,          ITM_WAXING_GIBBOUS_MOON,      ITM_MOON,                     ITM_WANING_GIBBOUS_MOON,
+                                             ITM_MOON_LAST_WEEK,            ITM_DECRESCENT_MOON,          ITM_WAXING_MOON,              ITM_WANING_MOON,              ITM_MERCURY,                  ITM_VENUS,
+                                             ITM_EARTH,                     ITM_MARS,                     ITM_JUPITER,                  ITM_SATURN,                   ITM_NEPTUNE,                  ITM_PLUTO,
+                                             ITM_CERES,                     ITM_URANUS,                   ITM_ARIES,                    ITM_TAURUS,                   ITM_GEMINI,                   ITM_CANCER,
+                                             ITM_LEO,                       ITM_VIRGO,                    ITM_LIBRA,                    ITM_SCORPIO,                  ITM_SAGITARIUS,               ITM_CAPRICORN,
+                                             ITM_ACQUARIUS,                 ITM_PISCES,                   ITM_OPHIUCHUS,                ITM_QUADRATURE,               ITM_COMET,                    ITM_STAR,
+                                             ITM_VARIABLE_STAR,             ITM_ASCENDING_NODE,           ITM_DESCENDING_NODE,          ITM_CONJUNCTION,              ITM_OPPOSITION,               ITM_OCCULTATION,
+                                             ITM_PLANETARY_RINGS,           ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,
+                                             ITM_KING_WHITE,                ITM_QUEEN_WHITE,              ITM_ROOK_WHITE,               ITM_BISHOP_WHITE,             ITM_KNIGHT_WHITE,             ITM_PAWN_WHITE,
+                                             ITM_KING_BLACK,                ITM_QUEEN_BLACK,              ITM_ROOK_BLACK,               ITM_BISHOP_BLACK,             ITM_KNIGHT_BLACK,             ITM_PAWN_BLACK,
+                                             ITM_SPADE_BLACK,               ITM_SPADE_WHITE,              ITM_CLUB_BLACK,               ITM_CLUB_WHITE,               ITM_HEAR_BLACK,               ITM_HEAR_WHITE,
+                                             ITM_DIAMOND_BLACK,             ITM_DIAMOND_WHITE,            ITM_DRAUGHTS_KING_BLACK,      ITM_DRAUGHTS_KING_WHITE,      ITM_DRAUGHTS_MAN_BLACK,       ITM_DRAUGHTS_MAN_WHITE,
+                                             ITM_DIE_FACE_1,                ITM_DIE_FACE_2,               ITM_DIE_FACE_3,               ITM_DIE_FACE_4,               ITM_DIE_FACE_5,               ITM_DIE_FACE_6,
+                                             ITM_MEDIUM_BLACK_CIRCLE,       ITM_MEDIUM_WHITE_CIRCLE,      ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL                  };
+
 
 
 TO_QSPI const int16_t menu_EQN[]         = { ITM_EQ_NEW,                    ITM_EQ_EDI,                  -MNU_2NDDERIV,                -MNU_1STDERIV,                -MNU_Sf,                      -MNU_Solver,
@@ -827,7 +1018,7 @@ TO_QSPI const int16_t menu_AUDIO[]       = { ITM_BEEP,                      ITM_
 #if defined(OPTION_SERCON)
 TO_QSPI const int16_t menu_USB[]         = { ITM_SERCON,                    ITM_USBSND,                   ITM_USBRCV,                  ITM_USBSND_P,                  ITM_USBRCV_P,                 ITM_USBSND_B,
                                              ITM_GET_USBMOD,                ITM_NULL,                     ITM_NULL,                    ITM_NULL,                      ITM_NULL,                     ITM_NULL,
-                                             ITM_SET_USBMOD,                ITM_NULL,                     ITM_SNDIR,                   ITM_SNDPRF,                    ITM_SNDKEY,                   ITM_SNDSCR                 };
+                                             ITM_SET_USBMOD,                ITM_T47,                      ITM_SNDIR,                   ITM_SNDPRF,                    ITM_SNDKEY,                   ITM_SNDSCR                 };
   #define USB_M -MNU_USB
 #else // !OPTION_SERCON
   #define USB_M ITM_NULL
@@ -1321,8 +1512,6 @@ TO_QSPI const softmenu_t softmenu[] = {
 /* 188 */  {.menuItem = -MNU_MENUS,         .numItems = sizeof(menu_MENUS         )/sizeof(int16_t), .softkeyItem = menu_MENUS          },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
 /* 189 */  {.menuItem = -MNU_STRUCTPGM,     .numItems = sizeof(menu_STRUCTPGM     )/sizeof(int16_t), .softkeyItem = menu_STRUCTPGM      },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
 
-
-
 /* 216 */  {.menuItem = -MNU_RMODE,         .numItems = sizeof(menu_RMODE         )/sizeof(int16_t), .softkeyItem = menu_RMODE          },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references.
 /* 218 */  {.menuItem = -MNU_DRM,           .numItems = sizeof(menu_DRM           )/sizeof(int16_t), .softkeyItem = menu_DRM            },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references.
 /* 219 */  {.menuItem = -MNU_RNDMODES,      .numItems = sizeof(menu_RNDMODES      )/sizeof(int16_t), .softkeyItem = menu_RNDMODES       },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references.
@@ -1337,6 +1526,27 @@ TO_QSPI const softmenu_t softmenu[] = {
 #if defined(OPTION_XFN_1000) || defined(OPTION_FIN12C)
 /* 222 */  {.menuItem = -MNU_KEYSETS,       .numItems = sizeof(menu_KEYSETS       )/sizeof(int16_t), .softkeyItem = menu_KEYSETS        },       // KEYSETS submenu, added at the end per the Wiki-reference numbering rule
 #endif // OPTION_XFN_1000 || OPTION_FIN12C
+/* 223 */  {.menuItem = -MNU_UNITS,         .numItems = sizeof(menu_UNITS         )/sizeof(int16_t), .softkeyItem = menu_UNITS          },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 224 */  {.menuItem = -MNU_U_LENGTH,      .numItems = sizeof(menu_U_LENGTH      )/sizeof(int16_t), .softkeyItem = menu_U_LENGTH       },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 225 */  {.menuItem = -MNU_U_AREA,     .numItems = sizeof(menu_U_AREA     )/sizeof(int16_t), .softkeyItem = menu_U_AREA      },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 226 */  {.menuItem = -MNU_U_MASS,        .numItems = sizeof(menu_U_MASS        )/sizeof(int16_t), .softkeyItem = menu_U_MASS         },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 227 */  {.menuItem = -MNU_U_TIME,    .numItems = sizeof(menu_U_TIME    )/sizeof(int16_t), .softkeyItem = menu_U_TIME     },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 228 */  {.menuItem = -MNU_U_PRESSURE,  .numItems = sizeof(menu_U_PRESSURE  )/sizeof(int16_t), .softkeyItem = menu_U_PRESSURE   },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 229 */  {.menuItem = -MNU_U_ENERGY, .numItems = sizeof(menu_U_ENERGY )/sizeof(int16_t), .softkeyItem = menu_U_ENERGY  },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 230 */  {.menuItem = -MNU_U_SPEED,       .numItems = sizeof(menu_U_SPEED       )/sizeof(int16_t), .softkeyItem = menu_U_SPEED        },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 231 */  {.menuItem = -MNU_U_STRUCT, .numItems = sizeof(menu_U_STRUCT )/sizeof(int16_t), .softkeyItem = menu_U_STRUCT  },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 232 */  {.menuItem = -MNU_U_ELEC,        .numItems = sizeof(menu_U_ELEC        )/sizeof(int16_t), .softkeyItem = menu_U_ELEC         },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 233 */  {.menuItem = -MNU_U_PREFIX,      .numItems = sizeof(menu_U_PREFIX      )/sizeof(int16_t), .softkeyItem = menu_U_PREFIX       },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 234 */  {.menuItem = -MNU_U_VOLUME,      .numItems = sizeof(menu_U_VOLUME      )/sizeof(int16_t), .softkeyItem = menu_U_VOLUME       },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 235 */  {.menuItem = -MNU_U_TEMPERATURE, .numItems = sizeof(menu_U_TEMPERATURE )/sizeof(int16_t), .softkeyItem = menu_U_TEMPERATURE  },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 236 */  {.menuItem = -MNU_U_FORCE,       .numItems = sizeof(menu_U_FORCE       )/sizeof(int16_t), .softkeyItem = menu_U_FORCE        },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 237 */  {.menuItem = -MNU_U_POWER,       .numItems = sizeof(menu_U_POWER       )/sizeof(int16_t), .softkeyItem = menu_U_POWER        },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 238 */  {.menuItem = -MNU_U_ANGLE,       .numItems = sizeof(menu_U_ANGLE       )/sizeof(int16_t), .softkeyItem = menu_U_ANGLE        },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 239 */  {.menuItem = -MNU_U_LIGHT,       .numItems = sizeof(menu_U_LIGHT       )/sizeof(int16_t), .softkeyItem = menu_U_LIGHT        },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 240 */  {.menuItem = -MNU_U_RADIATION,   .numItems = sizeof(menu_U_RADIATION   )/sizeof(int16_t), .softkeyItem = menu_U_RADIATION    },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 241 */  {.menuItem = -MNU_U_VISCOSITY,   .numItems = sizeof(menu_U_VISCOSITY   )/sizeof(int16_t), .softkeyItem = menu_U_VISCOSITY    },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 242 */  {.menuItem = -MNU_U_FCNS,        .numItems = sizeof(menu_U_FCNS        )/sizeof(int16_t), .softkeyItem = menu_U_FCNS         },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
+/* 243 */  {.menuItem = -MNU_NIM_UNITS,     .numItems = sizeof(menu_NimUnits      )/sizeof(int16_t), .softkeyItem = menu_NimUnits       },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
 /* 189 */  {.menuItem =  0,                 .numItems = 0,                                           .softkeyItem = NULL                }
 
 };
@@ -1641,6 +1851,11 @@ void fnGetMenu(uint16_t funusedButMandatoryParameter) {
     if(typeFilter == dtNumbers && (dt == dtLongInteger || dt == dtReal34 || dt == dtComplex34)) {
       return true;
     }
+    #if defined(OPTION_UNIT_ALGEBRA)
+    if(dt == dtUnitReal34 && ((typeFilter == dtReal34 && !isAngular) || typeFilter == dtNumbers)) {  // a unit value files with the plain reals
+      return true;
+    }
+    #endif // OPTION_UNIT_ALGEBRA
     return false;
   }
 
@@ -3180,6 +3395,30 @@ bool_t savedspace(int16_t itemNr) {  //strike out all SAVED_SPACE items
       case ITM_GEOMP:    case ITM_GEOM:    case ITM_GEOMU:    case ITM_GEOMM1 :
     #endif // !OPTION_DIST_BINOM
 
+    #if !defined(OPTION_UNIT_ALGEBRA)
+      case -MNU_UNITS:
+      case -MNU_U_LENGTH:
+      case -MNU_U_AREA:
+      case -MNU_U_MASS:
+      case -MNU_U_TIME:
+      case -MNU_U_PRESSURE:
+      case -MNU_U_ENERGY:
+      case -MNU_U_SPEED:
+      case -MNU_U_STRUCT:
+      case -MNU_U_ELEC:
+      case -MNU_U_VOLUME:
+      case -MNU_U_TEMPERATURE:
+      case -MNU_U_FORCE:
+      case -MNU_U_POWER:
+      case -MNU_U_ANGLE:
+      case -MNU_U_LIGHT:
+      case -MNU_U_RADIATION:
+      case -MNU_U_VISCOSITY:
+      case -MNU_U_PREFIX:
+      case -MNU_U_FCNS:
+      case -MNU_NIM_UNITS:
+    #endif // !OPTION_UNIT_ALGEBRA
+
     case 9999: return true;  break;
     default:   return false; break;
   }
@@ -3659,6 +3898,41 @@ void showSoftmenuCurrentPart(void) {
           }
           changeSoftKey(item, itemName, &vm, &showCb, &showValue, showText);
 
+          #if defined(OPTION_UNIT_ALGEBRA)
+          if(item == ITM_UNITOP) {                                               // a UNITS menu cell: the label is the unit, the row shows the operation
+            const unitsMenu_t *unitsHere = unitsMenuOf(-softmenu[m].menuItem);
+            if(unitsHere != NULL) {
+              const int16_t unitPos = (y / 3) * 6 + x;
+              itemName[0] = 0;
+              if(unitPos >= unitsHere->count) {
+                item = ITM_NULL;
+              }
+              else {
+                if(y % 3 == 1) {
+                  stringCopy(itemName, STD_RIGHT_ARROW);                         // f converts to the unit
+                }
+                else if(y % 3 == 2) {
+                  stringCopy(itemName, "/");                                     // g divides by the unit
+                }
+                stringCopy(itemName + stringByteLength(itemName), masterUnits[unitsHere->units[unitPos]].symbol);
+              }
+            }
+          }
+          else if(item == ITM_UNITPFX && softmenu[m].menuItem == -MNU_U_PREFIX) {  // an SI prefix cell: the label is the prefix, the row shows what it does.
+            const int16_t cell = (y / 3) * 6 + x;                                // Outside its own menu the cell index means nothing, and the catalogue needs its name
+            itemName[0] = 0;
+            if(cell >= unitPrefixMenuCount() || y % 3 == 2) {                    // no third row here: a prefix is set or converted to, never divided by
+              item = ITM_NULL;
+            }
+            else {
+              if(y % 3 == 1) {
+                stringCopy(itemName, STD_RIGHT_ARROW);                           // f re-expresses the same quantity in this prefix
+              }
+              stringCopy(itemName + stringByteLength(itemName), unitPrefixLabelOfSlot(unitPrefixSlotOfCell((uint8_t)cell)));
+            }
+          }
+          #endif // OPTION_UNIT_ALGEBRA
+
 
           if(item < 0) { // item is softmenu name
             int16_t menu = 0;
@@ -4119,6 +4393,7 @@ void showSoftmenuCurrentPart(void) {
     }
   }
 
+
   void showSoftmenu(int16_t id) {
     int16_t m;
 
@@ -4161,7 +4436,6 @@ void showSoftmenuCurrentPart(void) {
       }
       id = -MNU_DYNAMIC;
     }
-
 
     enterAsmModeIfMenuIsACatalog(id);
 

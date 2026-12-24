@@ -37,6 +37,26 @@ void fnPercent(uint16_t unusedButMandatoryParameter) {
   const bool_t exactProduct = (typeX == dtLongInteger || typeY == dtLongInteger)
                               && multiplyRegisterValuesToReal34Scaled(REGISTER_X, REGISTER_Y, -2, &exactResult);
 
+  #if defined(OPTION_UNIT_ALGEBRA)
+  if(getRegisterDataType(REGISTER_X) == dtUnitReal34) {                        // the percentage is a plain number: 7 % of 25 m works, m % of
+    badTypeError(REGISTER_X);                                                  // anything does not
+    return;
+  }
+  if(getRegisterDataType(REGISTER_Y) == dtUnitReal34) {                        // y times x/100 keeps Y's unit: 25 m 7 % is 1.75 m
+    if(!getRegisterAsReal(REGISTER_X, &xReal) || !saveLastX()) {
+      return;
+    }
+    const unitBlob_t blob = *REGISTER_UNIT_BLOB(REGISTER_Y);
+    real34ToReal(REGISTER_REAL34_DATA(REGISTER_Y), &yReal);
+    percentReal(&xReal, &yReal, &rReal, &ctxtReal34);
+    reallocateRegister(REGISTER_X, dtReal34, 0, amNone);
+    convertRealToReal34ResultRegister(&rReal, REGISTER_X);
+    unitRewrap(REGISTER_X, &blob);
+    adjustResult(REGISTER_X, false, true, REGISTER_X, -1, -1);
+    return;
+  }
+  #endif // OPTION_UNIT_ALGEBRA
+
   if(!exactProduct && (!getRegisterAsReal(REGISTER_X, &xReal) || !getRegisterAsReal(REGISTER_Y, &yReal))) {
     return;
   }

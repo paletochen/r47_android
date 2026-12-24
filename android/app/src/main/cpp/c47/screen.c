@@ -445,6 +445,21 @@ TO_QSPI static const char *nameOfWday_pt[8] = {"dia inv" STD_a_ACUTE "lido da se
         break;
       }
 
+      #if defined(OPTION_UNIT_ALGEBRA)
+      case dtUnitReal34: {
+        real34_t reduced;
+
+        real34Reduce(REGISTER_REAL34_DATA(regist), &reduced);
+        real34ToString(&reduced, string);
+        if(strchr(string, '.') == NULL && strchr(string, 'E') == NULL) {
+          strcat(string, ".");
+        }
+        strcat(string, "_");
+        unitToAsciiString(REGISTER_UNIT_BLOB(regist), string + strlen(string));  // the plain-letter form travels best on a clipboard
+        break;
+      }
+      #endif // OPTION_UNIT_ALGEBRA
+
       case dtComplex34: {
         real34_t reduced;
         int len;
@@ -1064,6 +1079,11 @@ void execTimerApp(uint16_t timerType) {
           #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
       }
     }
+    #if defined(OPTION_UNIT_ALGEBRA)
+    else if(item == ITM_UNITOP && getSystemFlag(FLAG_USER) && funcParam[0] != 0) {
+      unitOpRunAssigned(funcParam);
+    }
+    #endif // OPTION_UNIT_ALGEBRA
     else {
       runFunction(item);
     }
@@ -1294,7 +1314,7 @@ void execTimerApp(uint16_t timerType) {
         }
 
         //printf("LongpressKey_handler = %d %s currentKeyCode=%d\n",JM_auto_longpress_enabled, indexOfItems[abs(JM_auto_longpress_enabled)].itemCatalogName, currentKeyCode);
-        if((calcMode == CM_AIM || calcMode == CM_EIM || tam.alpha) && !( (currentKeyCode == 16 || currentKeyCode == 12)) && JM_auto_longpress_enabled != ITM_CLRMOD && JM_auto_longpress_enabled > 0) {  //using keyboard positions, as these cannot be re-assigned. It should not work with re-assigned keys on different places.
+        if((calcMode == CM_AIM || calcMode == CM_EIM || tam.alpha || inNimUnitPart()) && !( (currentKeyCode == 16 || currentKeyCode == 12)) && JM_auto_longpress_enabled != ITM_CLRMOD && JM_auto_longpress_enabled > 0) {  //using keyboard positions, as these cannot be re-assigned. It should not work with re-assigned keys on different places.
                                                                  // Exclude  BACKSP                   ENTER
           if(JM_auto_longpress_enabled == ITM_NOP) {
             return;
@@ -1304,20 +1324,36 @@ void execTimerApp(uint16_t timerType) {
             return;
           }
 
-          fnKeyBackspace(NOPARAM);
-          addItemToBuffer(JM_auto_longpress_enabled);
+          #if defined(OPTION_UNIT_ALGEBRA)
+            if(inNimUnitPart()) {                                                // EXIT, 0 and R/S type nothing on the press, and in PEM a glyph is typed by the program editor
+              if(stringByteLength(aimBuffer) > nimUnitLengthWhenPressed) {
+                fnKeyBackspace(NOPARAM);
+              }
+              if(calcMode == CM_PEM) {
+                addStepInProgram(JM_auto_longpress_enabled);
+              }
+              else {
+                addItemToBuffer(JM_auto_longpress_enabled);
+              }
+            }
+            else
+          #endif // OPTION_UNIT_ALGEBRA
+          {
+            fnKeyBackspace(NOPARAM);
+            addItemToBuffer(JM_auto_longpress_enabled);
+          }
           FN_timeouts_in_progress = false;
           fnTimerStop(TO_FN_LONG);
           if(calcMode == CM_AIM) {
             refreshRegisterLine(AIM_REGISTER_LINE);   //TO DISPLAY KEYPRESS DIRECTLY AFTER PRESS, NOT ONLY UPON RELEASE
           }
-          else if(calcMode == CM_EIM || tam.alpha) {
+          else if(calcMode == CM_EIM || tam.alpha || inNimUnitPart()) {                // the unit part: the letter typed on the press gives way to the g-row glyph
             screenUpdatingMode &= ~(SCRUPD_MANUAL_MENU | SCRUPD_SKIP_MENU_ONE_TIME);
             refreshScreen(1312);
           }
           return;
         }
-        else if((funcParam[0] != 0) && ((JM_auto_longpress_enabled == -MNU_DYNAMIC) || (JM_auto_longpress_enabled == ITM_XEQ) || (JM_auto_longpress_enabled == ITM_RCL))) { // For user menu, prog or variable a-feirassignment
+        else if((funcParam[0] != 0) && ((JM_auto_longpress_enabled == -MNU_DYNAMIC) || (JM_auto_longpress_enabled == ITM_XEQ) || (JM_auto_longpress_enabled == ITM_RCL) || (JM_auto_longpress_enabled == ITM_UNITOP))) { // For user menu, prog, variable or unit cell a-feirassignment
           showFunctionName(JM_auto_longpress_enabled, JM_TO_CL_LONG + 50, funcParam);     //Add a marginal amout of time to prevent racing of end conditions.
         }
         else if(funcParam[0] == 0 && (JM_auto_longpress_enabled == ITM_XEQ || JM_auto_longpress_enabled == ITM_GTO)) {  //from KEYA-F longpress
@@ -2390,6 +2426,21 @@ return res;
           stringCopy(functionName, indexOfItems[abs(item)].itemCatalogName);
         }
       }
+    #if defined(OPTION_UNIT_ALGEBRA)
+      else if(item == ITM_UNITOP) {
+        uint16_t opParam;
+        if(arg != NULL && unitOpAssignDecode(arg, &opParam)) {      // only a real assignment label: the state machine's SF placeholders fall through
+          stringCopy(functionName, arg);
+          showFunctionNameArg = (char *)arg;                        // Needed when executing an assigned unit cell from a long pressed key
+        }
+        else {
+          stringCopy(functionName, indexOfItems[ITM_UNITOP].itemCatalogName);
+        }
+      }
+      else if(item >= ASSIGN_UNITS) {                             // A UNITS cell being captured in ASN previews as its own label
+        unitOpAssignName((uint16_t)(item - ASSIGN_UNITS), functionName);
+      }
+    #endif // OPTION_UNIT_ALGEBRA
       else if(item == -MNU_DYNAMIC) {
         if(arg != NULL) {
           stringCopy(functionName, arg);
@@ -3288,7 +3339,7 @@ void createSubstrings(uint8_t number) {
 
 
 void _displayRegType(calcRegister_t regist, char *prefix, int16_t *prefixWidth) {
-  TO_QSPI static const char typeName[][14]    = { "LongInteger", "Real", "Complex", "Time", "Date", "String", "RealMatrix", "ComplexMatrix", "ShortInteger", "Config" };
+  TO_QSPI static const char typeName[][14]    = { "LongInteger", "Real", "Complex", "Time", "Date", "String", "RealMatrix", "ComplexMatrix", "ShortInteger", "Config", "UnitReal" };
   TO_QSPI static const char angleSuffix[][10] = { (", MUL" STD_pi), ", DMS", ", Degree", ", Grad", ", Radian" };
   TO_QSPI static const char vecDim[][3]       = { "", "", "2D", "3D", "3D", "" };
   TO_QSPI static const char coordMode[][6]    = { "RECT", "POLAR", "RECT", "RECT", "SPH", "CYL" };
@@ -3304,7 +3355,7 @@ void _displayRegType(calcRegister_t regist, char *prefix, int16_t *prefixWidth) 
     int polRec  = (subCode / 10) % 10;                    // type6: 0=1Dvec 2=2Dvec 3=3DSPH/RECT 4=3DCYL; type7: 0=RECT 1=POLAR
     int vecType = subCode % 10;                           // 0=non-vector 1=row 2=col
     char typeStr[40];
-    strcpy(typeStr, (typeIdx >= 0 && typeIdx <= 9) ? typeName[typeIdx] : "?");
+    strcpy(typeStr, (typeIdx >= 0 && typeIdx < (int32_t)(sizeof(typeName) / sizeof(typeName[0]))) ? typeName[typeIdx] : "?");
     if(typeIdx == 8) {                                    // ShortInteger: angSub*10+polRec = base
       char baseSuffix[24];
       sprintf(baseSuffix, ", base %d", angSub*10 + polRec);
@@ -4471,7 +4522,11 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
 
 
 /*Main type dtReal34*/
-        else if(getRegisterDataType(regist) == dtReal34) {
+        else if(getRegisterDataType(regist) == dtReal34
+          #if defined(OPTION_UNIT_ALGEBRA)
+                || getRegisterDataType(regist) == dtUnitReal34                   // rendered as the real with the unit expression as a suffix
+          #endif // OPTION_UNIT_ALGEBRA
+               ) {
           if(temporaryInformation == TI_COPY_FROM_SHOW && regist == REGISTER_X) {
             _fnShowRecallTI(prefix, &prefixWidth);
           }
@@ -5247,7 +5302,53 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
           }
                                                                       //JM EE ^
 
-          real34ToDisplayString(REGISTER_REAL34_DATA(regist), getRegisterTag(regist), tmpString, &numericFont, SCREEN_WIDTH - prefixWidth, NUMBER_OF_DISPLAY_DIGITS, LIMITEXP, FRONTSPACE, FULLIRFRAC);
+          #if defined(OPTION_UNIT_ALGEBRA)
+            char unitSuffix[160];                                                // eight long symbols with exponents and parentheses need over a hundred bytes
+            int16_t unitSuffixWidth = 0;
+            unitSuffix[0] = 0;
+            const uint8_t savedFormat = displayFormat;
+            if(getRegisterDataType(regist) == dtUnitReal34) {                    // the suffix width comes off the digit budget; the shrink loop absorbs it
+              unitBlob_t shown = *REGISTER_UNIT_BLOB(regist);                    // the unit as displayed: under the PFX format the number's SI letter moves onto it
+              unitSuffix[0] = '_';                                               // 1._m is one metre, where 1. m under PFX is one milli
+              unitToDisplayString(&shown, unitSuffix + 1);
+              unitSuffixWidth = stringWidth(unitSuffix, &numericFont, false, true);
+              if(displayFormat == DF_UN) {
+                if(getSystemFlag(FLAG_2TO10)) {                                  // a binary prefix names no unit
+                  displayFormat = DF_ENG;
+                }
+                else {
+                  unitRealToDisplayString(REGISTER_REAL34_DATA(regist), getRegisterTag(regist), tmpString, &numericFont, SCREEN_WIDTH - prefixWidth - unitSuffixWidth, NUMBER_OF_DISPLAY_DIGITS, LIMITEXP, FRONTSPACE, FULLIRFRAC);
+                  if(!unitDisplayMovePrefix(tmpString, &shown)) {                // ft, psi or a power take no prefix: the exponent shows the ENG way
+                    displayFormat = DF_ENG;
+                  }
+                  else {                                                         // 123 000 mV shows 123. V
+                    unitToDisplayString(&shown, unitSuffix + 1);
+                    unitSuffixWidth = stringWidth(unitSuffix, &numericFont, false, true);
+                  }
+                }
+              }
+              if(unitSuffixWidth > (2 * SCREEN_WIDTH) / 3) {                     // an extreme expression must leave room for the digits, and what is left
+                const int16_t markWidth = stringWidth("~", &numericFont, false, true);  // must not read as a shorter valid expression: mol^0.5 cut short
+                while(unitSuffixWidth + markWidth > (2 * SCREEN_WIDTH) / 3 && unitSuffix[1] != 0) {  // is not mol^0 (superscript on screen). The numeric font has no ellipsis glyph
+                  char *lastGlyph = unitSuffix;
+                  for(char *g = unitSuffix; *g != 0; g += (*g & 0x80) ? 2 : 1) {
+                    lastGlyph = g;
+                  }
+                  *lastGlyph = 0;
+                  unitSuffixWidth = stringWidth(unitSuffix, &numericFont, false, true);
+                }
+                stringCopy(unitSuffix + stringByteLength(unitSuffix), "~");
+                unitSuffixWidth += markWidth;
+              }
+            }
+            if(!(getRegisterDataType(regist) == dtUnitReal34 && savedFormat == DF_UN && displayFormat == DF_UN)) {  // the PFX number is already written, letter removed
+              unitRealToDisplayString(REGISTER_REAL34_DATA(regist), getRegisterTag(regist), tmpString, &numericFont, SCREEN_WIDTH - prefixWidth - unitSuffixWidth, NUMBER_OF_DISPLAY_DIGITS, LIMITEXP, FRONTSPACE, FULLIRFRAC);
+            }
+            displayFormat = savedFormat;
+            strcat(tmpString, unitSuffix);
+          #else // !OPTION_UNIT_ALGEBRA
+            real34ToDisplayString(REGISTER_REAL34_DATA(regist), getRegisterTag(regist), tmpString, &numericFont, SCREEN_WIDTH - prefixWidth, NUMBER_OF_DISPLAY_DIGITS, LIMITEXP, FRONTSPACE, FULLIRFRAC);
+          #endif // OPTION_UNIT_ALGEBRA
 
           w = stringWidth(tmpString, &numericFont, false, true);
           lineWidth = w;
@@ -5981,7 +6082,7 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
 
   void displayNim(const char *nim, const char *lastBase, int16_t wLastBaseNumeric, int16_t wLastBaseStandard) {
     int16_t w;
-    bool_t showLastBase = lastIntegerBase != 0 || (aimBuffer[0] != 0 && aimBuffer[strlen(aimBuffer)-1] == '/');
+    bool_t showLastBase = lastIntegerBase != 0 || (aimBuffer[0] != 0 && aimBuffer[strlen(aimBuffer)-1] == '/' && !inNimUnitPart());  // a quotient typed into a unit part is not a fraction
     angularMode_t xangularMode = (getRegisterDataType(REGISTER_X) == dtReal34) ? getRegisterAngularMode(REGISTER_X) : amNone;
     #if defined(OPTION_DRG_CFG)
       if(nimPolarAngularMode != amNone && nimComplexPart()) {

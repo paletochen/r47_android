@@ -836,6 +836,42 @@ static void resolveSoftkeyScene(int16_t fnKeyIndex, keypadSoftkeyScene_t *scene,
 
       changeSoftKey(item, itemName, &videoMode,
                     &showCb, &showValue, showText);
+      #if defined(OPTION_UNIT_ALGEBRA)
+      if (item == ITM_UNITOP) {
+        const unitsMenu_t *unitsHere = unitsMenuOf(-softmenu[softmenuId].menuItem);
+        if (unitsHere != NULL) {
+          const int16_t page = absoluteIndex / 18;
+          const int16_t row = (absoluteIndex / 6) % 3;
+          const int16_t unitPos = page * 6 + (fnKeyIndex - 1);
+          itemName[0] = 0;
+          if (unitPos >= unitsHere->count) {
+            sceneItem = ITM_NULL;
+          } else {
+            if (row == 1) {
+              stringCopy(itemName, STD_RIGHT_ARROW);
+            } else if (row == 2) {
+              stringCopy(itemName, "/");
+            }
+            stringCopy(itemName + stringByteLength(itemName),
+                       masterUnits[unitsHere->units[unitPos]].symbol);
+          }
+        }
+      } else if (item == ITM_UNITPFX && softmenu[softmenuId].menuItem == -MNU_U_PREFIX) {
+        const int16_t page = absoluteIndex / 18;
+        const int16_t row = (absoluteIndex / 6) % 3;
+        const int16_t cell = page * 6 + (fnKeyIndex - 1);
+        itemName[0] = 0;
+        if (cell >= unitPrefixMenuCount() || row == 2) {
+          sceneItem = ITM_NULL;
+        } else {
+          if (row == 1) {
+            stringCopy(itemName, STD_RIGHT_ARROW);
+          }
+          stringCopy(itemName + stringByteLength(itemName),
+                     unitPrefixLabelOfSlot(unitPrefixSlotOfCell((uint8_t)cell)));
+        }
+      }
+      #endif // OPTION_UNIT_ALGEBRA
       if (shouldComposeSoftkeyLabel(softmenu[softmenuId].menuItem,
                                     showText,
                                     showValue) &&

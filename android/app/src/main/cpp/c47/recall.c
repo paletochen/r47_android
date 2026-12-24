@@ -116,7 +116,9 @@ static void _recallOp(uint16_t regist, void (* const op[NUMBER_OF_DATA_TYPES_FOR
       *(REGISTER_SHORT_INTEGER_DATA(REGISTER_X)) &= shortIntegerMask;
     }
 
-    op[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
+    if(!unitDyadicCoreFor(op)) {
+      op[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
+    }
 
     copySourceRegisterToDestRegister(SAVED_REGISTER_Y, REGISTER_Y);
 
@@ -537,7 +539,9 @@ void fn42AlphaRecall(uint16_t regist) {
         *(REGISTER_SHORT_INTEGER_DATA(REGISTER_X)) &= shortIntegerMask;
       }
 
-      addition[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
+      if(!unitDyadicCoreFor(addition)) {                                       // a unit value lands in alpha as its on-screen text
+        addition[getRegisterDataType(REGISTER_X)][getRegisterDataType(REGISTER_Y)]();
+      }
 
       copySourceRegisterToDestRegister(REGISTER_X, alphaRegister);
       truncateAlphaRegisterTo44Char();

@@ -171,6 +171,7 @@ cp -v build.sim/src/generateConstants/constantPointers2.c "$GENERATED_DEST/"
 cp -v build.sim/src/ttf2RasterFonts/rasterFontsData.c    "$GENERATED_DEST/"
 cp -v build.sim/src/c47/vcs.h     "$GENERATED_DEST/"
 cp -v build.sim/src/c47/version.h "$GENERATED_DEST/"
+cp -v build.sim/src/c47/unitTableIndices.h "$GENERATED_DEST/"
 
 # R47 Port: Overwrite vcs.h with the actual Core Hash to maintain SwissMicros identity
 echo "--- Injecting Core Hash into vcs.h ---"
