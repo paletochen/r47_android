@@ -418,6 +418,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x build_android.sh
+          chmod +x test_android.sh
           chmod +x android/gradlew
 
       - name: Set pinned xlsxio revision
@@ -511,6 +512,7 @@ jobs:
             src/c47/programming/lblGtoXeq.c \
             src/c47/screen.c \
             src/c47/items.c \
+            src/c47/keyboard.c \
             src/c47/c47Extensions/graphText.c
 
           git checkout -- \
@@ -518,10 +520,15 @@ jobs:
             README.md \
             Makefile \
             build_android.sh \
+            test_android.sh \
             sync_public.sh \
             dist.sh \
             meson.build \
             meson_options.txt \
+            tests/ \
+            docs/ANDROID_TESTS.md \
+            docs/screens/ \
+            docs/skins/ \
             android/
 
           while IFS= read -r meson_file; do
@@ -619,6 +626,27 @@ jobs:
           path: ci-artifacts/logs/build-android.log
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Run Android verification suite (native C invariants + Kotlin unit tests)
+        shell: bash
+        env:
+          R47_NDK_VERSION: ${{ steps.versions.outputs.ndk_version }}
+          GRADLE_OPTS: "-Dorg.gradle.parallel=true -Dorg.gradle.workers.max=${{ steps.jobs.outputs.jobs }}"
+        run: |
+          set -euo pipefail
+          ./test_android.sh
+
+      - name: Compile Android instrumentation test APK
+        shell: bash
+        env:
+          R47_NDK_VERSION: ${{ steps.versions.outputs.ndk_version }}
+          GRADLE_OPTS: "-Dorg.gradle.parallel=true -Dorg.gradle.workers.max=${{ steps.jobs.outputs.jobs }}"
+        run: |
+          set -euo pipefail
+          cd android
+          ./gradlew assembleDebugAndroidTest \
+            -Pr47.ndkVersion="${{ steps.versions.outputs.ndk_version }}" \
+            --no-daemon --stacktrace --console=plain
 
       - name: Collect packaging evidence
         shell: bash
@@ -755,6 +783,319 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  android-emulator-tests:
+    name: Run Android E2E emulator journeys (API 35)
+    if: needs.upstream-release-gate.outputs.should_run == 'true'
+    needs:
+      - resolve-upstream-core
+      - upstream-release-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Configure Git init defaults
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global init.defaultBranch main
+          git config --global advice.defaultBranchName false
+          git config --global http.version HTTP/1.1
+
+      - name: Check out repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+
+      - name: Read Android tool versions
+        id: versions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ndk_version=$(sed -n "s/.*ndkVersion project.findProperty('r47.ndkVersion') ?: \"\\([^\"]*\\)\".*/\\1/p" android/app/build.gradle)
+          cmake_version=$(sed -n "s/.*version project.findProperty('r47.cmakeVersion') ?: \"\\([^\"]*\\)\".*/\\1/p" android/app/build.gradle)
+          compile_sdk=$(sed -n "s/.*compileSdk .*?: \\([0-9][0-9]*\\).*/\\1/p" android/app/build.gradle)
+
+          if [[ -z "$ndk_version" || -z "$cmake_version" || -z "$compile_sdk" ]]; then
+            echo "Failed to extract Android tool versions from android/app/build.gradle" >&2
+            exit 1
+          fi
+
+          build_tools_version="${compile_sdk}.0.0"
+
+          echo "ndk_version=$ndk_version" >> "$GITHUB_OUTPUT"
+          echo "cmake_version=$cmake_version" >> "$GITHUB_OUTPUT"
+          echo "compile_sdk=$compile_sdk" >> "$GITHUB_OUTPUT"
+          echo "build_tools_version=$build_tools_version" >> "$GITHUB_OUTPUT"
+
+      - name: Detect runner build concurrency
+        id: jobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "jobs=$(nproc)" >> "$GITHUB_OUTPUT"
+
+      - name: Enable KVM group permissions for hardware-accelerated emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential \
+            cmake \
+            libexpat1-dev \
+            libgmp-dev \
+            libgtk-3-dev \
+            libminizip-dev \
+            libpulse-dev \
+            meson \
+            ninja-build \
+            pkg-config \
+            unzip \
+            zip
+
+      - name: Set up Java 17
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@50e97c2cd7a37755bbfafc9c5b7cafaece252f6e # v6.1.0
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Select writable Android SDK root
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="$HOME/.android/sdk"
+          mkdir -p "$sdk_root"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4
+        with:
+          packages: ''
+
+      - name: Resolve Android SDK cache paths
+        id: android-sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/.android/sdk}}"
+          echo "sdk_root=$sdk_root" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Android SDK packages cache
+        id: android-sdk-cache
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.sdk_root }}/licenses
+            ${{ steps.android-sdk.outputs.sdk_root }}/platform-tools
+            ${{ steps.android-sdk.outputs.sdk_root }}/platforms/android-${{ steps.versions.outputs.compile_sdk }}
+            ${{ steps.android-sdk.outputs.sdk_root }}/build-tools/${{ steps.versions.outputs.build_tools_version }}
+            ${{ steps.android-sdk.outputs.sdk_root }}/cmake/${{ steps.versions.outputs.cmake_version }}
+            ${{ steps.android-sdk.outputs.sdk_root }}/ndk/${{ steps.versions.outputs.ndk_version }}
+          key: ${{ runner.os }}-android-sdk-${{ steps.versions.outputs.compile_sdk }}-${{ steps.versions.outputs.build_tools_version }}-${{ steps.versions.outputs.cmake_version }}-${{ steps.versions.outputs.ndk_version }}-v1
+
+      - name: Install Android SDK packages
+        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager \
+            "platforms;android-${{ steps.versions.outputs.compile_sdk }}" \
+            "build-tools;${{ steps.versions.outputs.build_tools_version }}" \
+            "cmake;${{ steps.versions.outputs.cmake_version }}" \
+            "ndk;${{ steps.versions.outputs.ndk_version }}"
+
+      - name: Make scripts executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x build_android.sh
+          chmod +x android/gradlew
+
+      - name: Set pinned xlsxio revision
+        id: xlsxio
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "xlsxio_url=$XLSXIO_URL" >> "$GITHUB_OUTPUT"
+          echo "xlsxio_commit=$XLSXIO_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "xlsxio_prefix=$HOME/.cache/r47/xlsxio/$XLSXIO_COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Restore xlsxio toolchain cache
+        id: xlsxio-cache
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: ${{ steps.xlsxio.outputs.xlsxio_prefix }}
+          key: ${{ runner.os }}-xlsxio-${{ steps.xlsxio.outputs.xlsxio_commit }}-static-tools-v1
+
+      - name: Build upstream xlsxio toolchain
+        if: steps.xlsxio-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          XLSXIO_URL: ${{ steps.xlsxio.outputs.xlsxio_url }}
+          XLSXIO_COMMIT: ${{ steps.xlsxio.outputs.xlsxio_commit }}
+          XLSXIO_PREFIX: ${{ steps.xlsxio.outputs.xlsxio_prefix }}
+        run: |
+          set -euo pipefail
+          xlsxio_dir="${RUNNER_TEMP}/xlsxio"
+          rm -rf "$xlsxio_dir"
+          git init "$xlsxio_dir"
+          git -C "$xlsxio_dir" remote add origin "$XLSXIO_URL"
+          git -C "$xlsxio_dir" fetch --depth 1 origin "$XLSXIO_COMMIT"
+          git -C "$xlsxio_dir" checkout --detach FETCH_HEAD
+          mkdir -p "$XLSXIO_PREFIX"
+          cmake -S "$xlsxio_dir" -B "$xlsxio_dir/build" \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DBUILD_STATIC=ON \
+            -DBUILD_SHARED=OFF \
+            -DBUILD_DOCUMENTATION=FALSE \
+            -DBUILD_EXAMPLES=FALSE \
+            -DBUILD_TOOLS=ON \
+            -DWITH_LIBZIP=OFF
+          cmake --build "$xlsxio_dir/build" --parallel "${{ steps.jobs.outputs.jobs }}"
+          cmake --install "$xlsxio_dir/build" --prefix "$XLSXIO_PREFIX"
+
+      - name: Expose xlsxio toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${{ steps.xlsxio.outputs.xlsxio_prefix }}/bin" >> "$GITHUB_PATH"
+          export PATH="${{ steps.xlsxio.outputs.xlsxio_prefix }}/bin:$PATH"
+          xlsxio_xlsx2csv -h > /dev/null
+
+      - name: Sync authoritative upstream core
+        id: upstream
+        shell: bash
+        env:
+          UPSTREAM_COMMIT: ${{ needs.resolve-upstream-core.outputs.upstream_commit }}
+        run: |
+          set -euo pipefail
+          upstream_url="$UPSTREAM_URL"
+          upstream_commit="$UPSTREAM_COMMIT"
+          if git remote | grep -qx upstream; then
+            git remote set-url upstream "$upstream_url"
+          else
+            git remote add upstream "$upstream_url"
+          fi
+          git fetch --depth 1 upstream "$upstream_commit"
+          git cat-file -e "$upstream_commit^{commit}"
+          echo "upstream_url=$upstream_url" >> "$GITHUB_OUTPUT"
+          echo "upstream_commit=$upstream_commit" >> "$GITHUB_OUTPUT"
+          git archive --format=tar "$upstream_commit" | tar -xf -
+          git checkout HEAD -- \
+            src/c47/programming/input.c \
+            src/c47/programming/lblGtoXeq.c \
+            src/c47/screen.c \
+            src/c47/items.c \
+            src/c47/keyboard.c \
+            src/c47/c47Extensions/graphText.c
+          git checkout -- \
+            .gitignore \
+            README.md \
+            Makefile \
+            build_android.sh \
+            sync_public.sh \
+            dist.sh \
+            meson.build \
+            meson_options.txt \
+            android/
+          while IFS= read -r meson_file; do
+            git checkout -- "$meson_file"
+          done < <(git ls-files | grep -E '(^|/)meson\.build$' | grep -Ev '^src/')
+          JIMTCL_COMMIT=$(git ls-tree "$upstream_commit" dep/jimtcl | awk '{print $3}')
+          if [ -n "$JIMTCL_COMMIT" ]; then
+            rm -rf dep/jimtcl
+            git clone https://github.com/msteveb/jimtcl.git dep/jimtcl
+            cd dep/jimtcl && git checkout "$JIMTCL_COMMIT" && cd ../..
+          fi
+
+      - name: Stage native core and build x86_64 emulator APK
+        shell: bash
+        env:
+          R47_NDK_VERSION: ${{ steps.versions.outputs.ndk_version }}
+          R47_ABI_FILTERS: "x86_64"
+          R47_BUILD_JOBS: ${{ steps.jobs.outputs.jobs }}
+          CMAKE_BUILD_PARALLEL_LEVEL: ${{ steps.jobs.outputs.jobs }}
+          R47_UPSTREAM_SOURCE_COMMIT: ${{ steps.upstream.outputs.upstream_commit }}
+          GRADLE_OPTS: "-Dorg.gradle.parallel=true -Dorg.gradle.workers.max=${{ steps.jobs.outputs.jobs }}"
+        run: |
+          set -euo pipefail
+          ./build_android.sh
+
+      - name: Run E2E Android emulator journeys
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            set -u
+            VIDEO_DIR="$PWD/ci-artifacts/emulator-videos"
+            mkdir -p "$VIDEO_DIR"
+            adb shell "rm -f /sdcard/r47_e2e_part*.mp4" || true
+
+            # Record segmented 180s MP4 clips while the E2E journeys run.
+            STOP_FLAG="$VIDEO_DIR/.stop_recording"
+            rm -f "$STOP_FLAG"
+            (
+              part=1
+              while [ ! -f "$STOP_FLAG" ]; do
+                adb shell screenrecord --bit-rate 4000000 --time-limit 180 "/sdcard/r47_e2e_part${part}.mp4" || break
+                part=$((part + 1))
+              done
+            ) &
+            REC_LOOP_PID=$!
+
+            test_rc=0
+            (
+              cd android && ./gradlew connectedDebugAndroidTest \
+                -Pr47.ndkVersion="${{ steps.versions.outputs.ndk_version }}" \
+                -Pr47.abiFilters=x86_64 \
+                --no-daemon --stacktrace --console=plain
+            ) || test_rc=$?
+
+            # Send SIGINT inside the emulator so screenrecord flushes the MP4 moov atom cleanly.
+            touch "$STOP_FLAG"
+            adb shell "pkill -INT screenrecord || killall -INT screenrecord" 2>/dev/null || true
+            sleep 2
+            wait "$REC_LOOP_PID" 2>/dev/null || true
+            rm -f "$STOP_FLAG"
+
+            for remote_mp4 in $(adb shell "ls -1 /sdcard/r47_e2e_part*.mp4 2>/dev/null" | tr -d '\r'); do
+              adb pull "$remote_mp4" "$VIDEO_DIR/" || true
+            done
+            adb logcat -d > "$VIDEO_DIR/logcat.txt" || true
+            ls -lh "$VIDEO_DIR" || true
+            exit "$test_rc"
+
+      - name: Upload emulator test report and video recording
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: r47-android-emulator-report-${{ needs.upstream-release-gate.outputs.release_tag }}
+          path: |
+            android/app/build/reports/androidTests/connected/
+            ci-artifacts/emulator-videos/
+          if-no-files-found: warn
+          retention-days: 14
+
   publish-main-snapshot:
     name: Publish main snapshot prerelease
     if: |
@@ -769,6 +1110,7 @@ jobs:
       - upstream-release-gate
       - simulator-tests
       - android-debug
+      - android-emulator-tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

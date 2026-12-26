@@ -24,6 +24,58 @@ Java_org_rpncalculators_r47_MainActivity_sendSimFuncNative(
   pthread_mutex_unlock(&screenMutex);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_org_rpncalculators_r47_MainActivity_executeCommandByNameNative(
+    JNIEnv *env, jobject thiz, jstring commandNameObj) {
+  (void)thiz;
+  if(!ram || isCoreBlockingForIo || commandNameObj == NULL) {
+    return JNI_FALSE;
+  }
+
+  const char *commandName = (*env)->GetStringUTFChars(env, commandNameObj, 0);
+  if(commandName == NULL) {
+    return JNI_FALSE;
+  }
+
+  int16_t matchedItem = ITM_NULL;
+  if(strcmp(commandName, "y^x") == 0) {
+    matchedItem = ITM_YX;
+  }
+  else if(strcmp(commandName, "VOL+") == 0) {
+    matchedItem = ITM_VOLPLUS;
+  }
+  else if(strcmp(commandName, "VOL-") == 0) {
+    matchedItem = ITM_VOLMINUS;
+  }
+  else {
+    for(int16_t item = 1; item < LAST_ITEM; item++) {
+      const char *catName = indexOfItems[item].itemCatalogName;
+      if(catName != NULL && strcmp(catName, commandName) == 0) {
+        matchedItem = item;
+        break;
+      }
+    }
+  }
+  (*env)->ReleaseStringUTFChars(env, commandNameObj, commandName);
+
+  if(matchedItem == ITM_NULL) {
+    return JNI_FALSE;
+  }
+
+  pthread_mutex_lock(&screenMutex);
+  if(!shouldQueueInputToDmcp()) {
+    extern void runFunction(int16_t id);
+    runFunction(matchedItem);
+    if(!screenHoldsDrawnPixels && !graphToRemainOnScreen) {
+      refreshScreen(192);
+    }
+    lcd_refresh();
+    (void)handlePendingPowerOffLocked();
+  }
+  pthread_mutex_unlock(&screenMutex);
+  return JNI_TRUE;
+}
+
 JNIEXPORT void JNICALL
 Java_org_rpncalculators_r47_MainActivity_sendSimMenuNative(
     JNIEnv *env, jobject thiz, jint menuId) {

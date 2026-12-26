@@ -84,6 +84,25 @@ To run individual suites:
 
 ---
 
+### Part C: End-to-End Android Emulator Journeys (`android/app/src/androidTest/java/org/rpncalculators/r47/R47EndToEndJourneyTest.kt`)
+
+Runs on a real KVM-accelerated Android 15 (API 35 `google_apis`, `x86_64`) emulator in GitHub Actions (`android-emulator-tests` job in `.github/workflows/android-ci.yml`) or on a connected physical device via `cd android && ./gradlew connectedDebugAndroidTest`:
+
+| Test Method | Real User Journey Verified |
+|---|---|
+| `test01_workDirectorySetupViaRealDocumentsUi` | First-run Welcome dialog -> Settings -> Work Directory -> real system `DocumentsUI` (`OpenDocumentTree`) folder selection -> `"Work Directory Set"` confirmation -> all 6 subfolders (`STATE`, `PROGRAMS`, `SAVFILES`, `SCREENS`, `DATA`, `PRINT`) created on storage. |
+| `test02_clipboardPasteAndCopyRegistersViaRealLcdLongPress` | Real touch long-press on `ReplicaOverlay` LCD -> `"Paste to X Register"` / `"Copy X Register"` / `"Copy All Registers"` through Android's real `ClipboardManager` and native JNI core. |
+| `test03_saveAndLoadSavFileViaRealDocumentsUi` | `SAVE` via real `DocumentsUI` (`ACTION_CREATE_DOCUMENT`) -> `CLX` -> `LOAD` via real `DocumentsUI` (`ACTION_OPEN_DOCUMENT`) -> asserts `R47.sav` is **enabled (not greyed out)** -> taps it -> asserts X register restores to `9876.5`. |
+| `test04_pasteCopyP47uProgramAndLoadP47ViaRealDocumentsUi` | `PRGM` (`CM_PEM`) real LCD long-press paste/copy of `.p47u` via real clipboard -> `READP` via real `DocumentsUI` (`ACTION_OPEN_DOCUMENT`) -> asserts `POL.p47` is **enabled (not greyed out)** -> loads program into calculator memory. |
+| `test05_snapScreenshotCreatesValidBmpViaRealDocumentsUi` | `SNAP` via real `DocumentsUI` (`ACTION_CREATE_DOCUMENT`) -> verifies `SNAP_*.bmp` in `SCREENS/` starts with `"BM"` magic and has exact 400x240 1-bit size (`12542` bytes). |
+| `test06_pictureInPictureModeEnterAndReturn` | Real LCD long-press -> `"Enter PiP Mode"` -> verifies `MainActivity.isInPictureInPictureMode` & `ReplicaOverlay.isPiPMode` with live LCD rendering -> returns to full screen cleanly. |
+| `test07_audioVolumeAdjustAndBuzzSound` | `VOL#` / `VOL+` / `VOL-` volume step & `SharedPreferences` persistence + `BUZZ` (`880 Hz`, `120 ms`) end-to-end through `MainActivity.playTone` and `AudioEngine`'s `AudioTrack` worker. |
+| `test08_playMarioSongScoreMatrix` | Pastes standalone `PLAY X` runner via `CM_PEM` and 10×2 Super Mario Bros score matrix via real LCD clipboard paste -> runs `R/S` -> verifies all 7+ notes across 4 distinct pitches (`659`, `523`, `784`, `392 Hz`) render through `AudioEngine`. |
+| `test09_runSpiralkGraphicsAppAndExit` | Pastes upstream `SPIRALk.p47u` via real `CM_PEM` clipboard -> executes `R/S` -> verifies live multi-frame LCD spiral redraws (`CLLCDxy`/`POINT`/`PAUSE 00`) -> presses `EXIT` and confirms calculator responsiveness. |
+| `test10_continuousScreenRefreshFactorsStressAndExit` | Computes `2 ENTER 325 y^x 1 -` (`2^325 - 1`, 98 digits) -> runs `FACTORS` continuously for 10 seconds while confirming UI thread responsiveness and live LCD frame updates -> presses `EXIT` and confirms clean abort with zero deadlock. |
+
+---
+
 ## 3. How to Add a New Test
 
 ### Adding a Native C Test (`tests/android/test_android_invariants.c`):

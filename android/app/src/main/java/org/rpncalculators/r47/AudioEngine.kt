@@ -4,7 +4,10 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import androidx.annotation.VisibleForTesting
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicInteger
 
 object AudioEngine {
     private const val TAG = "R47Audio"
@@ -22,6 +25,31 @@ object AudioEngine {
 
     @Volatile
     private var runningCheck: () -> Boolean = { false }
+
+    private val tonesQueuedCount = AtomicInteger(0)
+    private val tonesRenderedCount = AtomicInteger(0)
+    private val lastFrequencyHz = AtomicInteger(0)
+    private val distinctFrequenciesHz = CopyOnWriteArraySet<Int>()
+
+    @VisibleForTesting
+    internal fun resetToneTelemetryForTest() {
+        tonesQueuedCount.set(0)
+        tonesRenderedCount.set(0)
+        lastFrequencyHz.set(0)
+        distinctFrequenciesHz.clear()
+    }
+
+    @VisibleForTesting
+    internal fun getTonesQueuedCountForTest(): Int = tonesQueuedCount.get()
+
+    @VisibleForTesting
+    internal fun getTonesRenderedCountForTest(): Int = tonesRenderedCount.get()
+
+    @VisibleForTesting
+    internal fun getLastFrequencyHzForTest(): Int = lastFrequencyHz.get()
+
+    @VisibleForTesting
+    internal fun getDistinctFrequenciesCountForTest(): Int = distinctFrequenciesHz.size
 
     fun updateSettings(enabled: Boolean, volume: Int) {
         isBeeperEnabled = enabled
@@ -122,6 +150,7 @@ object AudioEngine {
                     }
 
                     audioTrack.write(buffer, 0, writeSize)
+                    tonesRenderedCount.incrementAndGet()
                 }
             } catch (_: InterruptedException) {
             } catch (error: Exception) {
@@ -158,6 +187,10 @@ object AudioEngine {
 
         val frequency = maxOf(1, milliHz / 1000)
         val packed = (frequency.toLong() shl 32) or (durationMs.toLong() and 0xFFFFFFFF)
-        audioQueue.offer(packed)
+        if (audioQueue.offer(packed)) {
+            tonesQueuedCount.incrementAndGet()
+            lastFrequencyHz.set(frequency)
+            distinctFrequenciesHz.add(frequency)
+        }
     }
 }

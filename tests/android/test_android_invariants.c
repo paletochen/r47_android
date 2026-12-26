@@ -2451,12 +2451,15 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         free(extErr);
     }
 
-    // Test 16: Parse full PAYSWISS.p47u program end-to-end
+    // Test 16: Parse full PAYSWISS.p47u program end-to-end (private vault fixture)
+    bool hasPrivatePrograms = (access("../../PROGRAMS", F_OK) == 0);
     firstFreeProgramByte = mock_prog + 16;
     freeProgramBytes = 65000;
     endOfCurrentProgram = mock_prog + 16;
     FILE *fSwiss = fopen("../../res/PROGRAMS/PAYSWISS.p47u", "rb");
-    TEST_ASSERT(fSwiss != NULL, "res/PROGRAMS/PAYSWISS.p47u must exist");
+    if(hasPrivatePrograms) {
+        TEST_ASSERT(fSwiss != NULL, "res/PROGRAMS/PAYSWISS.p47u must exist");
+    }
     if(fSwiss) {
         fseek(fSwiss, 0, SEEK_END);
         long sz = ftell(fSwiss);
@@ -2477,7 +2480,7 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         free(buf);
     }
 
-    // Test 17: Parse full PAYSLIP.p47u program end-to-end
+    // Test 17: Parse full PAYSLIP.p47u program end-to-end (private vault fixture)
     size_t pLenP47u = 0;
     memset(mock_prog, 0, sizeof(mock_prog));
     mock_program_list[0].instructionPointer = mock_prog;
@@ -2485,7 +2488,9 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
     freeProgramBytes = 65000;
     endOfCurrentProgram = mock_prog;
     FILE *fSlip = fopen("../../res/PROGRAMS/PAYSLIP.p47u", "rb");
-    TEST_ASSERT(fSlip != NULL, "res/PROGRAMS/PAYSLIP.p47u must exist");
+    if(hasPrivatePrograms) {
+        TEST_ASSERT(fSlip != NULL, "res/PROGRAMS/PAYSLIP.p47u must exist");
+    }
     if(fSlip) {
         fseek(fSlip, 0, SEEK_END);
         long sz = ftell(fSlip);
@@ -2509,14 +2514,16 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         free(buf);
     }
 
-    // Test 18: Parse full res/PROGRAMS/PAYSLIP.txt program end-to-end and verify byte parity with PAYSLIP.p47u
+    // Test 18: Parse full res/PROGRAMS/PAYSLIP.txt program end-to-end and verify byte parity with PAYSLIP.p47u (private vault fixture)
     memset(mock_prog, 0, sizeof(mock_prog));
     mock_program_list[0].instructionPointer = mock_prog;
     firstFreeProgramByte = mock_prog;
     freeProgramBytes = 65000;
     endOfCurrentProgram = mock_prog;
     FILE *fTxt = fopen("../../res/PROGRAMS/PAYSLIP.txt", "rb");
-    TEST_ASSERT(fTxt != NULL, "res/PROGRAMS/PAYSLIP.txt must exist");
+    if(hasPrivatePrograms) {
+        TEST_ASSERT(fTxt != NULL, "res/PROGRAMS/PAYSLIP.txt must exist");
+    }
     if(fTxt) {
         fseek(fTxt, 0, SEEK_END);
         long sz = ftell(fTxt);

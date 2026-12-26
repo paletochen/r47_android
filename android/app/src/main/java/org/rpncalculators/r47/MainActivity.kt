@@ -13,6 +13,7 @@ import android.util.Rational
 import android.view.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.Keep
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
@@ -754,6 +755,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private external fun sendSimKeyNative(keyId: String, isFn: Boolean, isRelease: Boolean)
     private external fun sendSimMenuNative(menuId: Int)
     private external fun sendSimFuncNative(funcId: Int)
+    private external fun executeCommandByNameNative(commandName: String): Boolean
     private external fun saveStateNative()
     private external fun loadStateNative()
     private external fun loadAutoSaveNative(): Boolean
@@ -781,4 +783,38 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     @Keep fun onFileCancelled() { onFileCancelledNative() }
     private external fun onFileSelectedNative(fd: Int)
     private external fun onFileCancelledNative()
+
+    @VisibleForTesting
+    internal fun executeCommandByNameAsyncForTest(commandName: String, onCompleted: ((Boolean) -> Unit)? = null) {
+        offerCoreTask {
+            val ok = executeCommandByNameNative(commandName)
+            onCompleted?.invoke(ok)
+        }
+    }
+
+    @VisibleForTesting
+    internal fun getXRegisterForTest(): String = getXRegisterNative()
+
+    @VisibleForTesting
+    internal fun getAllRegistersForTest(): String = getAllRegistersNative()
+
+    @VisibleForTesting
+    internal fun isProgramModeForTest(): Boolean = isProgramModeNative()
+
+    @VisibleForTesting
+    internal fun getLcdCenterOnScreenForTest(): IntArray? =
+        if (::replicaOverlay.isInitialized) replicaOverlay.getLcdCenterOnScreen() else null
+
+    @VisibleForTesting
+    internal fun isPiPModeForTest(): Boolean =
+        if (::replicaOverlay.isInitialized) replicaOverlay.isPiPModeForTest() else false
+
+    @VisibleForTesting
+    internal fun getLcdPixelChecksumForTest(): Long =
+        if (::replicaOverlay.isInitialized) replicaOverlay.getLcdPixelChecksumForTest() else 0L
+
+    @VisibleForTesting
+    internal fun sendKeyForTest(keyCode: Int) {
+        offerCoreTask { sendKey(keyCode) }
+    }
 }

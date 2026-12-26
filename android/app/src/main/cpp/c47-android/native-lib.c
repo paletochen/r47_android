@@ -380,6 +380,8 @@ int register_main_activity_natives(JNIEnv* env) {
        (void*)Java_org_rpncalculators_r47_MainActivity_sendSimMenuNative},
       {"sendSimFuncNative", "(I)V",
        (void*)Java_org_rpncalculators_r47_MainActivity_sendSimFuncNative},
+      {"executeCommandByNameNative", "(Ljava/lang/String;)Z",
+       (void*)Java_org_rpncalculators_r47_MainActivity_executeCommandByNameNative},
       {"saveStateNative", "()V",
        (void*)Java_org_rpncalculators_r47_MainActivity_saveStateNative},
       {"loadStateNative", "()V",

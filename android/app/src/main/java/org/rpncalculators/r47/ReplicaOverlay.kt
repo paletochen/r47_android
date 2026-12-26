@@ -124,6 +124,30 @@ class ReplicaOverlay @JvmOverloads constructor(
             localY <= spec.lcdWindowTop + spec.lcdWindowHeight
     }
 
+    internal fun getLcdCenterOnScreen(): IntArray? {
+        if (width <= 0 || height <= 0) {
+            return null
+        }
+
+        val spec = currentChromeSpec()
+        val projection = chromeLayout.computeProjection(spec, width.toFloat(), height.toFloat())
+        val viewX = projection.offsetX + (spec.lcdWindowLeft + spec.lcdWindowWidth * 0.5f) * projection.scale
+        val viewY = projection.offsetY + (spec.lcdWindowTop + spec.lcdWindowHeight * 0.5f) * projection.scale
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        return intArrayOf(loc[0] + viewX.toInt(), loc[1] + viewY.toInt())
+    }
+
+    internal fun isPiPModeForTest(): Boolean = isPiPMode
+
+    internal fun getLcdPixelChecksumForTest(): Long {
+        var hash = 1125899906842597L
+        for (pixel in lastLcdPixels) {
+            hash = hash * 31L + pixel.toLong()
+        }
+        return hash
+    }
+
     fun updateLcd(pixels: IntArray) {
         val pixelWidth = R47LcdContract.PIXEL_WIDTH
         val pixelHeight = R47LcdContract.PIXEL_HEIGHT

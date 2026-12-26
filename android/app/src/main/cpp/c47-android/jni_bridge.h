@@ -106,6 +106,9 @@ JNIEXPORT void JNICALL
 Java_org_rpncalculators_r47_MainActivity_sendSimFuncNative(JNIEnv *env,
                                                            jobject thiz,
                                                            jint funcId);
+JNIEXPORT jboolean JNICALL
+Java_org_rpncalculators_r47_MainActivity_executeCommandByNameNative(
+    JNIEnv *env, jobject thiz, jstring commandNameObj);
 JNIEXPORT void JNICALL
 Java_org_rpncalculators_r47_MainActivity_saveStateNative(JNIEnv *env,
                                                          jobject thiz);

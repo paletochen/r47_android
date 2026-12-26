@@ -71,6 +71,11 @@ android {
     def normalizedCoreVersion = coreVersion.replaceAll(/[^0-9A-Za-z._-]/, "_")
     def releaseVersionCode = Integer.parseInt((project.findProperty('r47.versionCode') ?: "1").toString())
     def releaseVersionName = (project.findProperty('r47.versionName') ?: "0.1.0").toString()
+    def configuredAbis = (project.findProperty('r47.abiFilters') ?: 'arm64-v8a')
+        .toString()
+        .split(',')
+        .collect { it.trim() }
+        .findAll { it }
 
     defaultConfig {
         applicationId "org.rpncalculators.r47"
@@ -78,6 +83,7 @@ android {
         targetSdk project.findProperty('r47.targetSdk')?.toInteger() ?: 36
         versionCode releaseVersionCode
         versionName releaseVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resValue "string", "about_version_summary", "R47 Android ${releaseVersionName} (Core: ${coreVersion})"
         resValue "string", "android_source_repository_url", androidSourceRepositoryUrl
         
@@ -92,7 +98,7 @@ android {
             }
         }
         ndk {
-            abiFilters 'arm64-v8a'
+            abiFilters(*configuredAbis)
         }
     }
 
@@ -164,6 +170,13 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'androidx.test:core:1.6.1'
     testImplementation 'org.robolectric:robolectric:4.12.2'
+
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
 }
 
 tasks.register('copyGplLicense', Copy) {
