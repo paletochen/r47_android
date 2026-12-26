@@ -18,9 +18,19 @@ fi
 
 # Compile the instrumentation test APK before starting screenrecord so the recording
 # starts right when the UI journeys begin instead of capturing Gradle build time.
-(
-  cd "$PROJECT_ROOT/android" && ./gradlew assembleDebugAndroidTest "${COMMON_GRADLE_ARGS[@]}"
-) || exit $?
+# Retry transiently on Maven Central rate limits (HTTP 429) on shared CI runners.
+assemble_ok=0
+for attempt in 1 2 3; do
+  if (cd "$PROJECT_ROOT/android" && ./gradlew assembleDebugAndroidTest "${COMMON_GRADLE_ARGS[@]}"); then
+    assemble_ok=1
+    break
+  fi
+  echo "assembleDebugAndroidTest attempt $attempt failed; retrying after 10s..."
+  sleep 10
+done
+if [ "$assemble_ok" -ne 1 ]; then
+  exit 1
+fi
 
 adb shell "settings put secure immersive_mode_confirmations confirmed" || true
 adb shell "settings put global hide_error_dialogs 1" || true
