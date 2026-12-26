@@ -2985,8 +2985,10 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
     }
     TEST_ASSERT(scanFailures == 0, "Every RPN program in res/PROGRAMS and PROGRAMS must paste without error");
     printf("  Verified %d RPN program files (.p47u/.txt) and %d .rtf files across res/PROGRAMS, res/PROGRAMS/tvm, and PROGRAMS\n", totalScanned, totalRtfScanned);
-    TEST_ASSERT(totalScanned >= 95, "Must scan at least 95 RPN program files");
-    TEST_ASSERT(totalRtfScanned >= 74, "Must scan at least 74 RTF program files");
+    const int minExpectedPgm = hasPrivatePrograms ? 95 : 65;
+    const int minExpectedRtf = hasPrivatePrograms ? 74 : 65;
+    TEST_ASSERT(totalScanned >= minExpectedPgm, "Must scan at least expected count of RPN program files");
+    TEST_ASSERT(totalRtfScanned >= minExpectedRtf, "Must scan at least expected count of RTF program files");
 
     // Test 26: User ROMAN program with U+2006 (SIX-PER-EM SPACE ' '), comma decimals (','), and U+2008 (' ') digit grouping
     const char *roman_u2006 =

@@ -202,6 +202,11 @@ class R47EndToEndJourneyTest {
     fun test01_workDirectorySetupViaRealDocumentsUi() {
         // Reset Work Directory preferences and recreate a clean target folder under Documents.
         runShell("rm -rf $WORK_DIR_SHELL_PATH && mkdir -p $WORK_DIR_SHELL_PATH")
+        assertEquals(
+            "Shell must create $WORK_DIR_SHELL_PATH before opening DocumentsUI",
+            "OK",
+            runShell("test -d $WORK_DIR_SHELL_PATH && echo OK").trim(),
+        )
         val prefs = targetContext.getSharedPreferences(SlotStore.APP_PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putBoolean("first_setup", true)
@@ -728,6 +733,11 @@ class R47EndToEndJourneyTest {
     }
 
     private fun dismissFirstRunDialogIfPresent() {
+        val gotItBtn = device.findObject(By.text(Pattern.compile("^Got it$", Pattern.CASE_INSENSITIVE)))
+        if (gotItBtn != null) {
+            gotItBtn.click()
+            device.waitForIdle()
+        }
         val laterBtn = device.findObject(By.text(Pattern.compile("^Later$", Pattern.CASE_INSENSITIVE)))
         if (laterBtn != null) {
             laterBtn.click()
@@ -846,6 +856,7 @@ class R47EndToEndJourneyTest {
 
     private fun selectFolderInDocumentsUi(vararg pathSegments: String) {
         waitForDocumentsUiForeground()
+        SystemClock.sleep(500)
 
         // If the first path segment isn't visible yet (e.g. picker opened on Recent), open roots drawer
         // and switch to the primary device storage root.
@@ -868,7 +879,16 @@ class R47EndToEndJourneyTest {
             scrollTextIntoViewIfNeeded(segment)
             val folderItem = device.wait(Until.findObject(By.text(segment)), UI_TIMEOUT_MS)
             assertNotNull("Expected folder '$segment' in DocumentsUI", folderItem)
-            folderItem.click()
+            val target = findClickableAncestor(folderItem) ?: folderItem
+            val bounds = target.visibleBounds
+            // Tap the folder card center; retry once if DocumentsUI was still settling.
+            device.click(bounds.centerX(), bounds.centerY())
+            SystemClock.sleep(700)
+            val stillSameCard = device.findObject(By.text(segment))?.visibleBounds
+            if (stillSameCard != null && stillSameCard.centerY() == bounds.centerY()) {
+                device.click(bounds.centerX(), bounds.centerY())
+                SystemClock.sleep(700)
+            }
             device.waitForIdle()
         }
 
