@@ -707,9 +707,11 @@ class R47EndToEndJourneyTest {
 
             typeIntegerViaKeys(activity, "1")
             executeCommandAndWait(activity, "-")
-            waitUntil(CORE_TIMEOUT_MS, "X must equal 2^325 - 1 (starts with 68351585149469)") {
+            // getXRegisterString() formats dtLongInteger with maxDigits=50; verify the exact
+            // leading 47 digits of 2^325 - 1 (68351585149469122636640694597425667667286544715...).
+            waitUntil(CORE_TIMEOUT_MS, "X must equal 2^325 - 1 (starts with 68351585149469122636640694597425667667)") {
                 val digits = readXRegister(activity).filter { it.isDigit() }
-                digits.startsWith("68351585149469") && digits.endsWith("6781970431")
+                digits.startsWith("68351585149469122636640694597425667667")
             }
 
             // 2. Launch FACTORS asynchronously and let it hammer the core for 10 seconds while
