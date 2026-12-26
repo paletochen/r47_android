@@ -23,6 +23,38 @@ internal class StorageAccessCoordinator(
 ) {
     companion object {
         private const val TAG = "R47StorageAccess"
+
+        internal fun buildSaveIntent(defaultName: String, initialUri: Uri?): Intent {
+            return Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = when {
+                    defaultName.endsWith(".bmp", ignoreCase = true) -> "image/bmp"
+                    defaultName.endsWith(".rtf", ignoreCase = true) -> "application/rtf"
+                    defaultName.endsWith(".s47", ignoreCase = true) -> "application/octet-stream"
+                    defaultName.endsWith(".p47", ignoreCase = true) -> "application/octet-stream"
+                    defaultName.endsWith(".sav", ignoreCase = true) -> "application/octet-stream"
+                    defaultName.endsWith(".d47", ignoreCase = true) -> "application/octet-stream"
+                    else -> "*/*"
+                }
+                putExtra(Intent.EXTRA_TITLE, defaultName)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && initialUri != null) {
+                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
+                }
+            }
+        }
+
+        internal fun buildLoadIntent(initialUri: Uri?): Intent {
+            return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                // Keep type = "*/*" without EXTRA_MIME_TYPES: modern Android DocumentsUI treats
+                // EXTRA_MIME_TYPES as a strict filter overriding "*/*", which greys out custom
+                // R47 extensions (.sav, .s47, .p47, .p47u, .d47, .rtf, .tsv, .csv).
+                type = "*/*"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && initialUri != null) {
+                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
+                }
+            }
+        }
     }
 
     private val saveLauncher = activity.registerForActivityResult(
@@ -96,39 +128,6 @@ internal class StorageAccessCoordinator(
         } catch (error: Exception) {
             Log.e(TAG, "Failed to open selected SAF file", error)
             onNativeFileCancelled()
-        }
-    }
-
-    private fun buildSaveIntent(defaultName: String, initialUri: Uri?): Intent {
-        return Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = when {
-                defaultName.endsWith(".bmp") -> "image/bmp"
-                defaultName.endsWith(".rtf") -> "application/rtf"
-                defaultName.endsWith(".s47") -> "application/octet-stream"
-                defaultName.endsWith(".p47") -> "application/octet-stream"
-                defaultName.endsWith(".sav") -> "application/octet-stream"
-                defaultName.endsWith(".d47") -> "application/octet-stream"
-                else -> "*/*"
-            }
-            putExtra(Intent.EXTRA_TITLE, defaultName)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && initialUri != null) {
-                putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
-            }
-        }
-    }
-
-    private fun buildLoadIntent(initialUri: Uri?): Intent {
-        return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(
-                Intent.EXTRA_MIME_TYPES,
-                arrayOf("application/octet-stream", "text/plain"),
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && initialUri != null) {
-                putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
-            }
         }
     }
 
