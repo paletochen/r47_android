@@ -64,8 +64,17 @@ Java_org_rpncalculators_r47_MainActivity_executeCommandByNameNative(
 
   pthread_mutex_lock(&screenMutex);
   if(!shouldQueueInputToDmcp()) {
-    extern void runFunction(int16_t id);
-    runFunction(matchedItem);
+    if(matchedItem == ITM_PR && calcMode == CM_PEM) {
+      if(leavePem()) {
+        calcModeNormal();
+        extractPFNMenus();
+        screenUpdatingMode = SCRUPD_AUTO;
+      }
+    }
+    else {
+      extern void runFunction(int16_t id);
+      runFunction(matchedItem);
+    }
     if(!screenHoldsDrawnPixels && !graphToRemainOnScreen) {
       refreshScreen(192);
     }
