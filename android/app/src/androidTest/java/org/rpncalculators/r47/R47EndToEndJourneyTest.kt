@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.util.Base64
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -201,11 +201,11 @@ class R47EndToEndJourneyTest {
     @Test
     fun test01_workDirectorySetupViaRealDocumentsUi() {
         // Reset Work Directory preferences and recreate a clean target folder under Documents.
-        runShell("rm -rf $WORK_DIR_SHELL_PATH && mkdir -p $WORK_DIR_SHELL_PATH")
-        assertEquals(
+        runShell("rm -rf $WORK_DIR_SHELL_PATH")
+        runShell("mkdir -p $WORK_DIR_SHELL_PATH")
+        assertTrue(
             "Shell must create $WORK_DIR_SHELL_PATH before opening DocumentsUI",
-            "OK",
-            runShell("test -d $WORK_DIR_SHELL_PATH && echo OK").trim(),
+            shellDirExists(WORK_DIR_SHELL_PATH),
         )
         val prefs = targetContext.getSharedPreferences(SlotStore.APP_PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
@@ -254,7 +254,7 @@ class R47EndToEndJourneyTest {
             val expectedSubfolders = listOf("STATE", "PROGRAMS", "SAVFILES", "SCREENS", "DATA", "PRINT")
             for (sub in expectedSubfolders) {
                 waitUntil(UI_TIMEOUT_MS, "Subfolder $sub must be created inside $WORK_DIR_SHELL_PATH") {
-                    runShell("test -d $WORK_DIR_SHELL_PATH/$sub && echo YES").trim() == "YES"
+                    shellDirExists("$WORK_DIR_SHELL_PATH/$sub")
                 }
             }
         }
@@ -298,7 +298,11 @@ class R47EndToEndJourneyTest {
     @Test
     fun test03_saveAndLoadSavFileViaRealDocumentsUi() {
         requireWorkDirectoryConfigured()
-        runShell("rm -f $WORK_DIR_SHELL_PATH/SAVFILES/R47*.sav")
+        for (existing in listShellFiles("$WORK_DIR_SHELL_PATH/SAVFILES")) {
+            if (existing.endsWith(".sav", ignoreCase = true)) {
+                runShell("rm -f $WORK_DIR_SHELL_PATH/SAVFILES/$existing")
+            }
+        }
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForCoreReady(scenario)
@@ -316,8 +320,7 @@ class R47EndToEndJourneyTest {
             confirmDocumentsUiSaveButton()
 
             waitUntil(UI_TIMEOUT_MS, "R47.sav must be written into SAVFILES via SAF") {
-                val sizeStr = runShell("stat -c %s $WORK_DIR_SHELL_PATH/SAVFILES/R47.sav 2>/dev/null || echo 0").trim()
-                (sizeStr.toLongOrNull() ?: 0L) > 100L
+                shellFileSize("$WORK_DIR_SHELL_PATH/SAVFILES/R47.sav") > 100L
             }
 
             // 3. Clear X to 0 so LOAD restoration is unambiguously verified.
@@ -404,7 +407,11 @@ class R47EndToEndJourneyTest {
     @Test
     fun test05_snapScreenshotCreatesValidBmpViaRealDocumentsUi() {
         requireWorkDirectoryConfigured()
-        runShell("rm -f $WORK_DIR_SHELL_PATH/SCREENS/SNAP_*.bmp")
+        for (existing in listShellFiles("$WORK_DIR_SHELL_PATH/SCREENS")) {
+            if (existing.endsWith(".bmp", ignoreCase = true)) {
+                runShell("rm -f $WORK_DIR_SHELL_PATH/SCREENS/$existing")
+            }
+        }
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForCoreReady(scenario)
@@ -416,9 +423,10 @@ class R47EndToEndJourneyTest {
 
             var bmpPath = ""
             waitUntil(UI_TIMEOUT_MS, "SNAP must create a .bmp file in SCREENS via SAF") {
-                val found = runShell("ls -1 $WORK_DIR_SHELL_PATH/SCREENS/SNAP_*.bmp 2>/dev/null | head -n 1").trim()
-                if (found.isNotEmpty()) {
-                    bmpPath = found
+                val found = listShellFiles("$WORK_DIR_SHELL_PATH/SCREENS")
+                    .firstOrNull { it.startsWith("SNAP_") && it.endsWith(".bmp", ignoreCase = true) }
+                if (found != null) {
+                    bmpPath = "$WORK_DIR_SHELL_PATH/SCREENS/$found"
                     true
                 } else {
                     false
@@ -426,10 +434,9 @@ class R47EndToEndJourneyTest {
             }
 
             // Verify BMP magic ("BM") and exact monochrome 400x240 file size (12542 bytes).
-            val sizeStr = runShell("stat -c %s '$bmpPath'").trim()
-            assertEquals("400x240 1-bit SNAP BMP must be 12542 bytes", 12542L, sizeStr.toLongOrNull())
-            val magicHex = runShell("dd if='$bmpPath' bs=1 count=2 2>/dev/null | od -An -tx1").trim().replace("\\s+".toRegex(), "")
-            assertEquals("SNAP BMP must begin with 'BM' (424d)", "424d", magicHex.lowercase())
+            assertEquals("400x240 1-bit SNAP BMP must be 12542 bytes", 12542L, shellFileSize(bmpPath))
+            val magic = runShell("head -c 2 $bmpPath")
+            assertEquals("SNAP BMP must begin with 'BM'", "BM", magic)
         }
     }
 
@@ -1007,7 +1014,7 @@ class R47EndToEndJourneyTest {
     private fun runShell(command: String): String {
         val pfd: ParcelFileDescriptor = InstrumentationRegistry.getInstrumentation()
             .uiAutomation
-            .executeShellCommand("sh -c \"$command\"")
+            .executeShellCommand(command)
         ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
             BufferedReader(InputStreamReader(input)).use { reader ->
                 return reader.readText()
@@ -1015,8 +1022,28 @@ class R47EndToEndJourneyTest {
         }
     }
 
+    private fun shellDirExists(path: String): Boolean {
+        val out = runShell("ls -d $path").trim()
+        return out == path
+    }
+
+    private fun listShellFiles(dirPath: String): List<String> {
+        val out = runShell("ls -1 $dirPath")
+        if (out.contains("No such file")) {
+            return emptyList()
+        }
+        return out.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun shellFileSize(path: String): Long {
+        val out = runShell("stat -c %s $path").trim()
+        return out.toLongOrNull() ?: 0L
+    }
+
     private fun writeShellFile(path: String, content: String) {
-        val b64 = Base64.encodeToString(content.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        runShell("echo $b64 | base64 -d > '$path'")
+        val tmpFile = File(targetContext.cacheDir, "e2e_seed_tmp")
+        tmpFile.writeText(content, Charsets.UTF_8)
+        runShell("cp ${tmpFile.absolutePath} $path")
+        tmpFile.delete()
     }
 }
