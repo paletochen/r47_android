@@ -23,6 +23,9 @@ fi
 ) || exit $?
 
 adb shell "settings put secure immersive_mode_confirmations confirmed" || true
+adb shell "settings put global hide_error_dialogs 1" || true
+adb shell "settings put secure anr_show_background 0" || true
+adb shell "am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS" || true
 adb shell "rm -f /data/local/tmp/r47_e2e_part*.mp4" || true
 
 # Record segmented 180s MP4 clips while the E2E journeys execute.

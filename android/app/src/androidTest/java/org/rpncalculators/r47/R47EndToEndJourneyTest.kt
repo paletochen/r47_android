@@ -11,6 +11,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
@@ -193,9 +194,13 @@ class R47EndToEndJourneyTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         device = UiDevice.getInstance(instrumentation)
         targetContext = instrumentation.targetContext
-        // Ensure device screen is awake and unlocked on emulators.
+        // Ensure device screen is awake, unlocked, and clear of cold-boot ANR/system overlays.
         device.wakeUp()
         runShell("wm dismiss-keyguard")
+        device.registerWatcher("system_anr_and_overlays") {
+            dismissSystemDialogsIfPresent()
+        }
+        dismissSystemDialogsIfPresent()
     }
 
     @Test
@@ -215,36 +220,39 @@ class R47EndToEndJourneyTest {
 
         ActivityScenario.launch(MainActivity::class.java).use {
             // 1. First-run welcome dialog -> "Select Folder" -> SettingsActivity auto-launches OpenDocumentTree.
-            val selectFolderBtn = device.wait(
-                Until.findObject(By.text(Pattern.compile("Select Folder", Pattern.CASE_INSENSITIVE))),
+            val selectFolderBtn = waitForObject(
+                By.text(Pattern.compile("Select Folder", Pattern.CASE_INSENSITIVE)),
                 UI_TIMEOUT_MS,
             )
             assertNotNull("Expected Welcome dialog with 'Select Folder' button", selectFolderBtn)
-            selectFolderBtn.click()
+            selectFolderBtn!!.click()
 
             // 2. SettingsActivity opens DocumentsUI directly on first-run; fall back to tapping
             // "Work Directory" only if SettingsActivity stayed in foreground.
-            val openedDocumentsUiDirectly = waitUntilOrFalse(5_000L) { isDocumentsUiForeground() }
+            val openedDocumentsUiDirectly = waitUntilOrFalse(5_000L) {
+                dismissSystemDialogsIfPresent()
+                isDocumentsUiForeground()
+            }
             if (!openedDocumentsUiDirectly) {
                 scrollTextIntoViewIfNeeded("Work Directory")
-                val workDirPref = device.wait(
-                    Until.findObject(By.text(Pattern.compile("Work Directory", Pattern.CASE_INSENSITIVE))),
+                val workDirPref = waitForObject(
+                    By.text(Pattern.compile("Work Directory", Pattern.CASE_INSENSITIVE)),
                     UI_TIMEOUT_MS,
                 )
                 assertNotNull("Expected 'Work Directory' preference in SettingsActivity", workDirPref)
-                workDirPref.click()
+                workDirPref!!.click()
             }
 
             // 3. Navigate real DocumentsUI to Documents / R47E2ETest and grant folder permission.
             selectFolderInDocumentsUi("Documents", WORK_DIR_NAME)
 
             // 4. Confirm R47's "Work Directory Set" dialog and dismiss it.
-            val okBtn = device.wait(
-                Until.findObject(By.text(Pattern.compile("^OK$", Pattern.CASE_INSENSITIVE))),
+            val okBtn = waitForObject(
+                By.text(Pattern.compile("^OK$", Pattern.CASE_INSENSITIVE)),
                 UI_TIMEOUT_MS,
             )
             assertNotNull("Expected 'Work Directory Set' confirmation dialog", okBtn)
-            okBtn.click()
+            okBtn!!.click()
 
             // 5. Verify persisted SAF tree URI and all 6 subfolders created on external storage.
             waitUntil(UI_TIMEOUT_MS, "WorkDirectory tree URI must be persisted") {
@@ -474,7 +482,11 @@ class R47EndToEndJourneyTest {
 
             // 3. Bring MainActivity back to full-screen mode and verify PiP exited cleanly.
             val bringToFront = Intent(targetContext, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
             }
             targetContext.startActivity(bringToFront)
 
@@ -739,12 +751,53 @@ class R47EndToEndJourneyTest {
         )
     }
 
-    private fun dismissFirstRunDialogIfPresent() {
+    private fun dismissSystemDialogsIfPresent(): Boolean {
+        var dismissed = false
+        // 1. System ANR / crash dialogs (e.g. "Pixel Launcher isn't responding" on cold emulator boot).
+        val anrOrCrash = device.findObject(By.textContains("isn't responding"))
+            ?: device.findObject(By.textContains("keeps stopping"))
+            ?: device.findObject(By.res("android:id/aerr_close"))
+        if (anrOrCrash != null) {
+            val closeBtn = device.findObject(By.res("android:id/aerr_close"))
+                ?: device.findObject(By.text(Pattern.compile("^Close app$", Pattern.CASE_INSENSITIVE)))
+                ?: device.findObject(By.res("android:id/aerr_wait"))
+                ?: device.findObject(By.text(Pattern.compile("^Wait$", Pattern.CASE_INSENSITIVE)))
+            if (closeBtn != null) {
+                closeBtn.click()
+                device.waitForIdle()
+                dismissed = true
+            }
+        }
+        // 2. Immersive fullscreen confirmation ("Viewing full screen" -> "Got it").
         val gotItBtn = device.findObject(By.text(Pattern.compile("^Got it$", Pattern.CASE_INSENSITIVE)))
         if (gotItBtn != null) {
             gotItBtn.click()
             device.waitForIdle()
+            dismissed = true
         }
+        return dismissed
+    }
+
+    private fun waitForObject(selector: BySelector, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            val found = device.findObject(selector)
+            if (found != null) {
+                return found
+            }
+            if (dismissSystemDialogsIfPresent()) {
+                val afterDismiss = device.findObject(selector)
+                if (afterDismiss != null) {
+                    return afterDismiss
+                }
+            }
+            SystemClock.sleep(200)
+        }
+        return device.findObject(selector)
+    }
+
+    private fun dismissFirstRunDialogIfPresent() {
+        dismissSystemDialogsIfPresent()
         val laterBtn = device.findObject(By.text(Pattern.compile("^Later$", Pattern.CASE_INSENSITIVE)))
         if (laterBtn != null) {
             laterBtn.click()
@@ -850,14 +903,12 @@ class R47EndToEndJourneyTest {
         }
         val coords = checkNotNull(center) { "LCD screen coordinates unavailable" }
         // Real touch long-press (> 600ms) at LCD center to trigger DisplayActionController dialog.
+        dismissSystemDialogsIfPresent()
         device.swipe(coords[0], coords[1], coords[0], coords[1], 140)
 
-        val item = device.wait(
-            Until.findObject(By.text(menuItemText)),
-            UI_TIMEOUT_MS,
-        )
+        val item = waitForObject(By.text(menuItemText), UI_TIMEOUT_MS)
         assertNotNull("Expected dialog menu item '$menuItemText' after LCD long-press", item)
-        item.click()
+        item!!.click()
         device.waitForIdle()
     }
 
@@ -867,26 +918,24 @@ class R47EndToEndJourneyTest {
 
         // If the first path segment isn't visible yet (e.g. picker opened on Recent), open roots drawer
         // and switch to the primary device storage root.
-        if (device.wait(Until.findObject(By.text(pathSegments.first())), 2_500L) == null) {
+        if (waitForObject(By.text(pathSegments.first()), 2_500L) == null) {
             val drawerBtn = device.findObject(By.desc(Pattern.compile("Show roots|Open navigation drawer", Pattern.CASE_INSENSITIVE)))
             if (drawerBtn != null) {
                 drawerBtn.click()
-                val storageRoot = device.wait(
-                    Until.findObject(
-                        By.text(Pattern.compile("sdk_gphone|Android SDK|Emulator|Internal|AOSP|Pixel", Pattern.CASE_INSENSITIVE))
-                    ),
+                val storageRoot = waitForObject(
+                    By.text(Pattern.compile("sdk_gphone|Android SDK|Emulator|Internal|AOSP|Pixel", Pattern.CASE_INSENSITIVE)),
                     UI_TIMEOUT_MS,
                 )
                 assertNotNull("Expected primary storage root in DocumentsUI drawer", storageRoot)
-                storageRoot.click()
+                storageRoot!!.click()
             }
         }
 
         for (segment in pathSegments) {
             scrollTextIntoViewIfNeeded(segment)
-            val folderItem = device.wait(Until.findObject(By.text(segment)), UI_TIMEOUT_MS)
+            val folderItem = waitForObject(By.text(segment), UI_TIMEOUT_MS)
             assertNotNull("Expected folder '$segment' in DocumentsUI", folderItem)
-            val target = findClickableAncestor(folderItem) ?: folderItem
+            val target = findClickableAncestor(folderItem!!) ?: folderItem
             val bounds = target.visibleBounds
             // Tap the folder card center; retry once if DocumentsUI was still settling.
             device.click(bounds.centerX(), bounds.centerY())
@@ -899,30 +948,30 @@ class R47EndToEndJourneyTest {
             device.waitForIdle()
         }
 
-        val useFolderBtn = device.wait(
-            Until.findObject(By.text(Pattern.compile("USE THIS FOLDER", Pattern.CASE_INSENSITIVE))),
+        val useFolderBtn = waitForObject(
+            By.text(Pattern.compile("USE THIS FOLDER", Pattern.CASE_INSENSITIVE)),
             UI_TIMEOUT_MS,
         )
         assertNotNull("Expected 'USE THIS FOLDER' button in DocumentsUI", useFolderBtn)
-        useFolderBtn.click()
+        useFolderBtn!!.click()
 
-        val allowBtn = device.wait(
-            Until.findObject(By.text(Pattern.compile("^ALLOW$", Pattern.CASE_INSENSITIVE))),
+        val allowBtn = waitForObject(
+            By.text(Pattern.compile("^ALLOW$", Pattern.CASE_INSENSITIVE)),
             UI_TIMEOUT_MS,
         )
         assertNotNull("Expected 'ALLOW' permission button in DocumentsUI", allowBtn)
-        allowBtn.click()
+        allowBtn!!.click()
         device.waitForIdle()
     }
 
     private fun confirmDocumentsUiSaveButton() {
         waitForDocumentsUiForeground()
-        val saveBtn = device.wait(
-            Until.findObject(By.text(Pattern.compile("^SAVE$", Pattern.CASE_INSENSITIVE))),
+        val saveBtn = waitForObject(
+            By.text(Pattern.compile("^SAVE$", Pattern.CASE_INSENSITIVE)),
             UI_TIMEOUT_MS,
         )
         assertNotNull("Expected 'SAVE' button in DocumentsUI ACTION_CREATE_DOCUMENT picker", saveBtn)
-        saveBtn.click()
+        saveBtn!!.click()
         waitUntil(UI_TIMEOUT_MS, "DocumentsUI must close after tapping SAVE") {
             !isDocumentsUiForeground()
         }
@@ -932,12 +981,12 @@ class R47EndToEndJourneyTest {
         waitForDocumentsUiForeground()
 
         scrollTextIntoViewIfNeeded(fileName)
-        val fileTitle = device.wait(Until.findObject(By.text(fileName)), UI_TIMEOUT_MS)
+        val fileTitle = waitForObject(By.text(fileName), UI_TIMEOUT_MS)
         assertNotNull("Expected '$fileName' to be visible in DocumentsUI picker", fileTitle)
 
         // Check both the title view and its clickable ancestor row: when DocumentsUI greys out a file
         // due to a MIME filter mismatch (e.g. EXTRA_MIME_TYPES), the row/title is disabled and clicks do nothing.
-        val clickableRow = findClickableAncestor(fileTitle) ?: fileTitle
+        val clickableRow = findClickableAncestor(fileTitle!!) ?: fileTitle
         assertTrue(
             "File '$fileName' must be enabled (not greyed out) in DocumentsUI",
             fileTitle.isEnabled && clickableRow.isEnabled,
@@ -1041,9 +1090,15 @@ class R47EndToEndJourneyTest {
     }
 
     private fun writeShellFile(path: String, content: String) {
-        val tmpFile = File(targetContext.cacheDir, "e2e_seed_tmp")
+        // Use externalCacheDir (readable by shell uid 2000; app-private cacheDir is blocked by SELinux).
+        val cacheDir = checkNotNull(targetContext.externalCacheDir) { "externalCacheDir unavailable" }
+        val tmpFile = File(cacheDir, "e2e_seed_tmp")
         tmpFile.writeText(content, Charsets.UTF_8)
-        runShell("cp ${tmpFile.absolutePath} $path")
+        val cpOut = runShell("cp ${tmpFile.absolutePath} $path").trim()
         tmpFile.delete()
+        assertTrue(
+            "Failed to seed $path from externalCacheDir (size=${shellFileSize(path)}, cpOut='$cpOut')",
+            shellFileSize(path) > 0L,
+        )
     }
 }
