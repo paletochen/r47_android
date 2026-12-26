@@ -24,9 +24,6 @@
  * usbconPoll() runs in the GTK thread and the other calls run in the calculator thread, so each call locks usbconMutex for its whole run.
  ***********************************************/
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include "c47.h"                                // src/c47-gtk/hal/tport.c provides the port and the DMCP calls
 #include "version.h"
 #define LCD_X                     SCREEN_WIDTH
