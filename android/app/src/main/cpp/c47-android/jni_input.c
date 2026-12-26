@@ -64,6 +64,9 @@ Java_org_rpncalculators_r47_MainActivity_executeCommandByNameNative(
 
   pthread_mutex_lock(&screenMutex);
   if(!shouldQueueInputToDmcp()) {
+    if(calcMode == CM_NIM) {
+      closeNim();
+    }
     if(matchedItem == ITM_PR && calcMode == CM_PEM) {
       if(leavePem()) {
         calcModeNormal();

@@ -109,8 +109,20 @@ class R47EndToEndJourneyTest {
         """.trimIndent()
 
         // Super Mario Bros opening motif: E5, E5, rest, E5, rest, C5, E5, G5, rest, G4 (Hz, ms).
-        private const val MARIO_SCORE_MATRIX =
-            "10x2 659 90 659 90 0 80 659 90 0 80 523 90 659 90 784 160 0 120 392 160"
+        // Header line must end with newline so tryPasteMatrix() parses a 10x2 dtReal34Matrix.
+        private val MARIO_SCORE_MATRIX = """
+            10x2
+            659 90
+            659 90
+            0 80
+            659 90
+            0 80
+            523 90
+            659 90
+            784 160
+            0 120
+            392 160
+        """.trimIndent()
 
         // Upstream res/PROGRAMS/SPIRALk.p47u logarithmic spiral graphics program.
         private val SAMPLE_SPIRALK_P47U = """
