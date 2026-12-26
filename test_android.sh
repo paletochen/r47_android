@@ -95,10 +95,14 @@ echo ""
 # -----------------------------------------------------------------------------
 echo "[3/3] Running Android Kotlin Unit Tests..."
 echo "-----------------------------------------------------------------"
-if (cd android && ./gradlew testDebugUnitTest --quiet); then
+if (cd android && ./gradlew testDebugUnitTest --console=plain); then
     echo ">> Kotlin Unit Tests: PASSED"
 else
     echo ">> Kotlin Unit Tests: FAILED"
+    if [ -d "android/app/build/test-results/testDebugUnitTest" ]; then
+        echo "--- Failing Kotlin Unit Test Details ---"
+        grep -rn -A 8 "<failure" android/app/build/test-results/testDebugUnitTest/TEST-*.xml 2>/dev/null || true
+    fi
     FAILED_SUITES=$((FAILED_SUITES + 1))
 fi
 echo ""

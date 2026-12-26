@@ -42,13 +42,19 @@ REC_LOOP_PID=$!
 
 test_rc=0
 (
-  cd "$PROJECT_ROOT/android" && ./gradlew connectedDebugAndroidTest "${COMMON_GRADLE_ARGS[@]}"
+  cd "$PROJECT_ROOT/android" && timeout --foreground 480 ./gradlew connectedDebugAndroidTest "${COMMON_GRADLE_ARGS[@]}"
 ) || test_rc=$?
 
 # Send SIGINT inside the emulator so screenrecord flushes the MP4 moov atom cleanly.
 touch "$STOP_FLAG"
 adb shell "pkill -INT screenrecord || killall -INT screenrecord" 2>/dev/null || true
-sleep 2
+for _ in 1 2 3 4 5; do
+  if ! kill -0 "$REC_LOOP_PID" 2>/dev/null; then
+    break
+  fi
+  sleep 1
+done
+kill "$REC_LOOP_PID" 2>/dev/null || true
 wait "$REC_LOOP_PID" 2>/dev/null || true
 rm -f "$STOP_FLAG"
 

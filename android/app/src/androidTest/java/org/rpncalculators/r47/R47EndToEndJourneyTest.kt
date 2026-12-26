@@ -7,23 +7,25 @@ import android.content.Intent
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
-import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.FixMethodOrder
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.io.BufferedReader
@@ -31,6 +33,7 @@ import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import java.util.regex.Pattern
 
 /**
@@ -186,6 +189,9 @@ class R47EndToEndJourneyTest {
         )
     }
 
+    @get:Rule
+    val testTimeout: Timeout = Timeout.seconds(90)
+
     private lateinit var device: UiDevice
     private lateinit var targetContext: Context
 
@@ -218,7 +224,7 @@ class R47EndToEndJourneyTest {
             .remove(WorkDirectory.KEY_TREE_URI)
             .commit()
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        withMainActivity {
             // 1. First-run welcome dialog -> "Select Folder" -> SettingsActivity auto-launches OpenDocumentTree.
             val selectFolderBtn = waitForObject(
                 By.text(Pattern.compile("Select Folder", Pattern.CASE_INSENSITIVE)),
@@ -265,6 +271,9 @@ class R47EndToEndJourneyTest {
                     shellDirExists("$WORK_DIR_SHELL_PATH/$sub")
                 }
             }
+            // Return from SettingsActivity cleanly.
+            device.pressBack()
+            SystemClock.sleep(300)
         }
     }
 
@@ -272,32 +281,32 @@ class R47EndToEndJourneyTest {
     fun test02_clipboardPasteAndCopyRegistersViaRealLcdLongPress() {
         requireWorkDirectoryConfigured()
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             // 1. Put "123.75" on Android's real system clipboard, then long-press LCD -> Paste to X.
-            setClipboardText(scenario, "123.75")
-            longPressLcdAndSelectMenuItem(scenario, "Paste to X Register")
+            setClipboardText(activity, "123.75")
+            longPressLcdAndSelectMenuItem(activity, "Paste to X Register")
 
             waitUntil(CORE_TIMEOUT_MS, "X register must update to 123.75 after Paste to X") {
-                normalizeNumber(readXRegister(scenario)) == "123.75"
+                normalizeNumber(readXRegister(activity)) == "123.75"
             }
 
             // 2. Clear clipboard, long-press LCD -> Copy X Register, verify clipboard text.
-            setClipboardText(scenario, "")
-            longPressLcdAndSelectMenuItem(scenario, "Copy X Register")
+            setClipboardText(activity, "")
+            longPressLcdAndSelectMenuItem(activity, "Copy X Register")
 
             waitUntil(UI_TIMEOUT_MS, "Clipboard must receive copied X register value 123.75") {
-                normalizeNumber(getClipboardText(scenario)) == "123.75"
+                normalizeNumber(getClipboardText(activity)) == "123.75"
             }
 
             // 3. Long-press LCD -> Copy All Registers, verify snapshot contains X register value.
-            setClipboardText(scenario, "")
-            longPressLcdAndSelectMenuItem(scenario, "Copy All Registers")
+            setClipboardText(activity, "")
+            longPressLcdAndSelectMenuItem(activity, "Copy All Registers")
 
             waitUntil(UI_TIMEOUT_MS, "Clipboard must receive All Registers snapshot containing 123.75") {
-                val clip = getClipboardText(scenario)
+                val clip = getClipboardText(activity)
                 clip.contains("X =") && clip.contains("123.75")
             }
         }
@@ -312,19 +321,19 @@ class R47EndToEndJourneyTest {
             }
         }
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             // 1. Put distinctive sentinel value 9876.5 into X register.
-            setClipboardText(scenario, "9876.5")
-            longPressLcdAndSelectMenuItem(scenario, "Paste to X Register")
+            setClipboardText(activity, "9876.5")
+            longPressLcdAndSelectMenuItem(activity, "Paste to X Register")
             waitUntil(CORE_TIMEOUT_MS, "X register must contain 9876.5 before SAVE") {
-                normalizeNumber(readXRegister(scenario)) == "9876.5"
+                normalizeNumber(readXRegister(activity)) == "9876.5"
             }
 
             // 2. Trigger real SAVE -> DocumentsUI ACTION_CREATE_DOCUMENT -> tap SAVE button.
-            triggerCommandAsync(scenario, "SAVE")
+            triggerCommandAsync(activity, "SAVE")
             confirmDocumentsUiSaveButton()
 
             waitUntil(UI_TIMEOUT_MS, "R47.sav must be written into SAVFILES via SAF") {
@@ -332,18 +341,18 @@ class R47EndToEndJourneyTest {
             }
 
             // 3. Clear X to 0 so LOAD restoration is unambiguously verified.
-            executeCommandAndWait(scenario, "CLX")
+            executeCommandAndWait(activity, "CLX")
             waitUntil(CORE_TIMEOUT_MS, "X register must be 0 after CLX") {
-                normalizeNumber(readXRegister(scenario)) == "0"
+                normalizeNumber(readXRegister(activity)) == "0"
             }
 
             // 4. Trigger real LOAD -> DocumentsUI ACTION_OPEN_DOCUMENT -> verify R47.sav is ENABLED and select it.
-            triggerCommandAsync(scenario, "LOAD")
+            triggerCommandAsync(activity, "LOAD")
             selectFileInDocumentsUiAndAssertEnabled("R47.sav")
 
             // 5. Verify calculator state restored X register back to 9876.5.
             waitUntil(CORE_TIMEOUT_MS, "X register must restore to 9876.5 after loading R47.sav via DocumentsUI") {
-                normalizeNumber(readXRegister(scenario)) == "9876.5"
+                normalizeNumber(readXRegister(activity)) == "9876.5"
             }
         }
     }
@@ -355,60 +364,60 @@ class R47EndToEndJourneyTest {
         // Seed a real 136-byte .p47 binary program in PROGRAMS/ so READP exercises DocumentsUI selection.
         writeShellFile("$WORK_DIR_SHELL_PATH/PROGRAMS/POL.p47", SAMPLE_POL_P47)
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             // Part A: Enter Program Entry Mode (PRGM), paste .p47u from real clipboard, copy back and verify.
-            if (!isProgramMode(scenario)) {
-                executeCommandAndWait(scenario, "PRGM")
+            if (!isProgramMode(activity)) {
+                executeCommandAndWait(activity, "PRGM")
             }
             waitUntil(CORE_TIMEOUT_MS, "Calculator must enter Program Entry Mode (CM_PEM)") {
-                isProgramMode(scenario)
+                isProgramMode(activity)
             }
 
-            setClipboardText(scenario, SAMPLE_E2E_P47U)
-            longPressLcdAndSelectMenuItem(scenario, "Paste & replace existing program")
+            setClipboardText(activity, SAMPLE_E2E_P47U)
+            longPressLcdAndSelectMenuItem(activity, "Paste & replace existing program")
 
             // Confirm no Paste Program Error dialog appeared.
             SystemClock.sleep(800)
             val errDialog = device.findObject(By.text("Paste Program Error"))
             assertNull("Pasting valid .p47u program must not show Paste Program Error dialog", errDialog)
 
-            setClipboardText(scenario, "")
-            longPressLcdAndSelectMenuItem(scenario, "Copy full program")
+            setClipboardText(activity, "")
+            longPressLcdAndSelectMenuItem(activity, "Copy full program")
             waitUntil(UI_TIMEOUT_MS, "Copied program text must contain LBL 'E2E' and multiplication glyph") {
-                val clip = getClipboardText(scenario)
+                val clip = getClipboardText(activity)
                 clip.contains("E2E") && clip.contains("×")
             }
 
             // Exit PRGM before triggering READP.
-            executeCommandAndWait(scenario, "PRGM")
+            executeCommandAndWait(activity, "PRGM")
             waitUntil(CORE_TIMEOUT_MS, "Calculator must exit Program Entry Mode") {
-                !isProgramMode(scenario)
+                !isProgramMode(activity)
             }
 
             // Part B: Trigger real READP -> DocumentsUI ACTION_OPEN_DOCUMENT -> verify POL.p47 is ENABLED and select it.
-            triggerCommandAsync(scenario, "READP")
+            triggerCommandAsync(activity, "READP")
             selectFileInDocumentsUiAndAssertEnabled("POL.p47")
 
             // Enter PRGM and copy program to verify POL.p47 loaded into calculator program memory.
             SystemClock.sleep(800)
-            if (!isProgramMode(scenario)) {
-                executeCommandAndWait(scenario, "PRGM")
+            if (!isProgramMode(activity)) {
+                executeCommandAndWait(activity, "PRGM")
             }
             waitUntil(CORE_TIMEOUT_MS, "Calculator must enter PRGM after READP") {
-                isProgramMode(scenario)
+                isProgramMode(activity)
             }
 
-            setClipboardText(scenario, "")
-            longPressLcdAndSelectMenuItem(scenario, "Copy full program")
+            setClipboardText(activity, "")
+            longPressLcdAndSelectMenuItem(activity, "Copy full program")
             waitUntil(UI_TIMEOUT_MS, "Loaded POL.p47 program must appear in copied program listing") {
-                getClipboardText(scenario).contains("POL")
+                getClipboardText(activity).contains("POL")
             }
 
             // Leave calculator back in normal mode.
-            executeCommandAndWait(scenario, "PRGM")
+            executeCommandAndWait(activity, "PRGM")
         }
     }
 
@@ -421,12 +430,12 @@ class R47EndToEndJourneyTest {
             }
         }
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             // Trigger real SNAP -> DocumentsUI ACTION_CREATE_DOCUMENT -> tap SAVE.
-            triggerCommandAsync(scenario, "SNAP")
+            triggerCommandAsync(activity, "SNAP")
             confirmDocumentsUiSaveButton()
 
             var bmpPath = ""
@@ -452,32 +461,25 @@ class R47EndToEndJourneyTest {
     fun test06_pictureInPictureModeEnterAndReturn() {
         requireWorkDirectoryConfigured()
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                return
+                return@withMainActivity
             }
 
             // 1. Long-press real LCD -> tap "Enter PiP Mode".
-            longPressLcdAndSelectMenuItem(scenario, "Enter PiP Mode")
+            longPressLcdAndSelectMenuItem(activity, "Enter PiP Mode")
 
             // 2. Verify MainActivity & ReplicaOverlay actually transitioned into Picture-in-Picture mode.
             waitUntil(UI_TIMEOUT_MS, "MainActivity must enter Picture-in-Picture mode") {
-                var inPip = false
-                scenario.onActivity { activity ->
-                    inPip = activity.isInPictureInPictureMode && activity.isPiPModeForTest()
-                }
-                inPip
+                runOnMain(activity) { it.isInPictureInPictureMode && it.isPiPModeForTest() }
             }
 
             // Confirm live rendering stays alive in PiP without crashing.
             SystemClock.sleep(600)
-            var checksumInPip = 0L
-            scenario.onActivity { activity ->
-                checksumInPip = activity.getLcdPixelChecksumForTest()
-            }
+            val checksumInPip = runOnMain(activity) { it.getLcdPixelChecksumForTest() }
             assertTrue("LCD checksum must be populated while in PiP mode", checksumInPip != 0L)
 
             // 3. Bring MainActivity back to full-screen mode and verify PiP exited cleanly.
@@ -491,11 +493,7 @@ class R47EndToEndJourneyTest {
             targetContext.startActivity(bringToFront)
 
             waitUntil(UI_TIMEOUT_MS, "MainActivity must exit PiP back to full-screen") {
-                var inPip = true
-                scenario.onActivity { activity ->
-                    inPip = activity.isInPictureInPictureMode || activity.isPiPModeForTest()
-                }
-                !inPip
+                runOnMain(activity) { !it.isInPictureInPictureMode && !it.isPiPModeForTest() }
             }
         }
     }
@@ -504,8 +502,8 @@ class R47EndToEndJourneyTest {
     fun test07_audioVolumeAdjustAndBuzzSound() {
         requireWorkDirectoryConfigured()
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             // Ensure beeper is enabled at a mid-range volume so both VOL+ and VOL- move cleanly.
@@ -518,13 +516,13 @@ class R47EndToEndJourneyTest {
             AudioEngine.resetToneTelemetryForTest()
 
             // 1. Read initial step with VOL#, increase with VOL+, verify volume + persisted pref + feedback tone.
-            executeCommandAndWait(scenario, "VOL#")
-            val initialStep = normalizeNumber(readXRegister(scenario)).toInt()
+            executeCommandAndWait(activity, "VOL#")
+            val initialStep = normalizeNumber(readXRegister(activity)).toDouble().toInt()
             val initialPct = AudioEngine.getBeeperVolume()
 
-            executeCommandAndWait(scenario, "VOL+")
-            executeCommandAndWait(scenario, "VOL#")
-            val upStep = normalizeNumber(readXRegister(scenario)).toInt()
+            executeCommandAndWait(activity, "VOL+")
+            executeCommandAndWait(activity, "VOL#")
+            val upStep = normalizeNumber(readXRegister(activity)).toDouble().toInt()
             assertEquals("VOL+ must increment volume step by 1", initialStep + 1, upStep)
             assertTrue("VOL+ must increase AudioEngine volume percent", AudioEngine.getBeeperVolume() > initialPct)
             assertEquals(
@@ -535,26 +533,26 @@ class R47EndToEndJourneyTest {
             assertTrue("VOL+ must emit audible feedback tone", AudioEngine.getTonesQueuedCountForTest() >= 1)
 
             // 2. Decrease back with VOL-, verify step returns to initialStep.
-            executeCommandAndWait(scenario, "VOL-")
-            executeCommandAndWait(scenario, "VOL#")
-            val downStep = normalizeNumber(readXRegister(scenario)).toInt()
+            executeCommandAndWait(activity, "VOL-")
+            executeCommandAndWait(activity, "VOL#")
+            val downStep = normalizeNumber(readXRegister(activity)).toDouble().toInt()
             assertEquals("VOL- must decrement volume step back to initial value", initialStep, downStep)
 
             // 3. Play a specific tone with BUZZ (Y = 880 Hz, X = 120 ms) and verify AudioEngine renders it.
             AudioEngine.resetToneTelemetryForTest()
-            setClipboardText(scenario, "880")
-            longPressLcdAndSelectMenuItem(scenario, "Paste to X Register")
+            setClipboardText(activity, "880")
+            longPressLcdAndSelectMenuItem(activity, "Paste to X Register")
             waitUntil(CORE_TIMEOUT_MS, "X must hold 880 before ENTER") {
-                normalizeNumber(readXRegister(scenario)) == "880"
+                normalizeNumber(readXRegister(activity)) == "880"
             }
-            executeCommandAndWait(scenario, "ENTER")
-            setClipboardText(scenario, "120")
-            longPressLcdAndSelectMenuItem(scenario, "Paste to X Register")
+            executeCommandAndWait(activity, "ENTER")
+            setClipboardText(activity, "120")
+            longPressLcdAndSelectMenuItem(activity, "Paste to X Register")
             waitUntil(CORE_TIMEOUT_MS, "X must hold 120 ms duration before BUZZ") {
-                normalizeNumber(readXRegister(scenario)) == "120"
+                normalizeNumber(readXRegister(activity)) == "120"
             }
 
-            executeCommandAndWait(scenario, "BUZZ")
+            executeCommandAndWait(activity, "BUZZ")
             waitUntil(UI_TIMEOUT_MS, "AudioEngine must render BUZZ tone to AudioTrack") {
                 AudioEngine.getTonesQueuedCountForTest() >= 1 && AudioEngine.getTonesRenderedCountForTest() >= 1
             }
@@ -566,40 +564,40 @@ class R47EndToEndJourneyTest {
     fun test08_playMarioSongScoreMatrix() {
         requireWorkDirectoryConfigured()
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             AudioEngine.updateSettings(enabled = true, volume = 50)
             AudioEngine.resetToneTelemetryForTest()
 
             // 1. Load standalone PLAY X runner into program memory via CM_PEM clipboard paste.
-            if (!isProgramMode(scenario)) {
-                executeCommandAndWait(scenario, "PRGM")
+            if (!isProgramMode(activity)) {
+                executeCommandAndWait(activity, "PRGM")
             }
             waitUntil(CORE_TIMEOUT_MS, "Must enter PRGM to paste Mario PLAY runner") {
-                isProgramMode(scenario)
+                isProgramMode(activity)
             }
-            setClipboardText(scenario, SAMPLE_MARIO_PLAY_P47U)
-            longPressLcdAndSelectMenuItem(scenario, "Paste & replace existing program")
+            setClipboardText(activity, SAMPLE_MARIO_PLAY_P47U)
+            longPressLcdAndSelectMenuItem(activity, "Paste & replace existing program")
             SystemClock.sleep(500)
             assertNull("Mario PLAY runner must paste cleanly", device.findObject(By.text("Paste Program Error")))
 
-            executeCommandAndWait(scenario, "PRGM")
+            executeCommandAndWait(activity, "PRGM")
             waitUntil(CORE_TIMEOUT_MS, "Must exit PRGM before pasting Mario score matrix") {
-                !isProgramMode(scenario)
+                !isProgramMode(activity)
             }
 
             // 2. Paste the 10x2 Super Mario Bros score matrix into Register X via real LCD long-press.
-            setClipboardText(scenario, MARIO_SCORE_MATRIX)
-            longPressLcdAndSelectMenuItem(scenario, "Paste to X Register")
+            setClipboardText(activity, MARIO_SCORE_MATRIX)
+            longPressLcdAndSelectMenuItem(activity, "Paste to X Register")
             waitUntil(CORE_TIMEOUT_MS, "X register must contain the pasted 10x2 Mario score matrix") {
-                readXRegister(scenario).contains("659")
+                readXRegister(activity).contains("659")
             }
 
             // 3. Execute R/S (runs PLAY X across all 10 rows of the Mario motif) and verify multi-note audio playback.
             AudioEngine.resetToneTelemetryForTest()
-            executeCommandAndWait(scenario, "R/S")
+            executeCommandAndWait(activity, "R/S")
 
             waitUntil(UI_TIMEOUT_MS, "Mario song PLAY must queue and render at least 7 notes") {
                 AudioEngine.getTonesQueuedCountForTest() >= 7 && AudioEngine.getTonesRenderedCountForTest() >= 7
@@ -616,36 +614,36 @@ class R47EndToEndJourneyTest {
     fun test09_runSpiralkGraphicsAppAndExit() {
         requireWorkDirectoryConfigured()
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             // 1. Paste upstream SPIRALk.p47u graphics app via real CM_PEM clipboard paste.
-            if (!isProgramMode(scenario)) {
-                executeCommandAndWait(scenario, "PRGM")
+            if (!isProgramMode(activity)) {
+                executeCommandAndWait(activity, "PRGM")
             }
             waitUntil(CORE_TIMEOUT_MS, "Must enter PRGM to paste SPIRALk") {
-                isProgramMode(scenario)
+                isProgramMode(activity)
             }
-            setClipboardText(scenario, SAMPLE_SPIRALK_P47U)
-            longPressLcdAndSelectMenuItem(scenario, "Paste & replace existing program")
+            setClipboardText(activity, SAMPLE_SPIRALK_P47U)
+            longPressLcdAndSelectMenuItem(activity, "Paste & replace existing program")
             SystemClock.sleep(600)
             assertNull("SPIRALk.p47u must compile without Paste Program Error", device.findObject(By.text("Paste Program Error")))
 
-            executeCommandAndWait(scenario, "PRGM")
+            executeCommandAndWait(activity, "PRGM")
             waitUntil(CORE_TIMEOUT_MS, "Must exit PRGM before launching SPIRALk") {
-                !isProgramMode(scenario)
+                !isProgramMode(activity)
             }
 
             // 2. Capture baseline LCD checksum, then run SPIRALk asynchronously (R/S).
             val observedChecksums = LinkedHashSet<Long>()
-            observedChecksums.add(readLcdChecksum(scenario))
-            triggerCommandAsync(scenario, "R/S")
+            observedChecksums.add(readLcdChecksum(activity))
+            triggerCommandAsync(activity, "R/S")
 
             // Sample live LCD updates for 4 seconds as SPIRALk clears LCD and plots spiral points.
             val sampleEnd = SystemClock.uptimeMillis() + 4_000L
             while (SystemClock.uptimeMillis() < sampleEnd) {
-                observedChecksums.add(readLcdChecksum(scenario))
+                observedChecksums.add(readLcdChecksum(activity))
                 SystemClock.sleep(250)
             }
 
@@ -655,14 +653,14 @@ class R47EndToEndJourneyTest {
             )
 
             // 3. Press EXIT to terminate SPIRALk / PAUSE 99 and verify calculator remains responsive.
-            pressKey(scenario, DMCP_KEY_EXIT)
+            pressKey(activity, DMCP_KEY_EXIT)
             SystemClock.sleep(400)
-            pressKey(scenario, DMCP_KEY_EXIT)
+            pressKey(activity, DMCP_KEY_EXIT)
             SystemClock.sleep(400)
 
-            executeCommandAndWait(scenario, "CLX")
+            executeCommandAndWait(activity, "CLX")
             waitUntil(CORE_TIMEOUT_MS, "Calculator must remain responsive to CLX after exiting SPIRALk") {
-                normalizeNumber(readXRegister(scenario)) == "0"
+                normalizeNumber(readXRegister(activity)) == "0"
             }
         }
     }
@@ -671,25 +669,25 @@ class R47EndToEndJourneyTest {
     fun test10_continuousScreenRefreshFactorsStressAndExit() {
         requireWorkDirectoryConfigured()
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitForCoreReady(scenario)
+        withMainActivity { activity ->
+            waitForCoreReady(activity)
             dismissFirstRunDialogIfPresent()
 
             // 1. Type 2 ENTER 325 y^x 1 - via real keypad keys so operands stay exact LongIntegers
             // (= 2^325 - 1, a 98-digit integer required by FACTORS).
-            executeCommandAndWait(scenario, "CLX")
+            executeCommandAndWait(activity, "CLX")
 
-            typeIntegerViaKeys(scenario, "2")
-            pressKey(scenario, DMCP_KEY_ENTER)
-            waitUntil(CORE_TIMEOUT_MS, "X must equal 2") { normalizeNumber(readXRegister(scenario)) == "2" }
+            typeIntegerViaKeys(activity, "2")
+            pressKey(activity, DMCP_KEY_ENTER)
+            waitUntil(CORE_TIMEOUT_MS, "X must equal 2") { normalizeNumber(readXRegister(activity)) == "2" }
 
-            typeIntegerViaKeys(scenario, "325")
-            executeCommandAndWait(scenario, "y^x")
+            typeIntegerViaKeys(activity, "325")
+            executeCommandAndWait(activity, "y^x")
 
-            typeIntegerViaKeys(scenario, "1")
-            executeCommandAndWait(scenario, "-")
+            typeIntegerViaKeys(activity, "1")
+            executeCommandAndWait(activity, "-")
             waitUntil(CORE_TIMEOUT_MS, "X must equal 2^325 - 1 (starts with 68351585149469)") {
-                val x = readXRegister(scenario).replace(" ", "")
+                val x = readXRegister(activity).replace(" ", "")
                 x.startsWith("68351585149469") && x.endsWith("6781970431")
             }
 
@@ -697,10 +695,10 @@ class R47EndToEndJourneyTest {
             // verifying the UI thread stays responsive and live LCD frames keep updating.
             val factorsFinished = CountDownLatch(1)
             val observedChecksums = LinkedHashSet<Long>()
-            observedChecksums.add(readLcdChecksum(scenario))
+            observedChecksums.add(readLcdChecksum(activity))
 
-            scenario.onActivity { activity ->
-                activity.executeCommandByNameAsyncForTest("FACTORS") {
+            runOnMain(activity) {
+                it.executeCommandByNameAsyncForTest("FACTORS") {
                     factorsFinished.countDown()
                 }
             }
@@ -708,7 +706,7 @@ class R47EndToEndJourneyTest {
             val stressDeadline = SystemClock.uptimeMillis() + 10_000L
             var responsivePolls = 0
             while (SystemClock.uptimeMillis() < stressDeadline) {
-                observedChecksums.add(readLcdChecksum(scenario))
+                observedChecksums.add(readLcdChecksum(activity))
                 responsivePolls++
                 SystemClock.sleep(500)
             }
@@ -723,16 +721,16 @@ class R47EndToEndJourneyTest {
             )
 
             // 3. Press EXIT to abort FACTORS cleanly and verify zero deadlock.
-            pressKey(scenario, DMCP_KEY_EXIT)
+            pressKey(activity, DMCP_KEY_EXIT)
             assertTrue(
                 "FACTORS must abort promptly when EXIT is pressed",
                 factorsFinished.await(CORE_TIMEOUT_MS, TimeUnit.MILLISECONDS),
             )
 
             // Verify calculator immediately processes new commands after aborting FACTORS.
-            executeCommandAndWait(scenario, "CLX")
+            executeCommandAndWait(activity, "CLX")
             waitUntil(CORE_TIMEOUT_MS, "Calculator must respond cleanly to CLX after exiting FACTORS") {
-                normalizeNumber(readXRegister(scenario)) == "0"
+                normalizeNumber(readXRegister(activity)) == "0"
             }
         }
     }
@@ -764,7 +762,7 @@ class R47EndToEndJourneyTest {
                 ?: device.findObject(By.text(Pattern.compile("^Wait$", Pattern.CASE_INSENSITIVE)))
             if (closeBtn != null) {
                 closeBtn.click()
-                device.waitForIdle()
+                device.waitForIdle(1_500L)
                 dismissed = true
             }
         }
@@ -772,7 +770,7 @@ class R47EndToEndJourneyTest {
         val gotItBtn = device.findObject(By.text(Pattern.compile("^Got it$", Pattern.CASE_INSENSITIVE)))
         if (gotItBtn != null) {
             gotItBtn.click()
-            device.waitForIdle()
+            device.waitForIdle(1_500L)
             dismissed = true
         }
         return dismissed
@@ -801,36 +799,88 @@ class R47EndToEndJourneyTest {
         val laterBtn = device.findObject(By.text(Pattern.compile("^Later$", Pattern.CASE_INSENSITIVE)))
         if (laterBtn != null) {
             laterBtn.click()
-            device.waitForIdle()
+            device.waitForIdle(1_500L)
         }
     }
 
-    private fun waitForCoreReady(scenario: ActivityScenario<MainActivity>) {
-        waitUntil(CORE_TIMEOUT_MS, "ReplicaOverlay LCD must finish layout before interactions") {
-            var ready = false
-            scenario.onActivity { activity ->
-                ready = activity.getLcdCenterOnScreenForTest() != null
+    /**
+     * Launches MainActivity directly without ActivityScenario.onActivity() / waitForIdleSync(),
+     * which would otherwise hang indefinitely on API 35 because NativeDisplayRefreshLoop posts a
+     * Choreographer FrameCallback on every vsync.
+     */
+    private fun withMainActivity(block: (MainActivity) -> Unit) {
+        val intent = Intent(targetContext, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        targetContext.startActivity(intent)
+
+        var resumedActivity: MainActivity? = null
+        waitUntil(UI_TIMEOUT_MS, "MainActivity must reach RESUMED state") {
+            dismissSystemDialogsIfPresent()
+            resumedActivity = findResumedMainActivity()
+            resumedActivity != null
+        }
+        val activity = checkNotNull(resumedActivity)
+        try {
+            block(activity)
+        } finally {
+            runOnMain(activity) {
+                if (!it.isFinishing && !it.isDestroyed) {
+                    it.finish()
+                }
             }
-            ready
+            waitUntilOrFalse(3_000L) {
+                runOnMain(activity) { it.isDestroyed }
+            }
+        }
+    }
+
+    private fun findResumedMainActivity(): MainActivity? {
+        val ref = AtomicReference<MainActivity?>(null)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val found = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<MainActivity>()
+                .firstOrNull { !it.isFinishing && !it.isDestroyed }
+            ref.set(found)
+        }
+        return ref.get()
+    }
+
+    private fun <T> runOnMain(activity: MainActivity, block: (MainActivity) -> T): T {
+        val ref = AtomicReference<T>()
+        val err = AtomicReference<Throwable>()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            try {
+                ref.set(block(activity))
+            } catch (t: Throwable) {
+                err.set(t)
+            }
+        }
+        err.get()?.let { throw it }
+        return ref.get()
+    }
+
+    private fun waitForCoreReady(activity: MainActivity) {
+        waitUntil(CORE_TIMEOUT_MS, "ReplicaOverlay LCD must finish layout before interactions") {
+            runOnMain(activity) { it.getLcdCenterOnScreenForTest() != null }
         }
         // Give the native core thread a brief moment to complete initial render and dismiss
         // any first-boot "Press a key to continue." disclaimer banner.
         SystemClock.sleep(600)
-        pressKey(scenario, DMCP_KEY_EXIT)
+        pressKey(activity, DMCP_KEY_EXIT)
         SystemClock.sleep(300)
     }
 
-    private fun triggerCommandAsync(scenario: ActivityScenario<MainActivity>, commandName: String) {
-        scenario.onActivity { activity ->
-            activity.executeCommandByNameAsyncForTest(commandName)
-        }
+    private fun triggerCommandAsync(activity: MainActivity, commandName: String) {
+        runOnMain(activity) { it.executeCommandByNameAsyncForTest(commandName) }
     }
 
-    private fun executeCommandAndWait(scenario: ActivityScenario<MainActivity>, commandName: String) {
+    private fun executeCommandAndWait(activity: MainActivity, commandName: String) {
         val latch = CountDownLatch(1)
         var succeeded = false
-        scenario.onActivity { activity ->
-            activity.executeCommandByNameAsyncForTest(commandName) { ok ->
+        runOnMain(activity) {
+            it.executeCommandByNameAsyncForTest(commandName) { ok ->
                 succeeded = ok
                 latch.countDown()
             }
@@ -839,69 +889,49 @@ class R47EndToEndJourneyTest {
         assertTrue("Native command '$commandName' was not found in indexOfItems", succeeded)
     }
 
-    private fun readXRegister(scenario: ActivityScenario<MainActivity>): String {
-        var value = ""
-        scenario.onActivity { activity ->
-            value = activity.getXRegisterForTest()
-        }
-        return value
+    private fun readXRegister(activity: MainActivity): String {
+        return runOnMain(activity) { it.getXRegisterForTest() }
     }
 
-    private fun isProgramMode(scenario: ActivityScenario<MainActivity>): Boolean {
-        var pem = false
-        scenario.onActivity { activity ->
-            pem = activity.isProgramModeForTest()
-        }
-        return pem
+    private fun isProgramMode(activity: MainActivity): Boolean {
+        return runOnMain(activity) { it.isProgramModeForTest() }
     }
 
-    private fun readLcdChecksum(scenario: ActivityScenario<MainActivity>): Long {
-        var checksum = 0L
-        scenario.onActivity { activity ->
-            checksum = activity.getLcdPixelChecksumForTest()
-        }
-        return checksum
+    private fun readLcdChecksum(activity: MainActivity): Long {
+        return runOnMain(activity) { it.getLcdPixelChecksumForTest() }
     }
 
-    private fun typeIntegerViaKeys(scenario: ActivityScenario<MainActivity>, digits: String) {
+    private fun typeIntegerViaKeys(activity: MainActivity, digits: String) {
         for (ch in digits) {
             val keyCode = checkNotNull(DMCP_DIGIT_KEYS[ch]) { "Unsupported digit '$ch'" }
-            pressKey(scenario, keyCode)
+            pressKey(activity, keyCode)
         }
     }
 
-    private fun pressKey(scenario: ActivityScenario<MainActivity>, keyCode: Int) {
-        scenario.onActivity { activity ->
-            activity.sendKeyForTest(keyCode)
-        }
+    private fun pressKey(activity: MainActivity, keyCode: Int) {
+        runOnMain(activity) { it.sendKeyForTest(keyCode) }
         SystemClock.sleep(80)
-        scenario.onActivity { activity ->
-            activity.sendKeyForTest(0)
-        }
+        runOnMain(activity) { it.sendKeyForTest(0) }
     }
 
-    private fun setClipboardText(scenario: ActivityScenario<MainActivity>, text: String) {
-        scenario.onActivity { activity ->
-            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    private fun setClipboardText(activity: MainActivity, text: String) {
+        runOnMain(activity) {
+            val clipboard = it.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("R47Test", text))
         }
     }
 
-    private fun getClipboardText(scenario: ActivityScenario<MainActivity>): String {
-        var text = ""
-        scenario.onActivity { activity ->
-            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+    private fun getClipboardText(activity: MainActivity): String {
+        return runOnMain(activity) {
+            val clipboard = it.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
         }
-        return text
     }
 
-    private fun longPressLcdAndSelectMenuItem(scenario: ActivityScenario<MainActivity>, menuItemText: String) {
-        var center: IntArray? = null
-        scenario.onActivity { activity ->
-            center = activity.getLcdCenterOnScreenForTest()
+    private fun longPressLcdAndSelectMenuItem(activity: MainActivity, menuItemText: String) {
+        val coords = checkNotNull(runOnMain(activity) { it.getLcdCenterOnScreenForTest() }) {
+            "LCD screen coordinates unavailable"
         }
-        val coords = checkNotNull(center) { "LCD screen coordinates unavailable" }
         // Real touch long-press (> 600ms) at LCD center to trigger DisplayActionController dialog.
         dismissSystemDialogsIfPresent()
         device.swipe(coords[0], coords[1], coords[0], coords[1], 140)
@@ -909,7 +939,7 @@ class R47EndToEndJourneyTest {
         val item = waitForObject(By.text(menuItemText), UI_TIMEOUT_MS)
         assertNotNull("Expected dialog menu item '$menuItemText' after LCD long-press", item)
         item!!.click()
-        device.waitForIdle()
+        SystemClock.sleep(250)
     }
 
     private fun selectFolderInDocumentsUi(vararg pathSegments: String) {
@@ -945,7 +975,7 @@ class R47EndToEndJourneyTest {
                 device.click(bounds.centerX(), bounds.centerY())
                 SystemClock.sleep(700)
             }
-            device.waitForIdle()
+            device.waitForIdle(1_500L)
         }
 
         val useFolderBtn = waitForObject(
@@ -961,7 +991,7 @@ class R47EndToEndJourneyTest {
         )
         assertNotNull("Expected 'ALLOW' permission button in DocumentsUI", allowBtn)
         allowBtn!!.click()
-        device.waitForIdle()
+        device.waitForIdle(1_500L)
     }
 
     private fun confirmDocumentsUiSaveButton() {
