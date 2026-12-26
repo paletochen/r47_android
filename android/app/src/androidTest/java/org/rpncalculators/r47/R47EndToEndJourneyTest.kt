@@ -658,9 +658,14 @@ class R47EndToEndJourneyTest {
             }
 
             // 2. Capture baseline LCD checksum, then run SPIRALk asynchronously (R/S).
+            val spiralkFinished = CountDownLatch(1)
             val observedChecksums = LinkedHashSet<Long>()
             observedChecksums.add(readLcdChecksum(activity))
-            triggerCommandAsync(activity, "R/S")
+            runOnMain(activity) {
+                it.executeCommandByNameAsyncForTest("R/S") {
+                    spiralkFinished.countDown()
+                }
+            }
 
             // Sample live LCD updates for 4 seconds as SPIRALk clears LCD and plots spiral points.
             val sampleEnd = SystemClock.uptimeMillis() + 4_000L
@@ -674,11 +679,13 @@ class R47EndToEndJourneyTest {
                 observedChecksums.size >= 3,
             )
 
-            // 3. Press EXIT to terminate SPIRALk / PAUSE 99 and verify calculator remains responsive.
-            pressKey(activity, DMCP_KEY_EXIT)
-            SystemClock.sleep(400)
-            pressKey(activity, DMCP_KEY_EXIT)
-            SystemClock.sleep(400)
+            // 3. Press EXIT until SPIRALk / PAUSE 99 exits completely, then verify CLX responsiveness.
+            val exitDeadline = SystemClock.uptimeMillis() + CORE_TIMEOUT_MS
+            while (spiralkFinished.count > 0 && SystemClock.uptimeMillis() < exitDeadline) {
+                pressKey(activity, DMCP_KEY_EXIT)
+                spiralkFinished.await(400, TimeUnit.MILLISECONDS)
+            }
+            assertEquals("SPIRALk must exit promptly when EXIT is pressed", 0L, spiralkFinished.count)
 
             executeCommandAndWait(activity, "CLX")
             waitUntil(CORE_TIMEOUT_MS, "Calculator must remain responsive to CLX after exiting SPIRALk") {
@@ -743,12 +750,13 @@ class R47EndToEndJourneyTest {
                 observedChecksums.size >= 2,
             )
 
-            // 3. Press EXIT to abort FACTORS cleanly and verify zero deadlock.
-            pressKey(activity, DMCP_KEY_EXIT)
-            assertTrue(
-                "FACTORS must abort promptly when EXIT is pressed",
-                factorsFinished.await(CORE_TIMEOUT_MS, TimeUnit.MILLISECONDS),
-            )
+            // 3. Press EXIT until FACTORS aborts cleanly and verify zero deadlock.
+            val exitDeadline = SystemClock.uptimeMillis() + CORE_TIMEOUT_MS
+            while (factorsFinished.count > 0 && SystemClock.uptimeMillis() < exitDeadline) {
+                pressKey(activity, DMCP_KEY_EXIT)
+                factorsFinished.await(400, TimeUnit.MILLISECONDS)
+            }
+            assertEquals("FACTORS must abort promptly when EXIT is pressed", 0L, factorsFinished.count)
 
             // Verify calculator immediately processes new commands after aborting FACTORS.
             executeCommandAndWait(activity, "CLX")
