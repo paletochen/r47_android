@@ -13,6 +13,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
@@ -198,6 +199,16 @@ class R47EndToEndJourneyTest {
     @Before
     fun setUp() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        // NativeDisplayRefreshLoop refreshes dynamic keypad labels every 500ms, which resets
+        // UiAutomation's default 500ms/10s idle detector on every findObject() call. Setting
+        // waitForIdleTimeout = 0L snapshots the live accessibility tree immediately while
+        // waitForObject() still polls up to UI_TIMEOUT_MS for target UI elements.
+        Configurator.getInstance().apply {
+            waitForIdleTimeout = 0L
+            waitForSelectorTimeout = 200L
+            actionAcknowledgmentTimeout = 200L
+            scrollAcknowledgmentTimeout = 200L
+        }
         device = UiDevice.getInstance(instrumentation)
         targetContext = instrumentation.targetContext
         // Ensure device screen is awake, unlocked, and clear of cold-boot ANR/system overlays.
@@ -447,8 +458,9 @@ class R47EndToEndJourneyTest {
                 }
             }
 
-            // Verify BMP magic ("BM") and exact monochrome 400x240 file size (12542 bytes).
-            assertEquals("400x240 1-bit SNAP BMP must be 12542 bytes", 12542L, shellFileSize(bmpPath))
+            // Verify BMP magic ("BM") and exact monochrome 400x240 file size:
+            // ((400/8 + 2) * 240) + 0x82 (130-byte BITMAPV4 header + palette) = 12610 bytes (screen.c).
+            assertEquals("400x240 1-bit SNAP BMP must be 12610 bytes", 12610L, shellFileSize(bmpPath))
             val magic = runShell("head -c 2 $bmpPath")
             assertEquals("SNAP BMP must begin with 'BM'", "BM", magic)
         }
