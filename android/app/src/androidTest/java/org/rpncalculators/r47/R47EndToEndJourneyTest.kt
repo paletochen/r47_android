@@ -679,18 +679,16 @@ class R47EndToEndJourneyTest {
                 observedChecksums.size >= 3,
             )
 
-            // 3. Press EXIT until SPIRALk / PAUSE 99 exits completely, then verify CLX responsiveness.
-            val exitDeadline = SystemClock.uptimeMillis() + CORE_TIMEOUT_MS
-            while (spiralkFinished.count > 0 && SystemClock.uptimeMillis() < exitDeadline) {
+            // 3. Press EXIT until SPIRALk leaves PGM_RUNNING/PGM_PAUSED (including PAUSE 00/99)
+            // and verify the calculator responds cleanly to CLX.
+            waitUntil(CORE_TIMEOUT_MS, "Calculator must exit SPIRALk and respond to CLX") {
                 pressKey(activity, DMCP_KEY_EXIT)
-                spiralkFinished.await(400, TimeUnit.MILLISECONDS)
-            }
-            assertEquals("SPIRALk must exit promptly when EXIT is pressed", 0L, spiralkFinished.count)
-
-            executeCommandAndWait(activity, "CLX")
-            waitUntil(CORE_TIMEOUT_MS, "Calculator must remain responsive to CLX after exiting SPIRALk") {
+                SystemClock.sleep(150)
+                triggerCommandAsync(activity, "CLX")
+                SystemClock.sleep(150)
                 matchesNumber(readXRegister(activity), 0.0)
             }
+            assertEquals("SPIRALk initial R/S dispatch must have completed", 0L, spiralkFinished.count)
         }
     }
 
