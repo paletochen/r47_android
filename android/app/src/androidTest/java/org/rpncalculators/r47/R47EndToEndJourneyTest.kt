@@ -209,7 +209,7 @@ class R47EndToEndJourneyTest {
             .commit()
 
         ActivityScenario.launch(MainActivity::class.java).use {
-            // 1. First-run welcome dialog -> "Select Folder" -> SettingsActivity.
+            // 1. First-run welcome dialog -> "Select Folder" -> SettingsActivity auto-launches OpenDocumentTree.
             val selectFolderBtn = device.wait(
                 Until.findObject(By.text(Pattern.compile("Select Folder", Pattern.CASE_INSENSITIVE))),
                 UI_TIMEOUT_MS,
@@ -217,14 +217,18 @@ class R47EndToEndJourneyTest {
             assertNotNull("Expected Welcome dialog with 'Select Folder' button", selectFolderBtn)
             selectFolderBtn.click()
 
-            // 2. Scroll to and tap "Work Directory" preference in SettingsActivity -> opens system OpenDocumentTree.
-            scrollTextIntoViewIfNeeded("Work Directory")
-            val workDirPref = device.wait(
-                Until.findObject(By.text(Pattern.compile("Work Directory", Pattern.CASE_INSENSITIVE))),
-                UI_TIMEOUT_MS,
-            )
-            assertNotNull("Expected 'Work Directory' preference in SettingsActivity", workDirPref)
-            workDirPref.click()
+            // 2. SettingsActivity opens DocumentsUI directly on first-run; fall back to tapping
+            // "Work Directory" only if SettingsActivity stayed in foreground.
+            val openedDocumentsUiDirectly = waitUntilOrFalse(5_000L) { isDocumentsUiForeground() }
+            if (!openedDocumentsUiDirectly) {
+                scrollTextIntoViewIfNeeded("Work Directory")
+                val workDirPref = device.wait(
+                    Until.findObject(By.text(Pattern.compile("Work Directory", Pattern.CASE_INSENSITIVE))),
+                    UI_TIMEOUT_MS,
+                )
+                assertNotNull("Expected 'Work Directory' preference in SettingsActivity", workDirPref)
+                workDirPref.click()
+            }
 
             // 3. Navigate real DocumentsUI to Documents / R47E2ETest and grant folder permission.
             selectFolderInDocumentsUi("Documents", WORK_DIR_NAME)
@@ -739,8 +743,11 @@ class R47EndToEndJourneyTest {
             }
             ready
         }
-        // Give the native core thread a brief moment to complete initial render.
+        // Give the native core thread a brief moment to complete initial render and dismiss
+        // any first-boot "Press a key to continue." disclaimer banner.
         SystemClock.sleep(600)
+        pressKey(scenario, DMCP_KEY_EXIT)
+        SystemClock.sleep(300)
     }
 
     private fun triggerCommandAsync(scenario: ActivityScenario<MainActivity>, commandName: String) {
@@ -953,6 +960,17 @@ class R47EndToEndJourneyTest {
 
     private fun normalizeNumber(raw: String): String {
         return raw.trim().removeSuffix(".")
+    }
+
+    private fun waitUntilOrFalse(timeoutMs: Long, predicate: () -> Boolean): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (predicate()) {
+                return true
+            }
+            SystemClock.sleep(200)
+        }
+        return predicate()
     }
 
     private fun waitUntil(timeoutMs: Long, message: String, predicate: () -> Boolean) {

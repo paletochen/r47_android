@@ -2923,6 +2923,9 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
     int totalRtfScanned = 0;
     int scanFailures = 0;
     for(size_t di = 0; di < sizeof(progDirs) / sizeof(progDirs[0]); di++) {
+        if(!hasPrivatePrograms && strcmp(progDirs[di], "../../PROGRAMS") == 0) {
+            continue;
+        }
         DIR *dir = opendir(progDirs[di]);
         TEST_ASSERT(dir != NULL, "Program directory must be readable");
         if(dir) {

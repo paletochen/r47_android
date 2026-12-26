@@ -6,7 +6,23 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 VIDEO_DIR="$PROJECT_ROOT/ci-artifacts/emulator-videos"
 mkdir -p "$VIDEO_DIR"
 
-adb shell "rm -f /sdcard/r47_e2e_part*.mp4" || true
+COMMON_GRADLE_ARGS=(
+  -Pr47.abiFilters=x86_64
+  --no-daemon
+  --stacktrace
+  --console=plain
+)
+if [ -n "${R47_NDK_VERSION:-}" ]; then
+  COMMON_GRADLE_ARGS+=("-Pr47.ndkVersion=${R47_NDK_VERSION}")
+fi
+
+# Compile the instrumentation test APK before starting screenrecord so the recording
+# starts right when the UI journeys begin instead of capturing Gradle build time.
+(
+  cd "$PROJECT_ROOT/android" && ./gradlew assembleDebugAndroidTest "${COMMON_GRADLE_ARGS[@]}"
+) || exit $?
+
+adb shell "rm -f /data/local/tmp/r47_e2e_part*.mp4" || true
 
 # Record segmented 180s MP4 clips while the E2E journeys execute.
 STOP_FLAG="$VIDEO_DIR/.stop_recording"
@@ -14,26 +30,15 @@ rm -f "$STOP_FLAG"
 (
   part=1
   while [ ! -f "$STOP_FLAG" ]; do
-    adb shell screenrecord --bit-rate 4000000 --time-limit 180 "/sdcard/r47_e2e_part${part}.mp4" || break
+    adb shell screenrecord --bit-rate 4000000 --time-limit 180 "/data/local/tmp/r47_e2e_part${part}.mp4" || break
     part=$((part + 1))
   done
 ) &
 REC_LOOP_PID=$!
 
-GRADLE_ARGS=(
-  connectedDebugAndroidTest
-  -Pr47.abiFilters=x86_64
-  --no-daemon
-  --stacktrace
-  --console=plain
-)
-if [ -n "${R47_NDK_VERSION:-}" ]; then
-  GRADLE_ARGS+=("-Pr47.ndkVersion=${R47_NDK_VERSION}")
-fi
-
 test_rc=0
 (
-  cd "$PROJECT_ROOT/android" && ./gradlew "${GRADLE_ARGS[@]}"
+  cd "$PROJECT_ROOT/android" && ./gradlew connectedDebugAndroidTest "${COMMON_GRADLE_ARGS[@]}"
 ) || test_rc=$?
 
 # Send SIGINT inside the emulator so screenrecord flushes the MP4 moov atom cleanly.
@@ -43,7 +48,7 @@ sleep 2
 wait "$REC_LOOP_PID" 2>/dev/null || true
 rm -f "$STOP_FLAG"
 
-for remote_mp4 in $(adb shell "ls -1 /sdcard/r47_e2e_part*.mp4 2>/dev/null" | tr -d '\r'); do
+for remote_mp4 in $(adb shell "ls -1 /data/local/tmp/r47_e2e_part*.mp4 2>/dev/null" | tr -d '\r'); do
   adb pull "$remote_mp4" "$VIDEO_DIR/" || true
 done
 adb logcat -d > "$VIDEO_DIR/logcat.txt" || true
