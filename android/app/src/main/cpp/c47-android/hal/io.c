@@ -509,6 +509,10 @@ int save_programfile(const char * fpath, const char * fname, void * data) { retu
 int load_programfile(const char * fpath, const char * fname, void * data) { return MRET_LOADSTATE; }
 void show_warning(char *string) {}
 
+#if !defined(TI_DISK_INFO)  // Fallback for host/CI builds where defines.h stays upstream
+#define TI_DISK_INFO 254
+#endif // !defined(TI_DISK_INFO)
+
 void fnDiskInfo(uint16_t unused) {
   (void)unused;
   if (g_mainActivityObj && g_jvm && g_getStorageInfoId) {
