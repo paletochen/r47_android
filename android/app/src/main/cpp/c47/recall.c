@@ -344,6 +344,7 @@ void fnRecallConfig(uint16_t regist) {
     recallFromDtConfigDescriptor(significantDigits);
     recallFromDtConfigDescriptor(pcg32_global);
     recallFromDtConfigDescriptor(exponentLimit);
+    fnRange(exponentLimit);
     recallFromDtConfigDescriptor(exponentHideLimit);
     recallFromDtConfigDescriptor(lastIntegerBase);
     lastIntegerBase = boundLastIntegerBase(lastIntegerBase);

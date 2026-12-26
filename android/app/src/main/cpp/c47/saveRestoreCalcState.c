@@ -3131,7 +3131,7 @@ int64_t stringToInt64(const char *str) {
             str = next_word(tmpString);
             pcg32_global.inc = stringToUint64(str);
           }
-          else if(strcmp(aimBuffer, "exponentLimit"               ) == 0) { exponentLimit         = toInt16(tmpString); }
+          else if(strcmp(aimBuffer, "exponentLimit"               ) == 0) { fnRange(toInt16(tmpString)); }
           else if(strcmp(aimBuffer, "exponentHideLimit"           ) == 0) { exponentHideLimit     = toInt16(tmpString); }
           else if(strcmp(aimBuffer, "notBestF"                    ) == 0) { lrSelection           = toUint16(tmpString);}
           else if(strcmp(aimBuffer, "bestF"                       ) == 0) { lrSelection           = toUint16(tmpString);}

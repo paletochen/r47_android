@@ -5350,10 +5350,7 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
             real34ToDisplayString(REGISTER_REAL34_DATA(regist), getRegisterTag(regist), tmpString, &numericFont, SCREEN_WIDTH - prefixWidth, NUMBER_OF_DISPLAY_DIGITS, LIMITEXP, FRONTSPACE, FULLIRFRAC);
           #endif // OPTION_UNIT_ALGEBRA
 
-          const font_t *font = &numericFont;
-          if(getRegisterDataType(regist) == dtReal34 && getRegisterAngularMode(regist) == amDMS) {
-            font = dmsToScreenLine(REGISTER_REAL34_DATA(regist), getRegisterTag(regist), tmpString, SCREEN_WIDTH - prefixWidth);
-          }
+          const font_t *font = dmsToScreenLine(regist, tmpString, SCREEN_WIDTH - prefixWidth);
 
           w = stringWidth(tmpString, font, false, true);
           lineWidth = w;

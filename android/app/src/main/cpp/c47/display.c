@@ -454,19 +454,23 @@ void real34ToDisplayString(const real34_t *real34, uint32_t tag, char *displaySt
 
 
 /********************************************//**
- * \brief Formats a D.MS angle for one screen line. The degrees lose digits until the line fits maxWidth in the standard font
+ * \brief Formats a D.MS angle for one screen line. Where it does not fit maxWidth in the standard font, the degrees are written with a ten exponent
+ *        and fewer digits, without the digits of the minutes and seconds
  *
- * \param[in] real34 const real34_t* The angle in degrees
- * \param[in] tag uint32_t Its tag, angular mode amDMS
- * \param[out] displayString char* The text of the line
+ * \param[in] regist calcRegister_t The register shown on the line
+ * \param[in,out] displayString char* The text of the line, unchanged for any other value than a D.MS angle
  * \param[in] maxWidth int16_t Width of the line in pixels
- * \return const font_t* numericFont where the text fits in it, otherwise standardFont
+ * \return const font_t* standardFont for a D.MS angle wider than the line in numericFont, otherwise numericFont
  ***********************************************/
-const font_t *dmsToScreenLine(const real34_t *real34, uint32_t tag, char *displayString, int16_t maxWidth) {
-  int16_t digits = NUMBER_OF_DISPLAY_DIGITS;
+const font_t *dmsToScreenLine(calcRegister_t regist, char *displayString, int16_t maxWidth) {
+  int16_t digits = 34;
+
+  if(getRegisterDataType(regist) != dtReal34 || getRegisterAngularMode(regist) != amDMS) {
+    return &numericFont;
+  }
 
   do {
-    real34ToDisplayString(real34, tag, displayString, &standardFont, maxWidth, digits, LIMITEXP, FRONTSPACE, FULLIRFRAC);
+    real34ToDisplayString(REGISTER_REAL34_DATA(regist), amDMS, displayString, &standardFont, maxWidth, digits, LIMITEXP, FRONTSPACE, FULLIRFRAC);
     digits--;
   } while(digits >= 2 && stringWidth(displayString, &standardFont, true, true) > maxWidth);
   return stringWidth(displayString, &numericFont, true, true) > maxWidth ? &standardFont : &numericFont;
@@ -2236,7 +2240,13 @@ void angle34ToDisplayString2(const real34_t *angle34, uint8_t modeIn, char *disp
     realSetPositiveSign(&angleDms);
 
     // Get the degrees
-    realToIntegralValue(&angleDms, &degrees, DEC_ROUND_DOWN, &ctxtReal39);
+    const bool_t degreesOnly = realGetExponent(&angleDms) >= displayHasNDigits;  // written with a ten exponent: the fraction stays in the degrees, no minutes and seconds
+    if(degreesOnly) {
+      realCopy(&angleDms, &degrees);
+    }
+    else {
+      realToIntegralValue(&angleDms, &degrees, DEC_ROUND_DOWN, &ctxtReal39);
+    }
 
     // Get the minutes
     realSubtract(&angleDms, &degrees, &angleDms, &ctxtReal39);
@@ -2305,12 +2315,13 @@ void angle34ToDisplayString2(const real34_t *angle34, uint8_t modeIn, char *disp
     char tt[4];
     radixMarkToString(tt);
 
-    sprintf(displayString, "%s%s" STD_DEGREE "%s%" PRIu32 STD_RIGHT_SINGLE_QUOTE "%s%" PRIu32 "%s%02" PRIu32 STD_RIGHT_DOUBLE_QUOTE,
-                            sign ? "-" : " ",
-                              degStr,         m < 10 ? " " : "",
-                                                m,                   s < 10 ? " " : "",
-                                                                       s,         tt,
-                                                                                    fs);
+    displayString += sprintf(displayString, "%s%s" STD_DEGREE, sign ? "-" : " ", degStr);
+    if(degreesOnly) {
+      strcpy(displayString, STD_RIGHT_SINGLE_QUOTE STD_RIGHT_DOUBLE_QUOTE);
+    }
+    else {
+      sprintf(displayString, "%2" PRIu32 STD_RIGHT_SINGLE_QUOTE "%2" PRIu32 "%s%02" PRIu32 STD_RIGHT_DOUBLE_QUOTE, m, s, tt, fs);
+    }
   }
   else if(mode == amMultPi) {
 //    IrFractionsCurrentStatus = CF_OFF;        //JM

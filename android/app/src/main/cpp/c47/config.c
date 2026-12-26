@@ -175,7 +175,7 @@ InputDefaultDataType,                xxx,        xxx,                           
 SigFigNumberOfDigits,                xxx,        xxx,                            9,               3,                    xxx,                    xxx,             xxx,             xxx,
 AllNumberOfDigits,                   xxx,        xxx,                            xxx,             xxx,                  xxx,                    3,               xxx,             xxx,
 FixNumberOfDigits,                   xxx,        xxx,                            xxx,             xxx,                  3,                      xxx,             xxx,             xxx,
-RNG,                                 xxx,        6145,                           99,              6145,                 6145,                   6145,            xxx,             xxx,
+RNG,                                 xxx,        6144,                           99,              6144,                 6144,                   6144,            xxx,             xxx,
 SDIGS,                               xxx,        0,                              16,              0,                    0,                      34,              xxx,             xxx,
 XSDIGS,                              xxx,        0,                              0,               0,                    0,                      0,               xxx,             xxx,
 FDIGS,                               xxx,        0,                              16,              31,                   0,                      34,              xxx,             xxx,
@@ -1451,6 +1451,9 @@ void fnRange(uint16_t R) {
   exponentLimit = R;
   if(exponentLimit < 99) {
     exponentLimit = 99;
+  }
+  else if(exponentLimit > 6144) {  // the largest exponent of a real34
+    exponentLimit = 6144;
   }
 }
 
