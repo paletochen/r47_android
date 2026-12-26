@@ -325,6 +325,11 @@ dist_dmcp5: dmcp5 $(DIST_TESTPGMS_DM)
 	zip -r $(DIST_DIR_DM)/resources/C47.map.zip build.dmcp5/src/c47-dmcp5/C47.map
 	cp res/dmcp5/install_C47_on_DM42n.txt $(DIST_DIR_DM)
 	cp res/PACKAGES.md $(DIST_DIR_DM)/PACKAGES.txt
+	cp res/combo/R47_combo.py $(DIST_DIR_DM)/
+	cp res/combo/DMCP5_flash_3.58.bin $(DIST_DIR_DM)/
+	cd $(DIST_DIR_DM) && python3 R47_combo.py $(VERSION) C47
+	rm $(DIST_DIR_DM)/R47_combo.py
+	rm $(DIST_DIR_DM)/DMCP5_flash_3.58.bin
 	zip -r c47-dmcp5.zip $(DIST_DIR_DM)
 	rm -rf $(DIST_DIR_DM)
 

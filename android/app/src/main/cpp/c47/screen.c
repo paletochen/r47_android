@@ -5350,7 +5350,12 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
             real34ToDisplayString(REGISTER_REAL34_DATA(regist), getRegisterTag(regist), tmpString, &numericFont, SCREEN_WIDTH - prefixWidth, NUMBER_OF_DISPLAY_DIGITS, LIMITEXP, FRONTSPACE, FULLIRFRAC);
           #endif // OPTION_UNIT_ALGEBRA
 
-          w = stringWidth(tmpString, &numericFont, false, true);
+          const font_t *font = &numericFont;
+          if(getRegisterDataType(regist) == dtReal34 && getRegisterAngularMode(regist) == amDMS) {
+            font = dmsToScreenLine(REGISTER_REAL34_DATA(regist), getRegisterTag(regist), tmpString, SCREEN_WIDTH - prefixWidth);
+          }
+
+          w = stringWidth(tmpString, font, false, true);
           lineWidth = w;
           if(prefixWidth > 0) {
             if(temporaryInformation == TI_INTEGRAL && regist == REGISTER_X) {
@@ -5360,7 +5365,7 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
               showString(prefix, &standardFont, indent, baseY - checkHPoffset + TEMPORARY_INFO_OFFSET, vmNormal, prefixPre, prefixPost);
             }
           }
-          showString(tmpString, &numericFont, (temporaryInformation == TI_VIEW_REGISTER && origRegist == REGISTER_T) ? prefixWidth : SCREEN_WIDTH - w, baseY - checkHPoffset, vmNormal, false, true);
+          showString(tmpString, font, (temporaryInformation == TI_VIEW_REGISTER && origRegist == REGISTER_T) ? prefixWidth : SCREEN_WIDTH - w, baseY - checkHPoffset + (font == &standardFont ? TEMPORARY_INFO_OFFSET : 0), vmNormal, false, true);
         }
 
 

@@ -2567,7 +2567,7 @@ RELEASE_END:
                 assignLeaveAlpha();
                 assignGetName2();
               }
-              else if(tam.alpha) {
+              else {
                 tamBuffer[0] = 0;
               }
             }

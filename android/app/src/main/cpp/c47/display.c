@@ -7,7 +7,15 @@
 #define isComplex true
 #define isReal    false
 static void real34ToDisplayString2(const real34_t *real34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t noFix, bool_t frontSpace, bool_t complex, irfracOption_t limitIrfrac);
-static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, rectToPolarCache_t *cache);
+
+typedef struct {
+  bool_t   valid;
+  real34_t value;
+} irfracMiss_t;                                                                    // the last value the IRFRAC search found no multiple for
+
+static bool_t irfracFound;                                                         // the last real34ToDisplayString2() call wrote an IRFRAC form
+
+static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, rectToPolarCache_t *cache, irfracMiss_t *miss);
 static void insertSepsIntoIntegerText(char *displayString);
 static int32_t appendRadixMark(char *displayString, int32_t charIndex);           // defined below, used before its definition by emitSciDigits
 
@@ -417,6 +425,9 @@ void real34ToDisplayString(const real34_t *real34, uint32_t tag, char *displaySt
     else {
       angle34ToDisplayString2(real34, tag, displayString, displayHasNDigits, limitExponent, frontSpace, limitIrfrac);
     }
+    if(!irfracFound) {
+      limitIrfrac = NOIRFRAC;                                     // the value stays the same when the digits are reduced, so the search is not repeated
+    }
 
     if(displayFormat == DF_ALL || displayFormat == DF_SF) {
       if(displayHasNDigits == 2) {
@@ -439,6 +450,26 @@ void real34ToDisplayString(const real34_t *real34, uint32_t tag, char *displaySt
     setSystemFlag(FLAG_ENGOVR);
   }
   engFixedActive = false;
+}
+
+
+/********************************************//**
+ * \brief Formats a D.MS angle for one screen line. The degrees lose digits until the line fits maxWidth in the standard font
+ *
+ * \param[in] real34 const real34_t* The angle in degrees
+ * \param[in] tag uint32_t Its tag, angular mode amDMS
+ * \param[out] displayString char* The text of the line
+ * \param[in] maxWidth int16_t Width of the line in pixels
+ * \return const font_t* numericFont where the text fits in it, otherwise standardFont
+ ***********************************************/
+const font_t *dmsToScreenLine(const real34_t *real34, uint32_t tag, char *displayString, int16_t maxWidth) {
+  int16_t digits = NUMBER_OF_DISPLAY_DIGITS;
+
+  do {
+    real34ToDisplayString(real34, tag, displayString, &standardFont, maxWidth, digits, LIMITEXP, FRONTSPACE, FULLIRFRAC);
+    digits--;
+  } while(digits >= 2 && stringWidth(displayString, &standardFont, true, true) > maxWidth);
+  return stringWidth(displayString, &numericFont, true, true) > maxWidth ? &standardFont : &numericFont;
 }
 
 
@@ -768,6 +799,7 @@ overRange:
 
   //printf(">>>## flag_proper %u\n",getSystemFlag(FLAG_PROPFR));
   //printReal34ToConsole(real34, "Irfrac: ","\n");
+  irfracFound = false;
   if(limitIrfrac != NOIRFRAC) {
     if(getSystemFlag(FLAG_IRFRAC) && IrFractionsCurrentStatus != CF_OFF && !real34CompareAbsLessThan(unscaled, const34_1e_24) && !real34IsAnInteger(unscaled)) {      // LIMITIRFRAC [Real Matrixes, Complex Matrixes] & LIGHTIRFRAC [Vectors] for USB/BAT/SIM; FULLIRFRAC [Real, Complex] : pure fractions
       const real_t *toleranceIrrational = const_1e_24;
@@ -807,6 +839,7 @@ overRange:
               sprintf(displayValueX + strlen(displayValueX), "E%" PRId32, tenExponent);
             }
             IrFractionsCurrentStatus = CF_NORMAL;
+            irfracFound = true;
             return;
           }
         }
@@ -1681,6 +1714,7 @@ fixCarriedPastLimit:
 
 void complex34ToDisplayString(const complex34_t *complex34, char *displayString, const font_t *font, int16_t maxWidth, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, irfracOption_t limitIrfrac, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep) {
   rectToPolarCache_t cache = { .valid = false };
+  irfracMiss_t miss[2] = {{ .valid = false }, { .valid = false }};
   uint8_t savedDisplayFormatDigits = displayFormatDigits;
   uint8_t saveddisplayFormat       = displayFormat;
 
@@ -1695,7 +1729,7 @@ void complex34ToDisplayString(const complex34_t *complex34, char *displayString,
     displayValueX[0] = 0;
   }
 
-  complex34ToDisplayString2(complex34, displayString, displayHasNDigits, limitExponent, frontSpace, tagAngle, tagPolar, expStep, limitIrfrac, &cache);
+  complex34ToDisplayString2(complex34, displayString, displayHasNDigits, limitExponent, frontSpace, tagAngle, tagPolar, expStep, limitIrfrac, &cache, miss);
   bool noFix = false;
   // bool overflown = false;
   int16_t overflow = stringWidth(displayString, font, true, true) - maxWidth;
@@ -1744,7 +1778,7 @@ void complex34ToDisplayString(const complex34_t *complex34, char *displayString,
       displayValueX[0] = 0;
     }
 
-    complex34ToDisplayString2(complex34, displayString, displayHasNDigits, limitExponent, frontSpace, tagAngle, tagPolar, expStep, limitIrfrac, &cache);
+    complex34ToDisplayString2(complex34, displayString, displayHasNDigits, limitExponent, frontSpace, tagAngle, tagPolar, expStep, limitIrfrac, &cache, miss);
     overflow = stringWidth(displayString, font, true, true) - maxWidth;
   }
   // if(overflown && overflow < -3 * digitWidth) {
@@ -1804,7 +1838,19 @@ void strPrepend(char*dest, char*prefix) {
   }
 #endif //PC_BUILD_TELLTALE
 
-static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, rectToPolarCache_t *cache) {
+// The IRFRAC search depends on the value alone, not on the digits shown: a repeated value without a match is formatted as a decimal directly.
+static irfracOption_t irfracLimitAfterMiss(const irfracMiss_t *miss, const real34_t *value, irfracOption_t limitIrfrac) {
+  return (miss->valid && memcmp(&miss->value, value, sizeof(real34_t)) == 0) ? NOIRFRAC : limitIrfrac;
+}
+
+
+static void irfracNoteMiss(irfracMiss_t *miss, const real34_t *value, irfracOption_t limitIrfrac) {
+  miss->valid = (limitIrfrac != NOIRFRAC && !irfracFound);
+  real34Copy(value, &miss->value);
+}
+
+
+static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, rectToPolarCache_t *cache, irfracMiss_t *miss) {
   int16_t imagOffset = 100;
   real34_t real34, imag34, absimag34;
   cplx_t z;
@@ -1847,7 +1893,8 @@ polarFormat:
     engFixedExp = (int32_t)expStep * 3;
   }
   engFixedActive = cplxExpOn && !real34IsSpecial(&real34) && !real34IsZero(&real34);
-  real34ToDisplayString2(&real34, displayString, displayHasNDigits, limitExponent, false, frontSpace, isComplex, limitIrfrac);
+  real34ToDisplayString2(&real34, displayString, displayHasNDigits, limitExponent, false, frontSpace, isComplex, irfracLimitAfterMiss(&miss[0], &real34, limitIrfrac));
+  irfracNoteMiss(&miss[0], &real34, limitIrfrac);
   engFixedActive = false;
   if(updateDisplayValueX) {
     if(tagPolar) {
@@ -1861,7 +1908,8 @@ polarFormat:
   const bool_t savedUpdateDisplayValueX = updateDisplayValueX;
   updateDisplayValueX = updateDisplayValueX && !tagPolar;              // the polar angle is written into displayValueX by angle34ToDisplayString2 below
   engFixedActive = cplxExpOn && !tagPolar && !real34IsSpecial(&imag34) && !real34IsZero(&imag34);   // the imaginary part is fixed in rectangular; the polar angle is exempt
-  real34ToDisplayString2(&imag34, displayString + imagOffset, displayHasNDigits, limitExponent, false, !FRONTSPACE, isComplex, limitIrfrac);
+  real34ToDisplayString2(&imag34, displayString + imagOffset, displayHasNDigits, limitExponent, false, !FRONTSPACE, isComplex, irfracLimitAfterMiss(&miss[1], &imag34, limitIrfrac));
+  irfracNoteMiss(&miss[1], &imag34, limitIrfrac);
   engFixedActive = false;
   updateDisplayValueX = savedUpdateDisplayValueX;
 
@@ -1888,7 +1936,7 @@ polarFormat:
   if(tagPolar) { // polar mode
     strcat(displayString, STD_SPACE_4_PER_EM STD_MEASURED_ANGLE STD_SPACE_4_PER_EM);
     uint16_t kk = stringByteLength(displayString);
-    angle34ToDisplayString2(&imag34, tagAngle == amNone ? currentAngularMode : tagAngle, displayString + kk, displayHasNDigits, limitExponent, false, limitIrfrac);
+    angle34ToDisplayString2(&imag34, tagAngle == amNone ? currentAngularMode : tagAngle, displayString + kk, displayHasNDigits, limitExponent, false, irfracLimitAfterMiss(&miss[1], &imag34, limitIrfrac));
     if(strncmp(displayString + kk, STD_ALMOST_EQUAL, 2) == 0) {          //if almost equal char in front of IM part, transfer it to the Left (Real) side
       displayString[kk] = STD_NOCHAR;    //0x01 is the new 'no char' character
       displayString[kk+1] = STD_NOCHAR;  //0x01 is the new 'no char' character
