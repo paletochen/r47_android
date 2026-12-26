@@ -203,9 +203,6 @@ class R47EndToEndJourneyTest {
         // Ensure device screen is awake, unlocked, and clear of cold-boot ANR/system overlays.
         device.wakeUp()
         runShell("wm dismiss-keyguard")
-        device.registerWatcher("system_anr_and_overlays") {
-            dismissSystemDialogsIfPresent()
-        }
         dismissSystemDialogsIfPresent()
     }
 
