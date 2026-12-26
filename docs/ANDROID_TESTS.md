@@ -130,3 +130,49 @@ Runs on a real KVM-accelerated Android 15 (API 35 `google_apis`, `x86_64`) emula
    }
    ```
 3. Run `./test_android.sh` to verify.
+
+### Adding an End-to-End Android UI Journey Test (`R47EndToEndJourneyTest.kt`):
+1. Open `android/app/src/androidTest/java/org/rpncalculators/r47/R47EndToEndJourneyTest.kt`.
+2. Add the next sequentially named `@Test` method (`test11_<descriptiveName>()`). The suite uses `@FixMethodOrder(MethodSorters.NAME_ASCENDING)` so `test01` always initializes the SAF Work Directory first, and enforces a 90-second `@Rule Timeout` per test (480-second total runner timeout in `tests/android/run_emulator_e2e.sh`).
+3. Follow the required API 35 / R47 runtime helpers already built into the suite:
+   - Always launch with `withMainActivity { activity -> waitForCoreReady(activity); ... }` instead of `ActivityScenario.onActivity()` (`NativeDisplayRefreshLoop` schedules a vsync `Choreographer.FrameCallback` and 500ms keypad refreshes that cause `waitForIdleSync()` to hang).
+   - Keep `Configurator.getInstance().waitForIdleTimeout = 0L` in `@Before setUp()` and use `waitForObject(...)` / `waitUntil(...)` for polling.
+   - Use `longPressLcdAndSelectMenuItem(activity, "...")` / `injectRealLongPress(x, y, 650L)` (2 `MotionEvent` IPC calls) rather than `UiDevice.swipe()`.
+   - Never register a `UiWatcher` (calling `findObject()` inside a watcher throws recursive `IllegalStateException`); rely on `dismissSystemDialogsIfPresent()`.
+   - Stage any shell-seeded files via `writeShellFile(path, content)` (`externalCacheDir` is readable by shell UID `2000`; app-private `cacheDir` is blocked by SELinux).
+   - Use `executeCommandAndWait(activity, "...")` for synchronous catalog commands and `triggerCommandAsync(activity, "...")` for SAF pickers (`SAVE`/`LOAD`/`READP`/`SNAP`) or long-running loops (`R/S`/`FACTORS`).
+4. Update **Part C** above with the new journey.
+5. Verify compilation and run:
+   ```bash
+   # Compile instrumentation APK locally (works without KVM/emulator)
+   ./build_android.sh
+   cd android && ./gradlew assembleDebugAndroidTest --no-daemon
+
+   # Run full E2E suite on a USB-connected Android device
+   cd android && ./gradlew connectedDebugAndroidTest
+
+   # Or run a single journey while iterating
+   cd android && ./gradlew connectedDebugAndroidTest \
+     -Pandroid.testInstrumentationRunnerArguments.class=org.rpncalculators.r47.R47EndToEndJourneyTest#test10_continuousScreenRefreshFactorsStressAndExit
+   ```
+
+---
+
+## 4. Viewing CI Emulator Test Reports & Video Recordings
+
+Every GitHub Actions **Android CI** run (`.github/workflows/android-ci.yml`) executes `android-emulator-tests` on a KVM-accelerated Android 15 (API 35) `x86_64` emulator via `tests/android/run_emulator_e2e.sh` and uploads an artifact named **`r47-android-emulator-report-<8-char-upstream-tag>`** (retained for 14 days, uploaded on both pass and fail).
+
+- **GitHub Web UI**: Open **Actions -> Android CI -> [select run] -> Artifacts** at the bottom of the run summary page and download `r47-android-emulator-report-<tag>`.
+- **Archive Contents**:
+  - `ci-artifacts/emulator-videos/r47_e2e_part1.mp4` (plus `part2.mp4` if the run exceeds 180 seconds) — H.264 screen recording of all UI journeys.
+  - `ci-artifacts/emulator-videos/logcat.txt` — full Android `logcat` capture from the emulator run.
+  - `android/app/build/reports/androidTests/connected/debug/index.html` — Gradle HTML test report with per-test results, timings, and stack traces.
+- **CLI Download & Lossless Video Stitching (`gh` + `ffmpeg`)**:
+  ```bash
+  gh run list -R paletochen/r47_android --workflow android-ci.yml -L 5
+  gh run download <RUN_ID> -R paletochen/r47_android -p 'r47-android-emulator-report-*' -D /tmp/r47_e2e_report
+  # If multiple 180s parts exist, stitch them cleanly:
+  ls -1 /tmp/r47_e2e_report/*/ci-artifacts/emulator-videos/r47_e2e_part*.mp4 \
+    | sort -V | sed "s/^/file '/;s/$/'/" > /tmp/r47_e2e_report/concat.txt
+  ffmpeg -y -f concat -safe 0 -i /tmp/r47_e2e_report/concat.txt -c copy /tmp/r47_e2e_<RUN_ID>.mp4
+  ```
