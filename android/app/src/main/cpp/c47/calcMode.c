@@ -76,7 +76,7 @@
 
 
 
-  void enterAsmModeIfMenuIsACatalog(int16_t id) {
+  void enterAsmModeIfMenuIsACatalog(int16_t id, bool_t keepNumberEntry) {
     switch(-id) {
       case MNU_FCNS: {
         catalog = CATALOG_FCNS;
@@ -189,7 +189,7 @@
     #endif // PC_BUILD
 
     if(catalog) {
-      if(calcMode == CM_NIM && !inNimUnitPart()) {
+      if(calcMode == CM_NIM && !inNimUnitPart() && !keepNumberEntry) {
         closeNim();
       }
       if(calcMode != CM_PEM || !getSystemFlag(FLAG_ALPHA)) {

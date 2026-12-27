@@ -2801,6 +2801,21 @@ int64_t stringToInt64(const char *str) {
       // Everything this branch does is keyed on the load mode, so such a section is neutralised by giving the branch a mode that matches neither LM_ALL
       // nor LM_PROGRAMS. The readLine() calls still run, so the parser stays aligned with the stream, and program memory keeps what it already had.
       const uint16_t programsLoadMode = (numberOfBlocks == 0) ? LM_SYSTEM_STATE : loadMode;
+      uint32_t blocksToAdd = 0;
+      if(programsLoadMode == LM_PROGRAMS) {
+        blocksToAdd = numberOfBlocks + 1;                                                            // + 1: the block the END below can need
+      }
+      else if(programsLoadMode == LM_ALL && numberOfBlocks > oldSizeInBlocks) {
+        blocksToAdd = numberOfBlocks - oldSizeInBlocks;
+      }
+      const uint8_t sizeError = programMemoryError(TO_BYTES(blocksToAdd));
+      if(sizeError != ERROR_NONE) {
+        lastErrorCode = sizeError;                                                                   // doLoad() displays it
+        for(uint32_t b=0; b<numberOfBlocks + 5u; b++) {                                              // the 5 position lines and the blocks
+          readLine(tmpString, TMP_STR_LENGTH);
+        }
+        return true;
+      }
       if(programsLoadMode == LM_ALL) {
         resizeProgramMemory(numberOfBlocks);
       }
@@ -2841,7 +2856,7 @@ int64_t stringToInt64(const char *str) {
 
       if(firstFreeProgramByte + freeProgramBytes != beginOfProgramMemory + TO_BYTES(numberOfBlocks) - 2) {
         uint32_t diff = TO_BYTES(RAM_SIZE_IN_BLOCKS_NEW_HW - RAM_SIZE_IN_BLOCKS_OLD_HW);
-        #if defined(DMCP_BUILD) && defined(OLD_HW)
+        #if (defined(DMCP_BUILD) && defined(OLD_HW)) || defined(SIM_DM42_RAM)
           if((firstFreeProgramByte + freeProgramBytes - diff == beginOfProgramMemory + TO_BYTES(numberOfBlocks) - 2)) {
             currentStep -= diff;
             firstFreeProgramByte -= diff;
@@ -2851,7 +2866,7 @@ int64_t stringToInt64(const char *str) {
             currentStep += diff;
             firstFreeProgramByte += diff;
           }
-        #endif // DMCP_BUILD && OLD_HW
+        #endif // (DMCP_BUILD && OLD_HW) || SIM_DM42_RAM
       }
 
       if(programsLoadMode == LM_PROGRAMS) { // .END. to END
@@ -2887,7 +2902,7 @@ int64_t stringToInt64(const char *str) {
         }
       #endif // LOADDEBUG
 
-      for(i=0; i<numberOfBlocks; i++) {
+      for(uint32_t b=0; b<numberOfBlocks; b++) {                                  // uint32_t: an int16_t index never reaches a count above 32767
 
         #if defined(LOADDEBUG)
           printf(".");
@@ -2897,11 +2912,11 @@ int64_t stringToInt64(const char *str) {
         // No end-of-file break here, on purpose: this loop writes into memory resizeProgramMemory() sized from the same count, and stopping short would leave
         // the tail of program memory holding whatever the resize left. The empty reads past end of file zero it instead, which is the safer of the two.
         if(programsLoadMode == LM_ALL) {
-          *(((uint32_t *)(beginOfProgramMemory)) + i) = toUint32(tmpString);
+          *(((uint32_t *)(beginOfProgramMemory)) + b) = toUint32(tmpString);
         }
         else if(programsLoadMode == LM_PROGRAMS) {
           uint32_t tmpBlock = toUint32(tmpString);
-          xcopy(oldFirstFreeProgramByte + TO_BYTES(i), (uint8_t *)(&tmpBlock), 4);
+          xcopy(oldFirstFreeProgramByte + TO_BYTES(b), (uint8_t *)(&tmpBlock), 4);
         }
       }
 
@@ -3458,6 +3473,7 @@ void doLoad(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d, uint16_t load
   ioFilePath_t path;
   int ret;
   bool_t ramFull = false;
+  bool_t repackRam = false;
   #if defined(LOADDEBUG)
     char yy[1000];
     sprintf(yy, "%d", loadMode);
@@ -3579,6 +3595,10 @@ void doLoad(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d, uint16_t load
     // reaches: every further call then reads an empty section name, matches nothing and returns true. Loop on ioEof() as well, as doLoadDataFile() does.
     while(!ioEof() && restoreOneSection(loadMode, s, n, d, allowUserKeys)) {
       ramFull = ramFull || (lastErrorCode == ERROR_RAM_FULL);                    // an entry that did not fit is skipped, and NAMED_VARIABLES clears lastErrorCode
+      repackRam = repackRam || (lastErrorCode == ERROR_REPACK_RAM);
+      if((ramFull || repackRam) && loadMode == LM_PROGRAMS) {                    // the programs did not fit: the equations in memory are not replaced
+        break;
+      }
     }
 
     if(loadedVersion < 10000028) {                                              // menu items renumbered into one block: move the stored menu links. Incl. LOADR and LOADV which restore a Conf register
@@ -3610,7 +3630,10 @@ void doLoad(uint16_t loadMode, uint16_t s, uint16_t n, uint16_t d, uint16_t load
 
   lastErrorCode = ERROR_NONE;
   previousErrorCode = lastErrorCode;
-  if(ramFull) {
+  if(repackRam) {
+    displayCalcErrorMessage(ERROR_REPACK_RAM, ERR_REGISTER_LINE);
+  }
+  else if(ramFull) {
     displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
   }
   else if(shortIntegerRefused) {

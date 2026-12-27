@@ -2825,7 +2825,7 @@
 #define ITM_M_ALL                   2730
 #define ITM_PL_2L                   2731
 #define ITM_PGMPLT                  2732
-#define ITM_2733                    2733 // General items / any items spare
+#define ITM_CSOLVE                  2733
 #define ITM_PLTf                    2734
 #define ITM_IMPLOT                  2735
 #define ITM_2736                    2736 // General items / any items spare
@@ -3278,9 +3278,9 @@
 #define MNU_KEYSETS                 3155 // KEYSETS submenu, reuses the ITM_3155 Menus spare
 #define MNU_DRM                     3156
 #define MNU_RNDMODES                3157
-#define ITM_3158                    3158 // General items / any items spare (reserved: Menus)
-#define ITM_3159                    3159 // General items / any items spare (reserved: Menus)
-#define ITM_3160                    3160 // General items / any items spare (reserved: Menus)
+#define MNU_CONVTIME                3158
+#define MNU_CONVFORCE               3159
+#define MNU_CONVPRESS               3160
 #define ITM_3161                    3161 // General items / any items spare (reserved: Menus)
 #define ITM_3162                    3162 // General items / any items spare (reserved: Menus)
 #define ITM_3163                    3163 // General items / any items spare (reserved: Menus)

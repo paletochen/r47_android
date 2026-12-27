@@ -1,0 +1,12 @@
+LBL 'NOMV'
+  1 +
+  RTN
+LBL 'DEEP'
+  1 STO+ 05
+  XEQ 'DEEP'
+  RTN
+LBL 'DEEPL'
+  1 STO+ 05
+  LocR 01
+  XEQ 'DEEPL'
+  RTN

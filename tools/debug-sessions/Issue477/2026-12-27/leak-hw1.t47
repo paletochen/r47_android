@@ -1,0 +1,11 @@
+cf 99
+cf 98
+nim 0; nim 10000; nim 1; xeq i∑⒩ EEE
+puts "control, no leak: X=[reg X] expect 333383335000"; stdout flush
+sf 99
+for {set i 1} {$i < 41} {incr i} {
+  nim 1; nim 1000; nim 1; xeq i∑⒩ EEE
+  puts "leak on, block $i of 1000: X=[reg X] expect 333833500"; stdout flush
+}
+cf 99
+puts "END: no stop in 40000 iterations"; stdout flush

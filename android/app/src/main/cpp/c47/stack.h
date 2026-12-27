@@ -132,6 +132,11 @@ void fnClearStack  (uint16_t unusedButMandatoryParameter);
 
 void fnUndo        (uint16_t unusedButMandatoryParameter);
 void saveForUndo   (void);
+
+typedef struct undoImage undoImage_t;
+undoImage_t *keepUndoImage(void);
+void restoreUndoImage(undoImage_t *image);
+bool_t undoImageInUse(void);
 void undo          (void);
 void fillStackWithReal0(void);
 

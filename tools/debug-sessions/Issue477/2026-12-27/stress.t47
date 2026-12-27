@@ -1,0 +1,15 @@
+readp build.sim.debug/477/eee.p47
+reg 01 -1
+nim 0; nim 30000; nim 1; xeq i∑⒩ EEE
+puts "A sum n^2, 0..30000 = [reg X]"
+reg 01 1
+nim 1; nim 400; nim 1; xeq i∏⒩ CTL
+nim 400; x!; xeq -
+puts "B prod 1..400 - 400! = [reg X]  expect 0"
+reg 01 2
+nim 2; nim 1600; yˣ; sto 02
+nim 1; xeq -; sto 03
+xⅢ; rcl 03; ÷; rcl 03; xeq -
+puts "C (2^1600-1)^2 / (2^1600-1) - (2^1600-1) = [reg X]  expect 0"
+reg 01 3
+puts "marker R01 = [reg 01]  (3 = every case returned)"

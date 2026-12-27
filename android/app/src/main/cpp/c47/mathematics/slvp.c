@@ -249,9 +249,12 @@ void fnSlvp(uint16_t unusedButMandatoryParameter) {
             else if(pureImaginaryPair && !realIsZero(im)) {
               realSetZero(re);
             }
-            else if(realContent && finiteCoefs && d > 3) {               // the QR iteration stops at a diagonal change of 1E-37: a real part 36 orders below the
-              if(!realIsZero(im) && realGetExponent(re) < realGetExponent(im) - 36) { // imaginary part is residue of the iteration, not a feature of the root
+            else if(realContent && finiteCoefs && d > 3) {               // the QR iteration stops at a diagonal change of 1E-37: a part 36 orders below the
+              if(!realIsZero(im) && realGetExponent(re) < realGetExponent(im) - 36) { // other part is residue of the iteration, not a feature of the root
                 realSetZero(re);
+              }
+              else if(!realIsZero(re) && realGetExponent(im) < realGetExponent(re) - 36) {
+                realSetZero(im);
               }
             }
           }

@@ -3371,9 +3371,15 @@ RELEASE_END:
 
 
 
+// True while a program runs in a mode an engine sets: CM_GRAPH and CM_PLOT_STAT under a plot, CM_NO_UNDO under the complex solver. Its steps work as in CM_NORMAL.
+static bool_t _programRunsInEngineMode(void) {
+  return (GRAPHMODE || calcMode == CM_NO_UNDO) && programRunStop == PGM_RUNNING;
+}
+
+
 void fnKeyEnter(uint16_t unusedButMandatoryParameter) {
     uint8_t effectiveCalcMode = calcMode;
-    if(GRAPHMODE && programRunStop == PGM_RUNNING) {   // a program running under CM_GRAPH or CM_PLOT_STAT (e.g. plot(int) integrand, programmed HPLOT) needs normal ENTER dup, not the empty interactive-graph case
+    if(_programRunsInEngineMode()) {   // a program running under CM_GRAPH or CM_PLOT_STAT (e.g. plot(int) integrand, programmed HPLOT) needs normal ENTER dup, not the empty interactive-graph case
       effectiveCalcMode = CM_NORMAL;
     }
     if(effectiveCalcMode != CM_NORMAL) {     // in CM_NORMAL the softmenu isn't touched
@@ -4079,7 +4085,7 @@ void fnKeyCC(uint16_t complex_Type) {    //JM Using 'unusedButMandatoryParameter
       addItemToNimBuffer(ITM_EXIT1);
     }    //JM Allow COMPLEX to be used from NIM
 
-    if(calcMode == CM_NORMAL || (GRAPHMODE && programRunStop == PGM_RUNNING) || ((calcMode == CM_NIM) && (complex_Type == KEY_COMPLEX))) {      //JM
+    if(calcMode == CM_NORMAL || _programRunsInEngineMode() || ((calcMode == CM_NIM) && (complex_Type == KEY_COMPLEX))) {      //JM
 
       uint8_t sdataTypeX = getRegisterDataType(REGISTER_X);
       uint8_t sdataAtagX = getRegisterAngularMode(REGISTER_X);

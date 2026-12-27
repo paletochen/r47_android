@@ -19,6 +19,10 @@ void fnClearStack(uint16_t unusedButMandatoryParameter) {
 
 
 void liftStack(void) {
+  if(!isMemoryBlockAvailable(REAL34_SIZE_IN_BLOCKS, 1, 0.0f)) {
+    displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+    return;
+  }
   if(getSystemFlag(FLAG_ASLIFT)) {
     if(currentInputVariable != INVALID_VARIABLE) {
       currentInputVariable |= 0x8000;
@@ -235,11 +239,70 @@ void fnGetStackSize(uint16_t unusedButMandatoryParameter) {
 
 
 
+#if (MAX_ENGINE_NESTING_DEPTH > 1)
+// The undo image of an engine, kept while an engine inside its function takes an image too.
+struct undoImage {
+  snap_t   stack[NUMBER_OF_SAVED_STACK_REGISTERS];
+  uint64_t systemFlags0;
+  uint64_t systemFlags1;
+  real_t  *statisticalSums;
+  uint16_t lrSelection;
+  uint16_t lrChosen;
+};
+
+
+
+// Returns NULL where no engine has an image, and where the memory is not sufficient.
+undoImage_t *keepUndoImage(void) {
+  undoImage_t *image = undoImageInUse() ? allocC47Blocks(TO_BLOCKS(sizeof(undoImage_t))) : NULL;
+  if(image != NULL) {
+    for(uint16_t i = 0; i < NUMBER_OF_SAVED_STACK_REGISTERS; i++) {
+      saveRegisterSnapshot(FIRST_SAVED_STACK_REGISTER + i, &image->stack[i]);
+    }
+    image->systemFlags0 = savedSystemFlags0;
+    image->systemFlags1 = savedSystemFlags1;
+    image->statisticalSums = savedStatisticalSumsPointer;
+    image->lrSelection = lrSelectionUndo;
+    image->lrChosen = lrChosenUndo;
+    savedStatisticalSumsPointer = NULL;
+    thereIsSomethingToUndo = false;
+  }
+  return image;
+}
+
+
+
+void restoreUndoImage(undoImage_t *image) {
+  if(image != NULL) {
+    for(uint16_t i = 0; i < NUMBER_OF_SAVED_STACK_REGISTERS; i++) {
+      restoreRegisterSnapshot(FIRST_SAVED_STACK_REGISTER + i, &image->stack[i]);
+    }
+    freeC47Blocks(savedStatisticalSumsPointer, NUMBER_OF_STATISTICAL_SUMS * REAL_SIZE_IN_BLOCKS(75));
+    savedSystemFlags0 = image->systemFlags0;
+    savedSystemFlags1 = image->systemFlags1;
+    savedStatisticalSumsPointer = image->statisticalSums;
+    lrSelectionUndo = image->lrSelection;
+    lrChosenUndo = image->lrChosen;
+    thereIsSomethingToUndo = true;
+    freeC47Blocks(image, TO_BLOCKS(sizeof(undoImage_t)));
+  }
+}
+#endif // (MAX_ENGINE_NESTING_DEPTH > 1)
+
+
+
+// True while an engine runs and has an undo image. A step of its function takes no image then.
+bool_t undoImageInUse(void) {
+  return thereIsSomethingToUndo && engineNestingDepth != 0;
+}
+
+
+
 void saveForUndo(void) {
                                 #if defined(DEBUGUNDO)
                                   print_caller(NULL);
                                 #endif
-  if(((calcMode == CM_NIM || calcMode == CM_AIM || calcMode == CM_MIM) && thereIsSomethingToUndo) || calcMode == CM_NO_UNDO) {
+  if(((calcMode == CM_NIM || calcMode == CM_AIM || calcMode == CM_MIM) && thereIsSomethingToUndo) || undoImageInUse()) {
     #if defined(DEBUGUNDO)
       if(thereIsSomethingToUndo) {
         printf(">>> saveForUndo; calcMode = %i, nothing stored as there is something to undo\n", calcMode);

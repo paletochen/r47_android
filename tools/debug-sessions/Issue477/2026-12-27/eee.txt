@@ -1,0 +1,5 @@
+LBL 'EEE'
+  𝑥²
+RTN
+LBL 'CTL'
+RTN

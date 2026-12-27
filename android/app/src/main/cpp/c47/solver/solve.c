@@ -34,22 +34,77 @@
 
 
 
+// Stops the engines already running and records that a refusal is the reason. Returns true, the answer of engineNestingRefused.
+static bool_t refuseEngineNesting(void) {
+  programRunStop = PGM_WAITING;
+  lastErrorCode = ERROR_SOLVER_ABORT;
+  engineNestingWasRefused = true;
+  return true;
+}
+
+
 // True when a further PLOT, INT or SOLVE may not start. INT and SOLVE nest to MAX_ENGINE_NESTING_DEPTH. PLOT runs only as the outermost engine, because the draw
 // matrix DrwMX, its register regStatsXY and the screen are single, and where PLOT_NESTING_ALLOWED is 0 nothing at all runs inside a plot. Each engine calls this at
 // its entry, ahead of that engine's own saveForUndo: the undo buffer is one global, and an engine refused after saving over it leaves the engine one level out
 // restoring an image that no longer matches its registers. PGM_WAITING carries the stop across the unwind and engineNestingWasRefused carries the reason, both of
-// them durable where lastErrorCode is not: FLAG_IGN1ER wipes it, so an error raised here never reaches the engine that reports the abort. The standing undo image
-// is disarmed because adjustResult replays that image on any error code.
+// them durable where lastErrorCode is not: FLAG_IGN1ER wipes it, so an error raised here never reaches the engine that reports the abort. The engines end as
+// after R/S, and reallyRunFunction displays "Nesting too deep" when the outermost one has ended.
 bool_t engineNestingRefused(bool_t isPlot) {
   if(isPlot ? (engineNestingDepth == 0)
             : (engineNestingDepth < MAX_ENGINE_NESTING_DEPTH && (PLOT_NESTING_ALLOWED || plotEngineActive == 0))) {
     engineNestingWasRefused = false;
     return false;
   }
-  programRunStop = PGM_WAITING;
-  thereIsSomethingToUndo = false;
-  engineNestingWasRefused = true;
-  return true;
+  return refuseEngineNesting();
+}
+
+
+// Counts a solver in: one engine level, one solver level, and FLAG_SOLVING in place of FLAG_INTING. Returns FLAG_INTING as it was, which leaveSolver takes.
+bool_t enterSolver(void) {
+  #if (MAX_ENGINE_NESTING_DEPTH > 1)
+    const bool_t wasInting = getSystemFlag(FLAG_INTING);
+  #else // (MAX_ENGINE_NESTING_DEPTH <= 1)
+    const bool_t wasInting = false;   // no solver runs inside an integral
+  #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
+  ++engineNestingDepth;
+  ++currentSolverNestingDepth;
+  setSystemFlag(FLAG_SOLVING);
+  clearSystemFlag(FLAG_INTING);
+  return wasInting;
+}
+
+
+// Counts the solver level out and gives the engine flags back to the engine one level out.
+static void _leaveSolverLevel(bool_t wasInting) {
+  if((--currentSolverNestingDepth) == 0) {
+    clearSystemFlag(FLAG_SOLVING);
+  }
+  #if (MAX_ENGINE_NESTING_DEPTH > 1)
+  else if(wasInting) {
+    clearSystemFlag(FLAG_SOLVING);
+    setSystemFlag(FLAG_INTING);
+  }
+  #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
+}
+
+
+void leaveSolver(bool_t wasInting) {
+  --engineNestingDepth;
+  _leaveSolverLevel(wasInting);
+}
+
+
+// Runs the program currentSolverProgram names for one sample. The program, the variable and the status are put back after it, because an engine inside that program
+// sets all three. A TVM key sets the variable and the status without an engine, so they are saved where only one engine can run as well.
+void execSolverProgram(void) {
+  const uint16_t savedCurrentSolverProgram = currentSolverProgram;
+  const uint16_t savedCurrentSolverVariable = currentSolverVariable;
+  const uint16_t savedCurrentSolverStatus = currentSolverStatus;
+  dynamicMenuItem = -1;
+  execProgram(currentSolverProgram + FIRST_LABEL);
+  currentSolverProgram = savedCurrentSolverProgram;
+  currentSolverVariable = savedCurrentSolverVariable;
+  currentSolverStatus = savedCurrentSolverStatus;
 }
 
 
@@ -106,24 +161,31 @@ static bool_t _formulaVariablesReadable(uint16_t labelOrVariable) {
   return true;
 }
 
-void fnSolve(uint16_t labelOrVariable) {
+// Takes the operand of SOLVE, PLT f and CSOLVE. A label, or a stack register that contains one, selects the program, and menuStatus opens the MVAR menu of that program.
+// Returns true for a variable, which the caller executes with the program selected before, or with the formula. Any other operand is an error.
+bool_t solverOperandIsVariable(uint16_t labelOrVariable, uint16_t menuStatus) {
   if((FIRST_UC_LOCAL_LABEL <= labelOrVariable && labelOrVariable <= LAST_LOCAL_LABEL) || (FIRST_LABEL <= labelOrVariable && labelOrVariable <= LAST_LABEL) || (REGISTER_X <= labelOrVariable && labelOrVariable <= REGISTER_T)) {
-    // Interactive mode
     fnPgmSlv(labelOrVariable);
     if(lastErrorCode == ERROR_NONE) {
-      currentSolverStatus = SOLVER_STATUS_INTERACTIVE;
+      currentSolverStatus = menuStatus;
     }
-    adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
+    return false;
   }
-  else if(!(currentSolverStatus & SOLVER_STATUS_USES_FORMULA) && (FIRST_NAMED_VARIABLE <= labelOrVariable && labelOrVariable <= LAST_NAMED_VARIABLE) && currentSolverProgram >= numberOfLabels) {
-    displayCalcErrorMessage(ERROR_NO_PROGRAM_SPECIFIED, ERR_REGISTER_LINE);
-    #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-      sprintf(errorMessage, "label %u not found", labelOrVariable);
-      moreInfoOnError("In function fnSolve:", errorMessage, NULL, NULL);
-    #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
-    adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
+  const bool_t isVariable = FIRST_NAMED_VARIABLE <= labelOrVariable && labelOrVariable <= LAST_NAMED_VARIABLE;
+  if(isVariable && ((currentSolverStatus & SOLVER_STATUS_USES_FORMULA) || currentSolverProgram < numberOfLabels)) {
+    return true;
   }
-  else if(FIRST_NAMED_VARIABLE <= labelOrVariable && labelOrVariable <= LAST_NAMED_VARIABLE) {
+  displayCalcErrorMessage(isVariable ? ERROR_NO_PROGRAM_SPECIFIED : ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+  #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+    sprintf(errorMessage, isVariable ? "no program for variable %u" : "unexpected parameter %u", labelOrVariable);
+    moreInfoOnError("In function solverOperandIsVariable:", errorMessage, NULL, NULL);
+  #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+  return false;
+}
+
+
+void fnSolve(uint16_t labelOrVariable) {
+  if(solverOperandIsVariable(labelOrVariable, SOLVER_STATUS_INTERACTIVE)) {
     // Execute
     real34_t z, y, x;
     real_t tmp;
@@ -139,12 +201,18 @@ void fnSolve(uint16_t labelOrVariable) {
     if(getRegisterAsReal34Quiet(REGISTER_Y, &y) && getRegisterAsReal34Quiet(REGISTER_X, &x)) {
       fnDrop(NOPARAM);
       fnDrop(NOPARAM);
+      #if (MAX_ENGINE_NESTING_DEPTH > 1)
+        undoImage_t *outerImage = keepUndoImage();
+      #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
       saveForUndo(); //repeat after dropping the input parameters
       currentSolverVariable = labelOrVariable;
       screenUpdatingMode &= ~SCRUPD_MANUAL_MENU;
       refreshScreen(0);
       resultCode = solver(labelOrVariable, &y, &x, &z, &y, &x);
       const uint8_t evaluationErrorCode = lastErrorCode;   // a syntax error in the formula fails the first evaluation and is reported as itself
+      if(engineNestingWasRefused) {
+        resultCode = SOLVER_RESULT_ABORTED;
+      }
 
       fnUndo(0);
       liftStack();
@@ -203,8 +271,9 @@ void fnSolve(uint16_t labelOrVariable) {
         }
       }
       adjustResult(REGISTER_X, false, false, REGISTER_X, REGISTER_Y, -1);
-
-
+      #if (MAX_ENGINE_NESTING_DEPTH > 1)
+        restoreUndoImage(outerImage);
+      #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
     }
     else {
       displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
@@ -216,11 +285,6 @@ void fnSolve(uint16_t labelOrVariable) {
     }
   }
   else {
-    displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
-    #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-      sprintf(errorMessage, "unexpected parameter %u", labelOrVariable);
-      moreInfoOnError("In function fnSolve:", errorMessage, NULL, NULL);
-    #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
     adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
   }
 }
@@ -229,22 +293,7 @@ void fnSolve(uint16_t labelOrVariable) {
 // ====== === temporarily / permanently use the SOLVE's "currentSolverVariable" for plotting
 
 void fnMvarPlot(uint16_t labelOrVariable) {
-  if((FIRST_UC_LOCAL_LABEL <= labelOrVariable && labelOrVariable <= LAST_LOCAL_LABEL) || (FIRST_LABEL <= labelOrVariable && labelOrVariable <= LAST_LABEL) || (REGISTER_X <= labelOrVariable && labelOrVariable <= REGISTER_T)) {
-    // Interactive mode
-    fnPgmSlv(labelOrVariable);
-    if(lastErrorCode == ERROR_NONE) {
-      currentSolverStatus = SOLVER_STATUS_INTERACTIVE | SOLVER_STATUS_RPN_GRAPHER;      //Full assignment, clearing not needed: currentSolverStatus &= ~SOLVER_STATUS_EQUATION_GRAPHER;
-    }
-  }
-  else if(!(currentSolverStatus & SOLVER_STATUS_USES_FORMULA) && (FIRST_NAMED_VARIABLE <= labelOrVariable && labelOrVariable <= LAST_NAMED_VARIABLE) && currentSolverProgram >= numberOfLabels) {
-    displayCalcErrorMessage(ERROR_NO_PROGRAM_SPECIFIED, ERR_REGISTER_LINE);
-    #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-      sprintf(errorMessage, "label %u not found", labelOrVariable);
-      moreInfoOnError("In function fnMvarPlot:", errorMessage, NULL, NULL);
-    #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
-    adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
-  }
-  else if(FIRST_NAMED_VARIABLE <= labelOrVariable && labelOrVariable <= LAST_NAMED_VARIABLE) {
+  if(solverOperandIsVariable(labelOrVariable, SOLVER_STATUS_INTERACTIVE | SOLVER_STATUS_RPN_GRAPHER)) {
     // Execute
     real34_t xl, xh;
     if(engineNestingRefused(true)) {
@@ -277,12 +326,7 @@ void fnMvarPlot(uint16_t labelOrVariable) {
       adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
     }
   }
-  else {
-    displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
-    #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-      sprintf(errorMessage, "unexpected parameter %u", labelOrVariable);
-      moreInfoOnError("In function fnMvarPlot:", errorMessage, NULL, NULL);
-    #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+  else if(lastErrorCode != ERROR_NONE) {
     adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
   }
 }
@@ -352,7 +396,7 @@ void fnSolveVar(uint16_t unusedButMandatoryParameter) {
       if(currentSolverStatus & SOLVER_STATUS_RPN_GRAPHER) {
         reallyRunFunction(ITM_PLTf, regist);
       } else {
-        reallyRunFunction(ITM_SOLVE, regist);
+        reallyRunFunction(currentSolverStatus & SOLVER_STATUS_COMPLEX ? ITM_CSOLVE : ITM_SOLVE, regist);
       }
     }
     else {
@@ -381,15 +425,7 @@ static void _executeSolver(calcRegister_t variable, const real34_t *val, real34_
     parseEquation(currentFormula, EQUATION_PARSER_XEQ, tmpString, tmpString + AIM_BUFFER_LENGTH);
   }
   else {
-    // also stack the variable + control flags so a nested SOLVE cannot leak into the outer point (enables PLOT(SOLVE), SOLVE(SOLVE))
-    uint16_t savedCurrentSolverProgram = currentSolverProgram;
-    uint16_t savedCurrentSolverVariable = currentSolverVariable;
-    uint16_t savedCurrentSolverStatus = currentSolverStatus;
-    dynamicMenuItem = -1;
-    execProgram(currentSolverProgram + FIRST_LABEL);
-    currentSolverProgram = savedCurrentSolverProgram;
-    currentSolverVariable = savedCurrentSolverVariable;
-    currentSolverStatus = savedCurrentSolverStatus;
+    execSolverProgram();   // a nested SOLVE cannot leak into the outer point (enables PLOT(SOLVE), SOLVE(SOLVE))
   }
   setRoundingMode(engineRoundingMode);  // a mode the function sets does not reach the engine
   if(lastErrorCode == ERROR_OVERFLOW_PLUS_INF) {
@@ -549,6 +585,7 @@ void _executeSolverReal(calcRegister_t variable, const real_t *val, real_t *res,
   REAL(bracketWidth,      75) \
   REAL(resXr,             75) \
   REAL(resZr,             75) \
+  REAL(poleLimit,         75) \
   SOLVER_WORK_TVM(REAL, VALUE, ARRAY)
 
 // cp/a and pp/a solves run the inward seed scan below when both seeds take the same sign, so Brent gets a bracket instead of marching the top end onto the asymptote;
@@ -596,12 +633,13 @@ int solver(calcRegister_t variable, const real34_t *y, const real34_t *x, real34
     bool_t extendRange = false;
     bool_t originallyLevel = false;
     bool_t extremum = false;
-    bool_t was_inting = getSystemFlag(FLAG_INTING);
+    bool_t was_inting;
     int loop = 0;
     int32_t tolExponent;
     int16_t getOutOfLevel = 17;
     bool_t fbIsAlmostZero = false;
     bool_t zeroSampled = false;
+    int32_t halvings = 0;
     if(currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION) {
       tolExponent = -((significantDigits == 0 || significantDigits == 34) ? solverTvmTol : significantDigits);
 
@@ -631,10 +669,7 @@ int solver(calcRegister_t variable, const real34_t *y, const real34_t *x, real34
       result = SOLVER_RESULT_ABORTED;
       goto freeWork;
     }
-    ++engineNestingDepth;
-    ++currentSolverNestingDepth;
-    setSystemFlag(FLAG_SOLVING);
-    clearSystemFlag(FLAG_INTING);
+    was_inting = enterSolver();
 
     real34ToReal(y, aa);
     real34ToReal(y, bb1);
@@ -706,6 +741,10 @@ retryLevel:
     if(lastErrorCode != ERROR_NONE) {
       result = SOLVER_RESULT_BAD_GUESS;
     }
+
+    // a function value of a million times the larger one of the two guesses is not the value at a root
+    realCopyAbs(realCompareAbsLessThan(fbb, fbb1) ? fbb1 : fbb, poleLimit);
+    poleLimit->exponent += 6;
 
     if(realIsSpecial(fbb) || realIsSpecial(fbb1)) {
       result = SOLVER_RESULT_BAD_GUESS;
@@ -901,14 +940,7 @@ retryLevel:
       realToReal34(fbb, resZ);
       realToReal34(bb1, resY);
       realToReal34(bb, resX);
-      --engineNestingDepth;
-      if((--currentSolverNestingDepth) == 0) {
-        clearSystemFlag(FLAG_SOLVING);
-      }
-      else if(was_inting) {
-        clearSystemFlag(FLAG_SOLVING);
-        setSystemFlag(FLAG_INTING);
-      }
+      leaveSolver(was_inting);
       goto freeWork;
     }
 
@@ -933,14 +965,7 @@ retryLevel:
     }
 
     if(realIsZero(faa) || realIsZero(fbb)) { // already is a root?
-      --engineNestingDepth;
-      if((--currentSolverNestingDepth) == 0) {
-        clearSystemFlag(FLAG_SOLVING);
-      }
-      else if(was_inting) {
-        clearSystemFlag(FLAG_SOLVING);
-        setSystemFlag(FLAG_INTING);
-      }
+      leaveSolver(was_inting);
       real34SetZero(resZ);
       real34SetZero(resY);
       realToReal34(realIsZero(faa) ? aa : bb, resX);
@@ -956,14 +981,7 @@ retryLevel:
 
 
     if((variable == RESERVED_VARIABLE_CPERONA || variable == RESERVED_VARIABLE_PPERONA) && !scanBracketed) {   // the bracket search found no sign change within its sample budget: no root, so return without running the iteration
-      --engineNestingDepth;
-      if((--currentSolverNestingDepth) == 0) {
-        clearSystemFlag(FLAG_SOLVING);
-      }
-      else if(was_inting) {
-        clearSystemFlag(FLAG_SOLVING);
-        setSystemFlag(FLAG_INTING);
-      }
+      leaveSolver(was_inting);
       realToReal34(fbb, resZ);
       realToReal34(bb1, resY);
       realToReal34(bb, resX);
@@ -1167,7 +1185,7 @@ retryLevel:
       {
         if(extendRange) {
           realSubtract(bb, aa, tmp, &ctxtSolver);
-          realMultiply(tmp, const_2, tmp, &ctxtSolver);
+          realMultiply(tmp, originallyLevel && loop > 100 && !(currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION) && !graphAccActive ? const_1e32 : const_2, tmp, &ctxtSolver);
           realAdd(bb, tmp, ss, &ctxtSolver);  // Use ss instead of b
           bp1 = ss;
         }
@@ -1187,6 +1205,16 @@ retryLevel:
 
       // calculation
       _executeSolverReal(variable, bp1, fbp1, NULL);
+
+      // An extended point outside the domain of the function comes back towards bb by half the distance until the function has a value there: LN(X) from 2 and 3 extends to 0.
+      while(extendRange && realIsSpecial(fbp1) && !realIsSpecial(bp1) && halvings < 60 && lastErrorCode != ERROR_SOLVER_ABORT && programRunStop != PGM_WAITING
+            && !(currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION) && !graphAccActive) {
+        halvings++;
+        lastErrorCode = ERROR_NONE;
+        realAdd(bb, bp1, bp1, &ctxtSolver);
+        realMultiply(bp1, const_1on2, bp1, &ctxtSolver);
+        _executeSolverReal(variable, bp1, fbp1, NULL);
+      }
 
       #if defined(OPTION_TVM_NEWTON)
       // Newton convergence check and divergence detection
@@ -1474,6 +1502,10 @@ retryLevel:
           break;
         #endif // OPTION_TVM_NEWTON
       }
+      if(originallyLevel && !(currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION) && !graphAccActive && !realIsSpecial(bb) && realGetExponent(bb) > 6100) {
+        result = SOLVER_RESULT_CONSTANT;                         // one value from the guesses to the end of the range of real34
+        break;
+      }
       if(loop > (currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION ? 2000 : 10000)) {
         result = SOLVER_RESULT_OTHER_FAILURE;
         break;
@@ -1517,13 +1549,7 @@ solver_final_print:;
       result = SOLVER_RESULT_EXTREMUM;
     }
 
-    if((--currentSolverNestingDepth) == 0) {
-      clearSystemFlag(FLAG_SOLVING);
-    }
-    else if(was_inting) {
-      clearSystemFlag(FLAG_SOLVING);
-      setSystemFlag(FLAG_INTING);
-    }
+    _leaveSolverLevel(was_inting);
 
     if(fbIsAlmostZero) {  //    if(real34IsZero(&fb)) {
       result = SOLVER_RESULT_NORMAL;
@@ -1569,6 +1595,11 @@ solver_final_print:;
 
     if(result == SOLVER_RESULT_NORMAL && real34IsInfinite(REGISTER_REAL34_DATA(variable)) && extendRange && real34IsZero(resZ)) {
       result = SOLVER_RESULT_CONSTANT;
+    }
+
+    real34ToReal(resZ, resZr);
+    if(result == SOLVER_RESULT_NORMAL && !(currentSolverStatus & SOLVER_STATUS_TVM_APPLICATION) && !realIsZero(poleLimit) && realCompareAbsLessThan(poleLimit, resZr)) {
+      result = SOLVER_RESULT_SIGN_REVERSAL;                      // the sign changes at a pole, tan(x) at 90 degrees
     }
 
     if(lastErrorCode == ERROR_SOLVER_ABORT) {

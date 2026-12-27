@@ -5427,6 +5427,10 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
               (indexOfItems[ITM_UENTRY].status & PTP_STATUS) == PTP_DISABLED,
               "ITM_UCOMB, ITM_UCNST, and ITM_UENTRY must have PTP_DISABLED status");
   #endif // OPTION_UNIT_ALGEBRA
+  #if defined(OPTION_CSOLVE)
+  TEST_ASSERT((indexOfItems[ITM_CSOLVE].status & PTP_STATUS) == PTP_REGISTER && !itemNotAvail(ITM_CSOLVE),
+              "ITM_CSOLVE (CSOLVE) must have PTP_REGISTER status and be available on Android");
+  #endif // OPTION_CSOLVE
 
   // 2. Compile full program covering DELP (string, numeric, local letter, indirect), READP, IMPORTr, XSD (50, 1000, indirect), XSD#, %HPR, %MG, %AER, S.*, VERS, and 42* time/date ops.
   const char *upstrListing =
@@ -5467,6 +5471,8 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     "UFACT\n"
     "UNIT.OP 5\n"
     "UNIT.PFX 2\n"
+    "CSOLVE 01\n"
+    "CSOLVE 'Z'\n"
     "END\n";
 
 #define OP2_BYTES(itm) (uint8_t)(((itm) >> 8) | 0x80u), (uint8_t)((itm) & 0xffu)
@@ -5509,6 +5515,8 @@ static void test_program_compilation_readp_delp_importr_xsd(void) {
     OP2_BYTES(ITM_UFACT),
     OP2_BYTES(ITM_UNITOP), 0x00u, 0x05u,
     OP2_BYTES(ITM_UNITPFX), 0x00u, 0x02u,
+    OP2_BYTES(ITM_CSOLVE), 1u,
+    OP2_BYTES(ITM_CSOLVE), (uint8_t)STRING_LABEL_VARIABLE, 1u, 'Z',
     OP2_BYTES(ITM_END)
   };
   // clang-format on

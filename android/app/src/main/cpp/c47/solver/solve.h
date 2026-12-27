@@ -8,6 +8,10 @@
   #define SOLVE_H
 
   bool_t engineNestingRefused(bool_t isPlot);
+  bool_t enterSolver     (void);
+  void leaveSolver       (bool_t wasInting);
+  void execSolverProgram (void);
+  bool_t solverOperandIsVariable(uint16_t labelOrVariable, uint16_t menuStatus);
   void fnPgmSlv          (uint16_t label);
   void fnSolve           (uint16_t labelOrVariable);
   void fnPgmPlt          (uint16_t label);

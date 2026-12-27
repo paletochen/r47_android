@@ -1,0 +1,14 @@
+cf 98
+cf 99
+if {$add} {sf 97} else {cf 97}
+nim 0; nim 100; nim 1; xeq i∑⒩ EEE
+puts "add=$add, control, no leak, 0..100: X=[reg X] expect 338350"; stdout flush
+sf 99
+nim 0; nim 10000; nim 1; xeq i∑⒩ EEE
+puts "add=$add, leak on, 0..10000: X=[reg X] expect 333383335000"; stdout flush
+for {set i 1} {$i < 401} {incr i} {
+  nim 1; nim 100; nim 1; xeq i∑⒩ EEE
+  puts "add=$add, leak on, [expr {10001 + 100 * $i}] terms: X=[reg X] expect 338350"; stdout flush
+}
+cf 99
+puts "END: no stop"; stdout flush

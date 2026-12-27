@@ -652,6 +652,10 @@ bool_t isXFNregisterValid3r(calcRegister_t regist) {  // inputAngleError3r is tr
 static bool_t initLocalRegisters(calcRegister_t r) {
   bool_t isMemIssue = false;
 
+  if(!isMemoryBlockAvailable(RAM_RESERVE_IN_BLOCKS, 1, 0.0f)) {
+    return true;
+  }
+
   if(lastIntegerBase == 0 && (Input_Default == ID_43S || Input_Default == ID_DP)) {
     void *newMem = allocC47Blocks(REAL34_SIZE_IN_BLOCKS);
     if(newMem) {
@@ -2315,6 +2319,10 @@ bool_t reallocateRegister(calcRegister_t regist, uint32_t dataType, uint16_t dat
       displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
       return false;
     }
+    if(numberOfFreeMemoryRegions >= MAX_FREE_REGIONS - FREE_REGIONS_RESERVE) {  // The register is changed all the same: most callers write the new value without a test of the result
+      lastErrorCode = ERROR_REPACK_RAM;  // displayCalcErrorMessage writes tmpString, which can contain the new value of a register
+      errorMessageRegisterLine = ERR_REGISTER_LINE;
+    }
     freeRegisterData(regist);
     setRegisterDataPointer(regist, allocC47Blocks(dataSizeWithDataLenBlocks));
     setRegisterDataType(regist, dataType, tag);
@@ -2706,6 +2714,7 @@ bool_t isFunctionAllowingNewVariable(uint16_t op) {
     case ITM_M_DIM:
     case ITM_MVAR:
     case ITM_SOLVE:
+    case ITM_CSOLVE:
     case ITM_PLTf:
     case ITM_F1DRV:
     case ITM_F2DRV:

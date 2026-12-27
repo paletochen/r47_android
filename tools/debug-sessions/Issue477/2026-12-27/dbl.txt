@@ -1,0 +1,4 @@
+LBL 'DBL'
+  ENTER
+  +
+RTN

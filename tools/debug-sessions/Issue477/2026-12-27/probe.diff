@@ -1,0 +1,80 @@
+--- src/c47/memory.c
++++ src/c47/memory.c
+@@ -126,11 +126,39 @@
+ 
+ 
+ 
++
++#if defined(PC_BUILD)
++  #include <execinfo.h>
++  #include <signal.h>
++  static void probeFault(int sig) {
++    void *frame[12];
++    fprintf(stderr, "PROBE fault, signal %d, GMP total %u\n", sig, (uint32_t)gmpMemInBytes);
++    backtrace_symbols_fd(frame, backtrace(frame, 12), 2);
++    _exit(99);
++  }
++  static bool_t probeCap(void) {
++    static long cap = -1;
++    if(cap < 0) {
++      cap = getenv("C47_GMP_CAP") ? atol(getenv("C47_GMP_CAP")) : 0;
++      signal(SIGSEGV, probeFault);
++      signal(SIGBUS, probeFault);
++    }
++    return cap > 0 && (long)gmpMemInBytes > cap;
++  }
++#endif // PC_BUILD
+ 
+ static void *gmpAllocFailed(void) {
+   // GMP never checks what its allocator returns, so a NULL here becomes limb writes through a null pointer. TMP_ALLOC blocks over the 1 KB split of the gmp-impl.h
+   // overlay reach these functions too, through __gmp_tmp_reentrant_alloc, so heap exhaustion stops here with a message instead of corrupting memory mid-arithmetic.
+-  displayBugScreen("In function allocGmp: GMP is out of memory");
++  static char probe[80];
++  if(getFlag(98)) {
++    return NULL;
++  }
++  sprintf(probe, "T477b: GMP is out of memory, GMP total %" PRIu32 " bytes", (uint32_t)gmpMemInBytes);
++  #if defined(PC_BUILD)
++    fprintf(stderr, "%s\n", probe);
++  #endif // PC_BUILD
++  displayBugScreen(probe);
+   #if defined(DMCP_BUILD)
+     lcd_refresh();
+     wait_for_key_press();
+@@ -147,6 +175,11 @@
+ 
+   //return freeListAlloc(TO_BLOCKS(sizeInBytes));
+   void *pcMemPtr = malloc(sizeInBytes);
++  #if defined(PC_BUILD)
++    if(probeCap()) {
++      pcMemPtr = NULL;
++    }
++  #endif // PC_BUILD
+   if(pcMemPtr == NULL && sizeInBytes != 0) {
+     return gmpAllocFailed();
+   }
+@@ -161,6 +194,11 @@
+ 
+   //return freeListRealloc(pcMemPtr, TO_BLOCKS(oldSizeInBytes), TO_BLOCKS(newSizeInBytes));
+   void *pcNewPtr = realloc(pcMemPtr, newSizeInBytes);
++  #if defined(PC_BUILD)
++    if(probeCap()) {
++      pcNewPtr = NULL;
++    }
++  #endif // PC_BUILD
+   if(pcNewPtr == NULL && newSizeInBytes != 0) {
+     return gmpAllocFailed();
+   }
+--- src/c47/solver/isumprod.c
++++ src/c47/solver/isumprod.c
+@@ -115,7 +115,9 @@
+         else {
+           longIntegerAdd(resultLi, xLi, resultLi);
+         }
+-        longIntegerFree(xLi);
++        if(!getFlag(99)) {
++          longIntegerFree(xLi);
++        }
+ 
+         #if defined(VERBOSE_COUNTER)
+           printLongIntegerToConsole(resultLi, "= ", " \n");

@@ -1,0 +1,10 @@
+LBL 'SPD'
+  200000 STO 00
+  LBL 01
+  1
+  2
+  +
+  STO 01
+  DSE 00
+  GTO 01
+  RTN

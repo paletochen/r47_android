@@ -8,6 +8,7 @@
 #include "c47.h"
 
 #define DERIV_FIRST_SHIFT       1   // h starts at x/10, the coarsest step a 15 point stencil is worth taking
+#define DERIV_COARSEST_SHIFT  -32   // for a small x, h starts near 0.01, limited to x*1e32
 #define DERIV_LAST_SHIFT       16   // and stops at x*1e-16, the step this engine used for every stencil before the ladder
 #define DERIV_TOLERANCE_DIGITS 32   // digits a sample carries, less one for the coefficient sum, which is what two estimates are compared against
 
@@ -43,7 +44,9 @@ static void calcDeriv(calcRegister_t label, const FINITE_DIFF_COEFF *const *finD
 static calcRegister_t deriv_pgm_variable(calcRegister_t label, bool_t *usesDelta);
 
 static void calcDerivOfOrder(uint16_t label, int order) {
+  ++currentSolverNestingDepth;   // an engine inside the function clears FLAG_SOLVING where its level is the outermost one
   calcDeriv(label, finite_difference_table[order]);
+  --currentSolverNestingDepth;
 }
 
 
@@ -237,18 +240,44 @@ static int32_t deriv_last_shift(void) {
 }
 
 
-// Do two estimates of the same derivative, taken a factor of ten apart in h, agree to better than the cancellation the finer one suffers? A sample carries 34 digits
-// and the points are h apart, so differencing them loses the digits they share and the error is about 1e-DERIV_TOLERANCE_DIGITS times ten to the shift, for each
-// order of the derivative. Agreement means the truncation of the coarser estimate is already below that, so the coarser one is the better of the two. The gap
-// between the pair is handed back for the caller to rank the pairs by, whether they agreed or not. tolerance is the caller's working space.
-static bool_t deriv_agrees(const real_t *coarse, const real_t *fine, int shift, uint8_t order, real_t *difference, real_t *tolerance) {
-  realSubtract(fine, coarse, difference, &ctxtReal39);
-  if(realIsZero(difference)) {
-    return true;
+// The rounding error of an estimate made with the step h. The size of a sample is |f(x)| plus |x f'(x)|, the change of f over the rounding of the point, times
+// 1e-deriv_tolerance_digits(), and the stencil divides it by h for each order of the derivative. It does not depend on the estimate, which can be zero by chance.
+// f(x+h) or f(x-h) is used, whichever is defined. The first sample slot is working space, so this runs after the stencil.
+static void deriv_noise(real_t fx[MAX_F_EVAL], const real_t *h, int shift, uint8_t order, real_t *noise) {
+  const real_t *centre = fx + MAX_ORDER;
+  const real_t *side = realIsSpecial(centre + 1) ? centre - 1 : centre + 1;
+  uint8_t i;
+
+  if(!realIsSpecial(centre)) {
+    realCopyAbs(centre, noise);
+    if(!realIsSpecial(side)) {
+      realSubtract(side, centre, fx, &ctxtReal39);
+      fx->exponent += shift;
+      realSetPositiveSign(fx);
+      realAdd(noise, fx, noise, &ctxtReal39);
+    }
   }
-  realCopyAbs(fine, tolerance);
-  tolerance->exponent += shift * order - deriv_tolerance_digits();
-  return realCompareAbsLessThan(difference, tolerance);
+  else if(!realIsSpecial(side)) {
+    realCopyAbs(side, noise);
+  }
+  else {
+    realSetZero(noise);
+  }
+  noise->exponent -= deriv_tolerance_digits();
+  for(i = 0; i < order; i++) {
+    realDivide(noise, h, noise, &ctxtReal39);
+  }
+  realSetPositiveSign(noise);
+}
+
+
+// Do two estimates of the same derivative, taken a factor of ten apart in h, agree to better than the rounding error of the finer one? Agreement means the truncation
+// of the coarser estimate is already below that error, so the coarser one is the better of the two. The gap between the pair is returned for the caller to rank the
+// pairs by.
+static bool_t deriv_agrees(const real_t *coarse, const real_t *fine, const real_t *noise, real_t *difference) {
+  realSubtract(fine, coarse, difference, &ctxtReal39);
+  realSetPositiveSign(difference);
+  return realIsZero(difference) || realCompareLessThan(difference, noise);
 }
 
 
@@ -429,13 +458,14 @@ static void calcFuncValues(calcRegister_t label, calcRegister_t variable, const 
 #define DERIV_WORK(REAL, VALUE, ARRAY) \
   REAL(x,        75)                                                                            \
   REAL(h,        75)                                                                            \
-  REAL(scratch,  75) /* the MVAR probe, then working space for calcOneDeriv and deriv_agrees */ \
+  REAL(scratch,  75) /* the MVAR probe, then working space for calcOneDeriv, then the noise */  \
   REAL(estimate, 75)                                                                            \
   REAL(coarse,   75)                                                                            \
   REAL(gap,      75)                                                                            \
   REAL(best,     75)                                                                            \
   REAL(bestGap,  75)                                                                            \
-  ARRAY(fx, real_t, MAX_F_EVAL) /* the samples */
+  ARRAY(fx, real_t, MAX_F_EVAL) /* the samples */                                               \
+  ARRAY(stack, snap_t, NUMBER_OF_SAVED_STACK_REGISTERS) /* X to D and L */
 
 // Evaluate the function at stencil points and compute "best" estimate
 static void calcDeriv(calcRegister_t label, const FINITE_DIFF_COEFF *const *finDiff) {
@@ -449,8 +479,9 @@ static void calcDeriv(calcRegister_t label, const FINITE_DIFF_COEFF *const *finD
   setRoundingMode(RM_ENGINE);  // the iteration takes no mode from RM
   snap_t savedRegister;
   calcRegister_t variable = INVALID_VARIABLE;
-  bool_t userStep = false, usesDelta = false;
-  int i, shift, stencil, coarseStencil = -1, coarseShift = 0, bestShift = 0, lastShift = deriv_last_shift();
+  const bool_t insideEngine = engineNestingDepth != 0;   // the undo image is the one of that engine
+  bool_t userStep = false, usesDelta = false, bestFound = false;
+  int i, shift, stencil, coarseStencil = -1, coarseShift = 0, bestShift = 0, firstShift = DERIV_FIRST_SHIFT, lastShift = deriv_last_shift();
 
   if(!getRegisterAsReal(REGISTER_X, x)) {
     goto freeWork;
@@ -494,8 +525,11 @@ static void calcDeriv(calcRegister_t label, const FINITE_DIFF_COEFF *const *finD
 
     // Walk the step down a decade at a time. Each step gives one estimate, and two estimates from the same stencil that agree say the coarser step's truncation is
     // already lost in the noise, so the coarser one is taken: it is the one that threw away the fewest digits. A step the user set is taken as it stands, so the
-    // first pass is the only one.
-    for(shift = DERIV_FIRST_SHIFT; shift <= lastShift; shift++) {
+    // first pass is the only one. Where x is small, a step relative to x is too small for a function that varies over a range near 1, so the first h is near 0.01.
+    if(!realIsZero(x) && realGetExponent(x) < -1) {
+      firstShift = max(realGetExponent(x) + 2, DERIV_COARSEST_SHIFT);
+    }
+    for(shift = firstShift; shift <= lastShift; shift++) {
       if(variable != INVALID_VARIABLE) {
         // Kept here rather than in a register: the user program runs between the save and the restore and every temporary register is scratch to something it can
         // call, RCL of a stack register among them. The snapshot carries the type and the tag, so the value comes back as itself and not as the real34 the sampling
@@ -512,9 +546,22 @@ static void calcDeriv(calcRegister_t label, const FINITE_DIFF_COEFF *const *finD
       }
 
       // Compute the function at the finite difference points
+      for(i = 0; i < NUMBER_OF_SAVED_STACK_REGISTERS; i++) {   // an engine inside the function replaces the undo image
+        saveRegisterSnapshot(REGISTER_X + i, stack + i);
+      }
       saveForUndo();
       calcFuncValues(label, variable, x, fx, h, &ctxtReal34);
-      undo();
+      if(!insideEngine) {
+        undo();
+      }
+      for(i = 0; i < NUMBER_OF_SAVED_STACK_REGISTERS; i++) {
+        if(REGISTER_X + i <= getStackTop() || REGISTER_X + i == REGISTER_L) {
+          restoreRegisterSnapshot(REGISTER_X + i, stack + i);
+        }
+        else {
+          freeRegisterSnapshot(stack + i);
+        }
+      }
       if(variable != INVALID_VARIABLE) {   // undo() rolls back the stack only, so the sampled variable is put back here
         restoreRegisterSnapshot(variable, &savedRegister);
       }
@@ -541,15 +588,18 @@ static void calcDeriv(calcRegister_t label, const FINITE_DIFF_COEFF *const *finD
         goto found;
       }
       if(stencil == coarseStencil) {
-        if(deriv_agrees(coarse, estimate, shift, finDiff[stencil]->order, gap, scratch)) {
+        deriv_noise(fx, h, shift, finDiff[stencil]->order, scratch);
+        if(deriv_agrees(coarse, estimate, scratch, gap)) {
           goto settled;
         }
-        // The two are a decade apart, so the gap between them is smallest where the truncation of the coarser one and the cancellation of the finer one balance.
-        // The coarser member of the closest pair is therefore the best the ladder saw, and it is what the answer falls back to when no pair ever agrees.
-        if(bestShift == 0 || realCompareAbsLessThan(gap, bestGap)) {
+        // The two are a decade apart, so the gap plus the noise is smallest where the truncation of the coarser one and the cancellation of the finer one balance.
+        // The coarser member of that pair is therefore the best the ladder saw, and it is what the answer falls back to when no pair ever agrees.
+        realAdd(gap, scratch, gap, &ctxtReal39);
+        if(!bestFound || realCompareLessThan(gap, bestGap)) {
           realCopy(coarse, best);
           realCopy(gap, bestGap);
           bestShift = coarseShift;
+          bestFound = true;
         }
       }
       realCopy(estimate, coarse);
@@ -559,7 +609,7 @@ static void calcDeriv(calcRegister_t label, const FINITE_DIFF_COEFF *const *finD
     if(coarseStencil < 0) {   // no step gave a usable set of samples
       goto noResult;
     }
-    if(bestShift != 0) {   // the ladder ran out without a pair ever agreeing, so the closest pair is as near as this function gets
+    if(bestFound) {   // the ladder ran out without a pair ever agreeing, so the closest pair is as near as this function gets
       realCopy(best, coarse);
       coarseShift = bestShift;
     }

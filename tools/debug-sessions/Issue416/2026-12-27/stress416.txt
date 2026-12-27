@@ -1,0 +1,70 @@
+LBL 'NOMV'
+  1 +
+  RTN
+LBL 'DEEPL'
+  1 STO+ 05
+  LocR 01
+  XEQ 'DEEPL'
+  RTN
+LBL 'PA'
+  LocR 01
+  XEQ 'DEEPL'
+  RTN
+LBL 'DREAL'
+  1.5 STO+ 05
+  7 STO 06
+  2.5 STO+ 06
+  LocR 03
+  XEQ 'DREAL'
+  RTN
+LBL 'DCPX'
+  1 STO+ 05
+  7 STO 06
+  2+i3 STO+ 06
+  4+i5 ×
+  LocR 02
+  XEQ 'DCPX'
+  RTN
+LBL 'DSTR'
+  1 STO+ 05
+  'ABCDEFGHIJKLMNOP' STO 06
+  7 STO 06
+  LocR 01
+  XEQ 'DSTR'
+  RTN
+LBL 'DLOC'
+  1 STO+ 05
+  LocR 40
+  3+i4 STO .07
+  XEQ 'DLOC'
+  RTN
+LBL 'DFILL'
+  1 STO+ 05
+  1+i2 3+i4 5+i6 7+i8
+  9 8 7 6
+  XEQ 'DFILL'
+  RTN
+LBL 'S1'
+  LocR 01
+  XEQ 'DREAL'
+  RTN
+LBL 'S2'
+  LocR 02
+  XEQ 'DREAL'
+  RTN
+LBL 'S3'
+  LocR 03
+  XEQ 'DCPX'
+  RTN
+LBL 'S4'
+  LocR 04
+  XEQ 'DCPX'
+  RTN
+LBL 'S5'
+  LocR 05
+  XEQ 'DSTR'
+  RTN
+LBL 'S6'
+  LocR 06
+  XEQ 'DSTR'
+  RTN

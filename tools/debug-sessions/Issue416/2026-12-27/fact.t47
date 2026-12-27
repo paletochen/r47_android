@@ -1,0 +1,13 @@
+readp res/PROGRAMS/FactRec.p47
+nim 5
+xeq FactRec
+puts "A5=[reg X] (120)"
+nim 20000.
+xeq FactRec
+clstk
+clstk
+nim 5
+xeq FactRec
+puts "A=[reg X] (120 = usable)"
+mem#
+puts "MEM=[reg X]"

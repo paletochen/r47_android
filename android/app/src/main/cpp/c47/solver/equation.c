@@ -95,9 +95,9 @@ TO_QSPI static const char bugScreenUnknownFormulaParserMode[] = "In function _pa
     { "log10",                               ITM_LOG10,       0}, // Common logarithm
     { "log",                                 ITM_LOG10,       0}, // C47 Common logarithm
     { "log2",                                ITM_LOG2,        0}, // Binary logarithm
-    { "MAX",                                 ITM_Max,         0}, // Maximum
+    { "MAX",                                 ITM_MAX,         0}, // Maximum
 //    { "max",                                 ITM_Max,         0}, // C47 Maximum
-    { "MIN",                                 ITM_Min,         0}, // Minimum
+    { "MIN",                                 ITM_MIN,         0}, // Minimum
 //    { "min",                                 ITM_Min,         0}, // C47 Minimum
     { "W" STD_SUP_MINUS STD_SUP_1,           ITM_WM1,         0}, // Inverse function of Lambert's W
     { "W^-1",                                ITM_WM1,         0}, // C47 Inverse function of Lambert's W
@@ -967,6 +967,7 @@ bool isDyadicFunction(uint16_t item) {
     case ITM_MOD:
     case ITM_MAX:
     case ITM_MIN:
+    case ITM_EML:
     case ITM_RMD:
     case ITM_HN:
     case ITM_HNP:
@@ -1120,6 +1121,12 @@ static void _processOperator(uint16_t func, char *mvarBuffer) {
       return;
     }
 
+    /* factorial */
+    if(func == PARSER_OPERATOR_ITM_XFACT) {
+      _runEqFunction(mvarBuffer, ITM_XFACT);
+      return;
+    }
+
     /* stack is empty */
     if(opStackTop == 0) {
       PARSER_OPERATOR_STACK[0] = func;
@@ -1128,14 +1135,8 @@ static void _processOperator(uint16_t func, char *mvarBuffer) {
 
     /* other cases */
     for(uint32_t i = opStackTop; i > 0; --i) {
-      /* factorial */
-      if(func == PARSER_OPERATOR_ITM_XFACT) {
-        _runEqFunction(mvarBuffer, ITM_XFACT);
-        return;
-      }
-
       /* push an operator */
-      else if(( _operatorPriority(PARSER_OPERATOR_STACK[i - 1]) < 4) /* parenthesis */
+      if(( _operatorPriority(PARSER_OPERATOR_STACK[i - 1]) < 4) /* parenthesis */
               || (_operatorPriority(PARSER_OPERATOR_STACK[i - 1]) & (~1u)) > (_operatorPriority(func) & (~1u)) /* higher priority */
               || ((_operatorPriority(PARSER_OPERATOR_STACK[i - 1]) & (~1u)) == (_operatorPriority(func) & (~1u)) && (_operatorPriority(func) & 1) /* same priority and right-associative */ )) {
         if(i < PARSER_OPERATOR_STACK_SIZE) {
@@ -1170,6 +1171,20 @@ static void _processOperator(uint16_t func, char *mvarBuffer) {
     #if (EXTRA_INFO_ON_CALC_ERROR == 1)
       moreInfoOnError("In function _processOperator:", "operator stack overflow!", NULL, NULL);
     #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+  }
+}
+
+// The end of the first argument of a function: the operators after the opening parenthesis are run, so that the argument is one value.
+static void _processSeparator(char *mvarBuffer) {
+  for(int32_t i = PARSER_OPERATOR_STACK_SIZE - 1; i >= 0; --i) {
+    const uint16_t func = PARSER_OPERATOR_STACK[i];
+    if(func != 0) {
+      if(_operatorPriority(func) < 4) {   // the parenthesis, the vertical bar or the function itself
+        return;
+      }
+      _runEqFunction(mvarBuffer, func == PARSER_OPERATOR_ITM_YX ? ITM_YX : func);
+      PARSER_OPERATOR_STACK[i] = 0;
+    }
   }
 }
 
@@ -1371,7 +1386,7 @@ static void _parseWord(char *strPtr, uint16_t parseMode, uint16_t parserHint, ch
           _processOperator(PARSER_OPERATOR_ITM_EQUAL, mvarBuffer);
         }
         else if(compareString(":", strPtr, CMP_BINARY) == 0) {
-          // label or parameter separator will be skipped
+          _processSeparator(mvarBuffer);
         }
         else {
           displayBugScreen(bugScreenUnknownOperator);
@@ -1465,6 +1480,9 @@ void parseEquation(uint16_t equationId, uint16_t parseMode, char *buffer, char *
     while(*strPtr == ' ') {
       afterSpace = true;
       ++strPtr;
+    }
+    if(*strPtr == 0) {   // spaces at the end
+      break;
     }
 
     #pragma GCC diagnostic push
@@ -1657,7 +1675,7 @@ void parseEquation(uint16_t equationId, uint16_t parseMode, char *buffer, char *
           exponentSignCanOccur = false;
         }
 
-        else if(afterClosingParenthesis && *strPtr != ':') {
+        else if(afterClosingParenthesis) {
           afterClosingParenthesis = false;
           unaryMinusCanOccur = false;
           afterSpace = false;
@@ -1679,6 +1697,12 @@ void parseEquation(uint16_t equationId, uint16_t parseMode, char *buffer, char *
           afterSpace = false;
           inExponent = false;
           exponentSignCanOccur = false;
+        }
+        else if(*strPtr == ':') {   // the second argument can start with a minus sign
+          unaryMinusCanOccur = true;
+        }
+        else if(*strPtr == '!') {   // a factorial is a value, as a closing parenthesis is
+          afterClosingParenthesis = true;
         }
 
         if(compareString("|)", buffer, CMP_BINARY) != 0) {

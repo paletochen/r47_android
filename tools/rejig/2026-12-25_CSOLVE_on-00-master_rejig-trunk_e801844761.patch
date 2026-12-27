@@ -1,0 +1,19 @@
+--- a/program/ops.go
++++ b/program/ops.go
+@@ -2126,6 +2126,8 @@
+ )
+ 
+ const OP_ProgrammedPlot OpCode = 2732
++
++const OP_ProgrammedComplexSolve OpCode = 2733
+ 
+ const OP_PlotFD OpCode = 2734
+ 
+@@ -3624,6 +3626,7 @@
+ 		HP42SName:    `COS`,
+ 		AltSpelling1: `cos(x)`}},
+ 	{OP_Cross, "CROSS", ARG_NONE, nil},
++	{OP_ProgrammedComplexSolve, "CSOLVE", ARG_REGISTER, nil},
+ 	{OP_Cube, "\U0001D465\u00B3", ARG_NONE, AliasMap{
+ 		HP32SIIName:   `x^3`,
+ 		ASCIIMathForm: `x^3`,

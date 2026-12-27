@@ -1,4 +1,4 @@
-.PHONY: all clean sim test test_asan dmcp dmcpr47 dmcp5 dmcp5r47 docs testPgms both_asan dist_windows dist_macos dist_linux dist_dmcp dist_dmcpr47 dist_dmcp5 dist_dmcp5r47 repeattest simc47 simr47 t47 benchbin bench c47test r47test
+.PHONY: all clean sim test test_asan dmcp dmcpr47 dmcp5 dmcp5r47 docs testPgms both_asan dist_windows dist_macos dist_linux dist_dmcp dist_dmcpr47 dist_dmcp5 dist_dmcp5r47 repeattest simc47 simr47 t47 t47dm42 benchbin bench c47test r47test
 
 all: sim
 both: sim simr47
@@ -69,6 +69,14 @@ benchbin: build.sim.t47.bench
 
 bench: benchbin
 	python3 tools/bench/benchreport.py
+
+# Headless simulator with the memory of the DM42: 16384 blocks and 50 free regions, define SIM_DM42_RAM.
+build.sim.t47.dm42:
+	meson setup build.sim.t47.dm42 --buildtype=custom -DRASPBERRY=$(RASPBERRY) -DRPI_LCD_ONLY=$(RPI_LCD_ONLY) -DDECNUMBER_FASTMUL=true -Dc_args="-DT47 -DSIM_DM42_RAM"
+
+t47dm42: build.sim.t47.dm42
+	cd build.sim.t47.dm42 && ninja sim
+	cp build.sim.t47.dm42/src/c47-gtk/c47$(EXE) ./t47dm42$(EXE)
 
 both_asan: clean
 ifeq ($(OS),Windows_NT)

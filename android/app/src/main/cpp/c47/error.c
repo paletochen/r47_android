@@ -102,7 +102,7 @@ TO_QSPI const char commonBugScreenMessages[NUMBER_OF_BUG_SCREEN_MESSAGES][SIZE_O
   ENTRY(e075, "Data not initialized") /*  75 */ \
   ENTRY(e076, "Any value satisfies these inputs") /*  76 */ \
   ENTRY(e077, "Invalid unit expression") /*  77 */ \
-  ENTRY(e078, "") /*  78 */ \
+  ENTRY(e078, "Repack RAM: SAVEST RESET LOADST") /*  78 */ \
   ENTRY(e079, "") /*  79 */ \
   ENTRY(e080, "") /*  80 */ \
   ENTRY(e081, "") /*  81 */ \
@@ -332,6 +332,20 @@ void displayDomainErrorMessage(uint8_t errorCode, calcRegister_t errMessageRegis
   if(spcres) {
     convertRealToResultRegister(const_NaN, REGISTER_X, amNone);
   }
+}
+
+
+/********************************************//**
+ * \brief Checks that program memory can grow by sizeInBytes. Program memory grows into the last free region only.
+ *
+ * \param[in] sizeInBytes uint32_t The number of bytes to add to program memory
+ * \return uint8_t                 ERROR_NONE when the bytes fit, ERROR_REPACK_RAM when they fit in the free regions together, otherwise ERROR_RAM_FULL
+ ***********************************************/
+uint8_t programMemoryError(uint32_t sizeInBytes) {
+  if(sizeInBytes <= TO_BYTES(freeMemoryRegions[numberOfFreeMemoryRegions - 1].sizeInBlocks)) {
+    return ERROR_NONE;
+  }
+  return sizeInBytes <= getFreeRamMemory() ? ERROR_REPACK_RAM : ERROR_RAM_FULL;
 }
 
 

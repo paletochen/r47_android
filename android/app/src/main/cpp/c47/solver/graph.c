@@ -74,16 +74,7 @@ uint8_t DXR = 0, DYR = 0, DXI = 0, DYI = 0;
       // a complex program result stays typed so it reaches the plotter; any other type becomes real34, NaN where it has no real value
       reallyRunFunction(ITM_STO, currentSolverVariable);
       fnFillStack(NOPARAM);
-      {
-        uint16_t savedCurrentSolverProgram = currentSolverProgram;
-        uint16_t savedCurrentSolverVariable = currentSolverVariable;
-        uint16_t savedCurrentSolverStatus = currentSolverStatus;
-        dynamicMenuItem = -1;
-        execProgram(currentSolverProgram + FIRST_LABEL);
-        currentSolverProgram = savedCurrentSolverProgram;
-        currentSolverVariable = savedCurrentSolverVariable;
-        currentSolverStatus = savedCurrentSolverStatus;
-      }
+      execSolverProgram();
       if(getRegisterDataType(REGISTER_X) != dtComplex34) {
         real34_t res34;
         if(!getRegisterAsReal34Quiet(REGISTER_X, &res34)) {
@@ -1095,6 +1086,7 @@ bool_t detectTrueDiscontinuityWithAsymptote(const real_t *y0, const real_t *y1, 
     }
     currentKeyCode = 255;
     calcMode = CM_GRAPH;
+    thereIsSomethingToUndo = false;   // this plot is the engine that runs, and takes its image here
     saveForUndo();
     regStatsXY = findNamedVariable(plotStatMx);
 
@@ -1202,7 +1194,7 @@ bool_t detectTrueDiscontinuityWithAsymptote(const real_t *y0, const real_t *y1, 
       if(realCompareGreaterThan(x, x_max_r)) break;
 
       if(lastErrorCode == ERROR_SOLVER_ABORT || programRunStop == PGM_WAITING || exitKeyWaiting()) {   // R/S/EXIT or a nested-engine abort stops the plot (PGM_WAITING survives, lastErrorCode does not)
-        lastErrorCode = engineNestingWasRefused ? ERROR_NESTING_TOO_DEEP : ERROR_SOLVER_ABORT;   // a refusal names itself
+        lastErrorCode = ERROR_SOLVER_ABORT;
         if(programRunStop == PGM_RUNNING) {   // halt the outer program too (a plain plot does not otherwise set this); interactive plot left untouched
           programRunStop = PGM_WAITING;
         }
@@ -1230,7 +1222,7 @@ bool_t detectTrueDiscontinuityWithAsymptote(const real_t *y0, const real_t *y1, 
       execute_rpn_function_graphAcc();
 
       if(lastErrorCode == ERROR_SOLVER_ABORT || programRunStop == PGM_WAITING || exitKeyWaiting()) {   // catch the interrupt in the thin window, before this point is stored and x advanced
-        lastErrorCode = engineNestingWasRefused ? ERROR_NESTING_TOO_DEEP : ERROR_SOLVER_ABORT;   // a refusal names itself
+        lastErrorCode = ERROR_SOLVER_ABORT;
         if(programRunStop == PGM_RUNNING) { programRunStop = PGM_WAITING; }
         plotAborted = true;
         break;
@@ -2046,8 +2038,16 @@ static cplx_t cpxSlvBestX;
 static real_t cpxSlvBestMagnitudeY;
 // saves best solution to cpxSlvBestX and returns true if converging
 static bool_t execute_rpn_function_reals(const cplx_t *from, cplx_t *to, real_t *magnitude) {
+  if((currentSolverStatus & SOLVER_STATUS_RPN_GRAPHER) && programRunStop == PGM_WAITING) {   // stopped by R/S, EXIT or an engine inside the program: no further run
+    lastErrorCode = ERROR_SOLVER_ABORT;
+    realSetNaN(&to->Real);
+    realSetNaN(&to->Imag);
+    realSetNaN(magnitude);
+    return false;
+  }
   convertComplexToResultRegister(from, REGISTER_X);
   execute_rpn_function();
+  setRoundingMode(RM_ENGINE);  // a mode the function sets does not reach the engine
   getRegisterAsComplex(REGISTER_Y, to);
   complexMagnitude(to, magnitude,  ctxtSolver2);
   if(realCompareLessEqual(magnitude, &cpxSlvBestMagnitudeY)) {
@@ -2137,8 +2137,11 @@ static inline void powCplxNat(const cplx_t *base, const uint8_t *exp, cplx_t *re
 
 
     // Initialize
-    getRegisterAsComplex(REGISTER_X, X1);
-    getRegisterAsComplex(REGISTER_Y, X0);
+    if(!getRegisterAsComplex(REGISTER_X, X1) || !getRegisterAsComplex(REGISTER_Y, X0)) {
+      fnUndo(0);
+      calcMode = CM_NORMAL;
+      goto freeWork;
+    }
     copyComplex(X0, &cpxSlvBestX);
 
     realCopy(const_1e32, &cpxSlvBestMagnitudeY);
@@ -2165,11 +2168,12 @@ static inline void powCplxNat(const cplx_t *base, const uint8_t *exp, cplx_t *re
 
     // set tolerance from significantDigits and use higher prcision in execute_rpn_function();
     uint16_t signDig  = significantDigits ? significantDigits : 34;
+    const uint16_t tolDig = graphAccActive ? significantDigitsForEqnGraphs : signDig;   // under a plot the contexts are narrowed, and the tolerance with them
 
     realSetOne(tol);
-    tol->exponent -= signDig <= 4 ? 4 : (signDig > 32 ? 32 : signDig);
+    tol->exponent -= tolDig <= 4 ? 4 : (tolDig > 32 ? 32 : tolDig);
     realSetOne(tolClose);
-    tolClose->exponent -= signDig <= 4 ? 3 : (signDig > 27 ? 27 : signDig - 1);
+    tolClose->exponent -= tolDig <= 4 ? 3 : (tolDig > 27 ? 27 : tolDig - 1);
     fnSetSignificantDigits(34);
 
     execute_rpn_function_reals(X0, Y0, magnitudeY);
@@ -2541,7 +2545,9 @@ static inline void powCplxNat(const cplx_t *base, const uint8_t *exp, cplx_t *re
         showString("key Waiting ...", &standardFont, 20, 40, vmNormal, false, false);
         progressHalfSecUpdate_Integer(force+1, "Interrupted Iter:", iterationCounter, halfSec_clearZ, halfSec_clearT, halfSec_disp);
         lastErrorCode = ERROR_SOLVER_ABORT;
-        if(programRunStop == PGM_RUNNING) { programRunStop = PGM_WAITING; }   // halt the outer program too, like every other abort point
+        if(programRunStop == PGM_RUNNING || (currentSolverStatus & SOLVER_STATUS_RPN_GRAPHER)) {
+          programRunStop = PGM_WAITING;   // halt the outer program too, like every other abort point
+        }
         calcMode = CM_NORMAL;
         screenUpdatingMode = SCRUPD_AUTO;
         screenUpdatingMode |= SCRUPD_SKIP_STATUSBAR_ONE_TIME;
@@ -2603,7 +2609,8 @@ static inline void powCplxNat(const cplx_t *base, const uint8_t *exp, cplx_t *re
 
     if(!Y2IsZero) {
       temporaryInformation = TI_SOLVER_FAILED;
-      displayCalcErrorMessage(lastErrorCode == ERROR_SYNTAX_ERROR_IN_EQUATION ? ERROR_SYNTAX_ERROR_IN_EQUATION : ERROR_NO_ROOT_FOUND, ERR_REGISTER_LINE);
+      const bool_t namesItself = lastErrorCode == ERROR_SYNTAX_ERROR_IN_EQUATION || lastErrorCode == ERROR_SOLVER_ABORT || lastErrorCode == ERROR_NESTING_TOO_DEEP;
+      displayCalcErrorMessage(namesItself ? lastErrorCode : ERROR_NO_ROOT_FOUND, ERR_REGISTER_LINE);
       convertDoubleToReal34Register(SOLVER_RESULT_OTHER_FAILURE, REGISTER_T);
     }
     else {
@@ -2641,6 +2648,7 @@ freeWork:
 
   void fnComplexSolver(void) {
     printStatus(1, errorMessageOf(COMPLEX_SOLVER), force);
+    thereIsSomethingToUndo = false;   // this solve is the engine that runs, and takes its image here
     saveForUndo();
                                         #if defined(VERBOSE_SOLVER00) || defined(VERBOSE_SOLVER0)
                                           real_t loXd, hiXd;
@@ -2652,11 +2660,73 @@ freeWork:
                                           }
                                           printf("xmin:%f, xmax:%f\n", realToDoubleVal(x_min), realToDoubleVal(x_max));
                                         #endif // VERBOSE_SOLVER00 || VERBOSE_SOLVER0
+    const angularMode_t savedAngularMode = currentAngularMode;         // complexSolver sets RAD
     cpxSlvUserRoundingMode = roundingMode;
     setRoundingMode(RM_ENGINE);                                        // the iteration takes no mode from RM
     complexSolver();
     setRoundingMode(cpxSlvUserRoundingMode);
+    currentAngularMode = savedAngularMode;
   }
+
+
+#if defined(OPTION_CSOLVE)
+  // CSOLVE: as SOLVE, for a complex root. A label opens the MVAR menu of the program. A variable is solved for in the program selected with PGMSLV, never in the formula,
+  // from the two guesses in Y and X. The angular mode is the same after the solve as before. The complex solver keeps its best root, the rounding mode
+  // of the user and the signs of the last steps in static variables. Where engines can nest they are saved here for a CSOLVE one level out. calcMode is CM_NO_UNDO only
+  // while the complex solver runs.
+  void fnCSolve(uint16_t labelOrVariable) {
+    currentSolverStatus &= ~SOLVER_STATUS_USES_FORMULA;
+    if(solverOperandIsVariable(labelOrVariable, SOLVER_STATUS_INTERACTIVE | SOLVER_STATUS_COMPLEX)) {
+      if(engineNestingRefused(false)) {
+        return;
+      }
+      const uint16_t savedSolverStatus = currentSolverStatus;
+      const calcRegister_t savedGraphVariable = graphVariabl1;
+      #if (MAX_ENGINE_NESTING_DEPTH > 1)
+        const uint8_t savedCalcMode = calcMode;
+        const cplx_t savedBestX = cpxSlvBestX;
+        const real_t savedBestMagnitudeY = cpxSlvBestMagnitudeY;
+        const uint8_t savedUserRoundingMode = cpxSlvUserRoundingMode;
+        const int16_t savedOsc = osc;
+        const uint8_t savedDXR = DXR;
+        const uint8_t savedDYR = DYR;
+        const uint8_t savedDXI = DXI;
+        const uint8_t savedDYI = DYI;
+        undoImage_t *outerImage = keepUndoImage();
+      #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
+
+      lastErrorCode = ERROR_NONE;   // the error of an earlier command is not an error of the first sample
+      currentSolverVariable = labelOrVariable;
+      graphVariabl1 = labelOrVariable;
+      currentSolverStatus |= SOLVER_STATUS_RPN_GRAPHER;
+      if(programRunStop == PGM_WAITING) {   // a program halted earlier is not a stop of this solve
+        programRunStop = PGM_STOPPED;
+      }
+      const bool_t wasInting = enterSolver();
+      fnComplexSolver();
+      leaveSolver(wasInting);
+      #if (MAX_ENGINE_NESTING_DEPTH > 1)
+        cpxSlvBestX = savedBestX;
+        cpxSlvBestMagnitudeY = savedBestMagnitudeY;
+        cpxSlvUserRoundingMode = savedUserRoundingMode;
+        osc = savedOsc;
+        DXR = savedDXR;
+        DYR = savedDYR;
+        DXI = savedDXI;
+        DYI = savedDYI;
+        restoreUndoImage(outerImage);
+        if(engineNestingDepth > 0) {   // the plot or the CSOLVE around this solve keeps its mode
+          calcMode = savedCalcMode;
+        }
+      #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
+      graphVariabl1 = savedGraphVariable;
+      currentSolverStatus = savedSolverStatus;
+    }
+    else {
+      adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
+    }
+  }
+#endif //OPTION_CSOLVE
 
 #endif //OPTION_GRAPHICS
 
@@ -2698,8 +2768,8 @@ void graphRangeGuard(real_t *lo, real_t *hi) {
 void fnEqSolvGraph (uint16_t func) {
   #if defined(OPTION_GRAPHICS)
       // Ahead of the first switch below, which reallocates the reserved UX/LX registers and reassigns graphVariabl1. fnMvarPlot refuses a programmed PLTf earlier,
-      // this covers the menu entries.
-      if((func == EQ_PLOT || func == EQ_PLOT_LU) && engineNestingRefused(true)) {
+      // this covers the menu entries. Where one engine runs at a time, this covers the solve items too.
+      if((MAX_ENGINE_NESTING_DEPTH == 1 || func == EQ_PLOT || func == EQ_PLOT_LU) && engineNestingRefused(true)) {
         return;
       }
 
@@ -2862,9 +2932,9 @@ void fnEqSolvGraph (uint16_t func) {
             }
           }
 
-          if(rangeOK && realCompareGreaterThan(&hiX, &loX)) { //pre-condition the plotter                 // if(X > Y) { x_min = Y; x_max = X; }
-            realCopy(&loX, x_min);                                         // x_min = Y, the lower stack value
-            realCopy(&hiX, x_max);                                         // x_max = X, the higher stack value
+          if(rangeOK && !realCompareEqual(&hiX, &loX)) { //pre-condition the plotter                      // if(X != Y) { x_min = Y; x_max = X; }
+            realCopy(&loX, x_min);                                         // x_min = Y
+            realCopy(&hiX, x_max);                                         // x_max = X, graphRangeGuard swaps them if X < Y
           }
           graphRangeGuard(x_min, x_max); //swap if entered in incorrect sequence; widen spans too small to plot at working precision
           #if defined(VERBOSE_SOLVER00) || defined(VERBOSE_SOLVER0)

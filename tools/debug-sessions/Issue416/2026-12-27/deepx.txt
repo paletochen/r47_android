@@ -1,0 +1,6 @@
+LBL 'NOMV'
+  1 +
+  RTN
+LBL 'DEEPX'
+  XEQ 'DEEPX'
+  RTN

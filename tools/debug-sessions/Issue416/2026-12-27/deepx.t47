@@ -1,0 +1,9 @@
+readp build.sim.debug/416/deepx.p47
+xeq DEEPX
+clstk
+clstk
+nim 41
+xeq NOMV
+puts "A=[reg X] (42 = usable)"
+mem#
+puts "MEM=[reg X]"

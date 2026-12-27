@@ -1,0 +1,11 @@
+--- subprojects/packagefiles/gmp-6.2.1/gmp-impl.h
++++ subprojects/packagefiles/gmp-6.2.1/gmp-impl.h
+@@ -380,7 +380,7 @@
+    limit overflows it. 0x400 keeps small hot scratch on the stack and sends larger blocks through TMP_BALLOC to the
+    heap allocator installed with mp_set_memory_functions.  */
+ #define TMP_ALLOC(n)							\
+-  (LIKELY ((n) <= 0x400) ? TMP_SALLOC(n) : TMP_BALLOC(n))
++  (LIKELY ((n) <= 0x7f00) ? TMP_SALLOC(n) : TMP_BALLOC(n))
+ #define TMP_SFREE
+ #define TMP_FREE							\
+   do {									\

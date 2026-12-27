@@ -32,7 +32,7 @@
   /**
    * Sets the calc mode to alpha selection menu if needed.
    */
-  void enterAsmModeIfMenuIsACatalog(int16_t id);
+  void enterAsmModeIfMenuIsACatalog(int16_t id, bool_t keepNumberEntry);
 
   /**
    * Leaves the alpha selection mode.

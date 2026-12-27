@@ -1,0 +1,247 @@
+--- src/c47/defines.h
++++ src/c47/defines.h
+@@ -1885,15 +1885,17 @@
+ #define POLAR_DISPLAY_COMPUTE_DIGITS              (17 + 2)
+ #define NUMBER_OF_DATA_TYPES_FOR_CALCULATIONS     10
+ 
+-#if defined(DMCP_BUILD) && defined(OLD_HW) // The old HW has about 64Kb for user usable RAM
++#if (defined(DMCP_BUILD) && defined(OLD_HW)) || defined(SIM_DM42_RAM) // The old HW has about 64Kb for user usable RAM. SIM_DM42_RAM: the simulator of make t47dm42
+   #define MAX_FREE_REGIONS                        50 // Maximum number of free memory regions
+ #else // The new HW has about 512 KB for user usable RAM, 8 times more.
+   #define MAX_FREE_REGIONS                       200 // Maximum number of free memory regions
+-#endif // DMCP_BUILD && OLD_HW
++#endif // (DMCP_BUILD && OLD_HW) || SIM_DM42_RAM
+ 
+-#if !defined(DMCP_BUILD)
++#if defined(SIM_DM42_RAM)
++  #define MAX_ALLOCATED_REGIONS                RAM_SIZE_IN_BLOCKS // One region per block, the table cannot overflow
++#elif !defined(DMCP_BUILD)
+   #define MAX_ALLOCATED_REGIONS                 5000 // Maximum number of allocated memory regions
+-#endif // !DMCP_BUILD
++#endif // SIM_DM42_RAM
+ 
+ //CLLCD mode
+ #define CLLCD_FULL                                 0
+@@ -2491,12 +2493,13 @@
+ #define RAM_SIZE_IN_BLOCKS_NEW_HW              (65534) // MUST be < 2^16 - 1   (65535 = 0xffff excluded because it's the value of the C47_NULL pointer)
+ #if defined(DMCP_BUILD) && defined(NEW_HW) // DMCP5
+   #define RAM_SIZE_IN_BLOCKS                   RAM_SIZE_IN_BLOCKS_NEW_HW
+-#elif defined(DMCP_BUILD) && !defined(NEW_HW) // DMCP
++#elif (defined(DMCP_BUILD) && !defined(NEW_HW)) || defined(SIM_DM42_RAM) // DMCP
+   #define RAM_SIZE_IN_BLOCKS                   RAM_SIZE_IN_BLOCKS_OLD_HW
+ #else // !DMCP_BUILD
+   #define RAM_SIZE_IN_BLOCKS                   RAM_SIZE_IN_BLOCKS_NEW_HW
+ #endif // DMCP_BUILD
+ 
++#define RAM_RESERVE_IN_BLOCKS                    128
+ #define CONFIG_SIZE_IN_BLOCKS                  TO_BLOCKS(sizeof(dtConfigDescriptor_t))
+ #define CONFIG_SIZE_IN_BYTES                   TO_BYTES(CONFIG_SIZE_IN_BLOCKS)
+ 
+--- src/c47/programming/lblGtoXeq.c
++++ src/c47/programming/lblGtoXeq.c
+@@ -167,7 +167,7 @@
+   if(programRunStop == PGM_RUNNING) {
+     subroutineLevelHeader_t *oldCurrentSubroutineLevelData = currentSubroutineLevelData;
+     allSubroutineLevels.numberOfSubroutineLevels += 1;
+-    currentSubroutineLevelData = allocC47Blocks(3);
++    currentSubroutineLevelData = (getenv("FIX416V") == NULL || isMemoryBlockAvailable(RAM_RESERVE_IN_BLOCKS, 1, 0.0f)) ? allocC47Blocks(3) : NULL;
+     if(currentSubroutineLevelData) {
+       oldCurrentSubroutineLevelData->ptrToNextLevel = TO_C47MEMPTR(currentSubroutineLevelData);
+       currentReturnProgramNumber = currentProgramNumber;
+@@ -191,6 +191,9 @@
+       // OUT OF MEMORY
+       // May occur if nested too deeply: we don't have tail recursion optimization
+       currentSubroutineLevelData = oldCurrentSubroutineLevelData;
++      if(getenv("FIX416C") != NULL) {
++        allSubroutineLevels.numberOfSubroutineLevels -= 1;
++      }
+       displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+     }
+   }
+@@ -1046,7 +1049,13 @@
+     if(temporaryInformation == TI_TRUE || temporaryInformation == TI_FALSE || temporaryInformation == TI_SOLVER_FAILED || (opCode != ITM_RTN && opCode != ITM_RTNSTP && opCode != ITM_STOP && opCode != ITM_END && opCode != ITM_SNAP && opCode != 0x7fff)) {
+       temporaryInformation = TI_NO_INFO;
+     }
+-    stepsToBeAdvanced = executeOneStep(currentStep);
++    {
++      extern void probeRegs(const char *where, int a, int b);
++      const int probeStep = currentLocalStepNumber;
++      const int probeLevel = currentSubroutineLevel;
++      stepsToBeAdvanced = executeOneStep(currentStep);
++      probeRegs("after step, level", probeStep, probeLevel);
++    }
+     if((lastErrorCode != ERROR_NONE) && (getSystemFlag(FLAG_IGN1ER))) {  // to catch an opcode parameter error detected before reallyRunFunction is called
+       lastErrorCode = ERROR_NONE;
+       clearSystemFlag(FLAG_IGN1ER);
+@@ -1120,6 +1129,21 @@
+   }
+   if(lastErrorCode != ERROR_NONE && !nestedEngine && engineNestingDepth == 0) {
+     thereIsSomethingToUndo = false;  // a top-level program stopped by an error leaves the stack at the error point; its launcher (XEQ, R/S) must not undo it to the pre-run state
++  }
++  if(getenv("FIX416U") != NULL && lastErrorCode == ERROR_RAM_FULL && !nestedEngine && engineNestingDepth == 0) {
++    uint16_t origLocalStepNumber = currentLocalStepNumber;
++    uint16_t origProgramNumber = currentProgramNumber;
++    uint8_t *origStep = currentStep;
++    printf("PROBE416 release from level %u, levels %u\n", (unsigned)currentSubroutineLevel, (unsigned)allSubroutineLevels.numberOfSubroutineLevels);
++    while(currentSubroutineLevel > 0) {
++      fnReturn(0);
++    }
++    cleanLocalFlagsAndRegisters();
++    printf("PROBE416 released to level %u, levels %u\n", (unsigned)currentSubroutineLevel, (unsigned)allSubroutineLevels.numberOfSubroutineLevels);
++    fflush(stdout);
++    currentLocalStepNumber = origLocalStepNumber;
++    currentProgramNumber = origProgramNumber;
++    currentStep = origStep;
+   }
+   if(programRunStop != PGM_RUNNING) {
+     entryStatus &= 0xfe;
+--- src/c47/registers.c
++++ src/c47/registers.c
+@@ -646,6 +646,10 @@
+ static bool_t initLocalRegisters(calcRegister_t r) {
+   bool_t isMemIssue = false;
+ 
++  if(getenv("FIX416V") != NULL && !isMemoryBlockAvailable(RAM_RESERVE_IN_BLOCKS, 1, 0.0f)) {
++    return true;
++  }
++
+   if(lastIntegerBase == 0 && (Input_Default == ID_43S || Input_Default == ID_DP)) {
+     void *newMem = allocC47Blocks(REAL34_SIZE_IN_BLOCKS);
+     if(newMem) {
+@@ -1438,7 +1442,12 @@
+       setRegisterTag(regist, amNone);
+     }
+     else{
+-      reallocateRegister(regist, dtReal34, 0, amNone);
++      if(!reallocateRegister(regist, dtReal34, 0, amNone)) {
++        printf("PROBE clearRegister: register %d stays type %u, %u blocks, 4 blocks are written\n", regist, (unsigned)getRegisterDataType(regist), (unsigned)getRegisterFullSizeInBlocks(regist));
++        if(getenv("FIX416R") != NULL) {
++          return;
++        }
++      }
+       real34SetZero(REGISTER_REAL34_DATA(regist));
+     }
+   }
+@@ -2296,6 +2305,51 @@
+ 
+ 
+ 
++#include <execinfo.h>
++void probeRegs(const char *where, int a, int b) {
++  static bool_t reported = false;
++  uint32_t freeBlocks = 0;
++  if(reported) {
++    return;
++  }
++  for(int i=0; i<numberOfFreeMemoryRegions; i++) {
++    freeBlocks += freeMemoryRegions[i].sizeInBlocks;
++  }
++  if(freeBlocks > 60) {
++    return;
++  }
++  for(int r=0; r<=LAST_GLOBAL_REGISTER; r++) {
++    const uint16_t ptr = globalRegister[r].pointerToRegisterData;
++    if(ptr == C47_NULL) {
++      printf("PROBE regs %s %d %d: register %d has a null pointer, %u blocks free\n", where, a, b, r, (unsigned)freeBlocks);
++      reported = true;
++      continue;
++    }
++    for(int r2=0; r2<r; r2++) {
++      if(globalRegister[r2].pointerToRegisterData == ptr) {
++        printf("PROBE regs %s %d %d: registers %d and %d have one data pointer %u\n", where, a, b, r2, r, (unsigned)ptr);
++        reported = true;
++      }
++    }
++    int found = -1;
++    for(int i=0; i<numberOfAllocatedMemoryRegions; i++) {
++      if(allocatedMemoryRegions[i].blockAddress == ptr) {
++        found = allocatedMemoryRegions[i].sizeInBlocks;
++        break;
++      }
++    }
++    if(found != (int)getRegisterFullSizeInBlocks(r)) {
++      printf("PROBE regs %s %d %d: register %d type %u at %u, %d blocks allocated, header gives %u, %u blocks free\n", where, a, b, r, (unsigned)getRegisterDataType(r), (unsigned)ptr, found, (unsigned)getRegisterFullSizeInBlocks(r), (unsigned)freeBlocks);
++      reported = true;
++    }
++  }
++  if(reported) {
++    fflush(stdout);
++  }
++}
++
++
++
+ bool_t reallocateRegister(calcRegister_t regist, uint32_t dataType, uint16_t dataSizeWithoutDataLenBlocks, uint32_t tag) { // dataSize without data length in blocks, this includes the trailing 0 for strings
+   switch(dataType) {
+     case dtComplex34:       dataSizeWithoutDataLenBlocks = COMPLEX34_SIZE_IN_BLOCKS;     break;
+@@ -2344,6 +2398,16 @@
+     if(!isMemoryBlockAvailable(dataSizeWithDataLenBlocks, 2, 0.1f)) {
+       #if defined(PC_BUILD)
+         printf("In function reallocateRegister: required %" PRIu16 " blocks for register #%" PRId16 " but no data blocks with enough size are available!\n", dataSizeWithoutDataLenBlocks, regist);
++        printf("PROBE realloc fails: register %d stays type %u at %u, new type %u\n", regist, (unsigned)getRegisterDataType(regist), (unsigned)globalRegister[regist <= LAST_GLOBAL_REGISTER ? regist : 0].pointerToRegisterData, (unsigned)dataType);
++        {
++          void *cs[12];
++          int n = backtrace(cs, 12);
++          char **strs = backtrace_symbols(cs, n);
++          for(int k=1; k<n; k++) {
++            printf("PROBE   %s\n", strs[k]);
++          }
++          free(strs);
++        }
+         fflush(stdout);
+       #endif // PC_BUILD
+       displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+--- src/c47/saveRestoreCalcState.c
++++ src/c47/saveRestoreCalcState.c
+@@ -2988,7 +2988,7 @@
+ 
+       if(firstFreeProgramByte + freeProgramBytes != beginOfProgramMemory + TO_BYTES(numberOfBlocks) - 2) {
+         uint32_t diff = TO_BYTES(RAM_SIZE_IN_BLOCKS_NEW_HW - RAM_SIZE_IN_BLOCKS_OLD_HW);
+-        #if defined(DMCP_BUILD) && defined(OLD_HW)
++        #if (defined(DMCP_BUILD) && defined(OLD_HW)) || defined(SIM_DM42_RAM)
+           if((firstFreeProgramByte + freeProgramBytes - diff == beginOfProgramMemory + TO_BYTES(numberOfBlocks) - 2)) {
+             currentStep -= diff;
+             firstFreeProgramByte -= diff;
+@@ -2998,7 +2998,7 @@
+             currentStep += diff;
+             firstFreeProgramByte += diff;
+           }
+-        #endif // DMCP_BUILD && OLD_HW
++        #endif // (DMCP_BUILD && OLD_HW) || SIM_DM42_RAM
+       }
+ 
+       if(programsLoadMode == LM_PROGRAMS) { // .END. to END
+--- src/c47/stack.c
++++ src/c47/stack.c
+@@ -19,6 +19,12 @@
+ 
+ 
+ void liftStack(void) {
++  if(getenv("FIX416") != NULL && !isMemoryBlockAvailable(REAL34_SIZE_IN_BLOCKS, 1, 0.0f)) {
++    printf("PROBE416 liftStack refused, X type %u\n", (unsigned)getRegisterDataType(REGISTER_X));
++    fflush(stdout);
++    displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
++    return;
++  }
+   if(getSystemFlag(FLAG_ASLIFT)) {
+     if(currentInputVariable != INVALID_VARIABLE) {
+       currentInputVariable |= 0x8000;
+@@ -34,6 +40,10 @@
+ 
+   setRegisterDataPointer(REGISTER_X, allocC47Blocks(REAL34_SIZE_IN_BLOCKS));
+   setRegisterDataType(REGISTER_X, dtReal34, amNone);
++  if(getRegisterDataPointer(REGISTER_X) == NULL) {
++    printf("PROBE416 liftStack left X with a null pointer\n");
++    fflush(stdout);
++  }
+ }
+ 
+ 
+@@ -54,6 +64,7 @@
+     xcopy(getRegisterDataPointer(getStackTop() - 1), getRegisterDataPointer(getStackTop()), TO_BYTES(sizeInBlocks));
+   }
+   else {
++    printf("PROBE _Drop: two stack levels have one data pointer\n");
+     lastErrorCode = ERROR_RAM_FULL;
+   }
+ }

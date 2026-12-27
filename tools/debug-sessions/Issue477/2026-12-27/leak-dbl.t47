@@ -1,0 +1,15 @@
+cf 98
+cf 99
+nim 0; nim 10000; nim 1; xeq i∑⒩ DBL
+puts "control, no leak, 0..10000: X=[reg X] expect 100010000"; stdout flush
+sf 99
+for {set i 1} {$i < 10} {incr i} {
+  nim 1; nim 1000; nim 1; xeq i∑⒩ DBL
+  puts "leak on, [expr {1000 * $i}] terms: X=[reg X] expect 1001000"; stdout flush
+}
+for {set i 1} {$i < 301} {incr i} {
+  nim 1; nim 100; nim 1; xeq i∑⒩ DBL
+  puts "leak on, [expr {9000 + 100 * $i}] terms: X=[reg X] expect 10100"; stdout flush
+}
+cf 99
+puts "END: no stop"; stdout flush

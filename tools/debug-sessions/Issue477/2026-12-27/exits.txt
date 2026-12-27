@@ -1,0 +1,30 @@
+LBL 'SQR'
+  𝑥²
+RTN
+LBL 'CTL'
+RTN
+LBL 'EFAC'
+  5
+  𝑥⇄𝑦
+  -
+  𝑥!
+RTN
+LBL 'THIRD'
+  3
+  ÷
+RTN
+LBL 'NEST'
+  1
+  𝑥⇄𝑦
+  1
+  iΣₙ 'CTL'
+RTN
+LBL 'NERR'
+  1
+  𝑥⇄𝑦
+  1
+  iΣₙ 'EFAC'
+RTN
+LBL 'HALT'
+  STOP
+RTN

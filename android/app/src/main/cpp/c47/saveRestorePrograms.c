@@ -200,8 +200,11 @@
 
   // Refuse what cannot fit, before reserving anything. The second bound is the program area's own accounting: freeProgramBytes is a uint16_t,
   // and _addSpaceAfterPrograms() takes a uint16_t size, so a larger claim would reserve only its low 16 bits while the read loop writes them all.
-  static bool_t _programTooLarge(uint32_t pgmSizeInByte) {
-    return (uint64_t)pgmSizeInByte + 2 > (uint64_t)freeProgramBytes + getFreeRamMemory() || (uint64_t)pgmSizeInByte + 2 > UINT16_MAX;
+  static uint8_t _programTooLarge(uint32_t pgmSizeInByte) {
+    if((uint64_t)pgmSizeInByte + 2 > UINT16_MAX) {
+      return ERROR_RAM_FULL;
+    }
+    return programMemoryError(pgmSizeInByte + 2 > freeProgramBytes ? pgmSizeInByte + 2 - freeProgramBytes : 0);
   }
 
 
@@ -851,8 +854,9 @@ void fnLoadProgram(uint16_t unusedButMandatoryParameter) {
       return;
     }
 
-    if(_programTooLarge(pgmSizeInByte)) {
-      displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+    const uint8_t sizeError = _programTooLarge(pgmSizeInByte);
+    if(sizeError != ERROR_NONE) {
+      displayCalcErrorMessage(sizeError, ERR_REGISTER_LINE);
       ioFileClose();
       return;
     }
@@ -931,14 +935,15 @@ static void _programMemoryMoved(const uint8_t *oldBeginOfProgramMemory) {
 
 // Makes the program memory large enough for a program of pgmSizeInByte bytes after the last one, and returns the free space where the bytes can be received for
 // loadProgramBytes(), so the program needs no second copy in RAM. firstFreeProgramByte and the programs are not changed, so releaseProgramBytes() can give the space
-// back. Returns NULL, with ERROR_RAM_FULL shown and nothing changed, when the program does not fit.
+// back. Returns NULL, with the error shown and nothing changed, when the program does not fit.
 uint8_t *reserveProgramBytes(uint32_t pgmSizeInByte) {
   uint32_t claim = pgmSizeInByte + 2 * PROGRAM_ROOM_GAP;
   const uint8_t *oldBeginOfProgramMemory = beginOfProgramMemory;
 
   // _addSpaceAfterPrograms() takes a uint16_t size, and freeProgramBytes, also a uint16_t, must have room for the request plus up to one block of rounding
-  if((uint64_t)claim > (uint64_t)freeProgramBytes + getFreeRamMemory() || claim + TO_BYTES(1) > UINT16_MAX) {
-    displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+  const uint8_t sizeError = claim + TO_BYTES(1) > UINT16_MAX ? ERROR_RAM_FULL : programMemoryError(claim > freeProgramBytes ? claim - freeProgramBytes : 0);
+  if(sizeError != ERROR_NONE) {
+    displayCalcErrorMessage(sizeError, ERR_REGISTER_LINE);
     return NULL;
   }
   roomSavedBlocks = RAM_SIZE_IN_BLOCKS - TO_C47MEMPTR(beginOfProgramMemory);
@@ -993,8 +998,9 @@ bool_t loadProgramBytes(const uint8_t *bytes, uint32_t pgmSizeInByte, uint32_t v
     #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
     return false;
   }
-  if(_programTooLarge(pgmSizeInByte)) {
-    displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
+  const uint8_t sizeError = _programTooLarge(pgmSizeInByte);
+  if(sizeError != ERROR_NONE) {
+    displayCalcErrorMessage(sizeError, ERR_REGISTER_LINE);
     return false;
   }
   programBytes = bytes;

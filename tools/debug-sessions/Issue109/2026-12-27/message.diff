@@ -1,0 +1,50 @@
+--- src/c47/memory.c
++++ src/c47/memory.c
+@@ -147,21 +147,25 @@
+   }
+ #endif // PC_BUILD
+ 
+-static void *gmpAllocFailed(void) {
++static void *gmpAllocFailed(size_t asked) {
+   // GMP never checks what its allocator returns, so a NULL here becomes limb writes through a null pointer. TMP_ALLOC blocks over the 1 KB split of the gmp-impl.h
+   // overlay reach these functions too, through __gmp_tmp_reentrant_alloc, so heap exhaustion stops here with a message instead of corrupting memory mid-arithmetic.
+-  static char probe[80];
++  static char probe[120];
+   if(getFlag(98)) {
+     return NULL;
+   }
+-  sprintf(probe, "T477c: GMP is out of memory, GMP total %" PRIu32 " bytes", (uint32_t)gmpMemInBytes);
++  #if defined(DMCP_BUILD)
++    sprintf(probe, "T109b: GMP is out of memory. Asked %" PRIu32 " free %" PRIu32 " largest %" PRIu32, (uint32_t)asked, (uint32_t)sys_free_mem(), (uint32_t)sys_largest_free_mem());
++  #else // !DMCP_BUILD
++    sprintf(probe, "T109b: GMP is out of memory. Asked %" PRIu32, (uint32_t)asked);
++  #endif // DMCP_BUILD
+   #if defined(PC_BUILD)
+     fprintf(stderr, "%s\n", probe);
+   #endif // PC_BUILD
+   displayBugScreen(probe);
+   #if defined(DMCP_BUILD)
+     lcd_refresh();
+-    sys_delay(5000);
++    wait_for_key_press();
+     sys_reset();
+   #else // !DMCP_BUILD
+     exit(255);
+@@ -181,7 +185,7 @@
+     }
+   #endif // PC_BUILD
+   if(pcMemPtr == NULL && sizeInBytes != 0) {
+-    return gmpAllocFailed();
++    return gmpAllocFailed(sizeInBytes);
+   }
+   return pcMemPtr;
+ }
+@@ -200,7 +204,7 @@
+     }
+   #endif // PC_BUILD
+   if(pcNewPtr == NULL && newSizeInBytes != 0) {
+-    return gmpAllocFailed();
++    return gmpAllocFailed(newSizeInBytes);
+   }
+   return pcNewPtr;
+ }

@@ -1,0 +1,42 @@
+--- src/c47/memory.c
++++ src/c47/memory.c
+@@ -154,14 +154,14 @@
+   if(getFlag(98)) {
+     return NULL;
+   }
+-  sprintf(probe, "T477b: GMP is out of memory, GMP total %" PRIu32 " bytes", (uint32_t)gmpMemInBytes);
++  sprintf(probe, "T477c: GMP is out of memory, GMP total %" PRIu32 " bytes", (uint32_t)gmpMemInBytes);
+   #if defined(PC_BUILD)
+     fprintf(stderr, "%s\n", probe);
+   #endif // PC_BUILD
+   displayBugScreen(probe);
+   #if defined(DMCP_BUILD)
+     lcd_refresh();
+-    wait_for_key_press();
++    sys_delay(5000);
+     sys_reset();
+   #else // !DMCP_BUILD
+     exit(255);
+--- src/c47/mathematics/square.c
++++ src/c47/mathematics/square.c
+@@ -14,6 +14,20 @@
+     goto end;
+   }
+ 
++  if(getFlag(97)) {
++    uint32_t aaa;
++    longInteger_t bbb;
++    longIntegerInit(bbb);
++    longIntegerCopy(lgInt, bbb);
++    longIntegerToUInt32(lgInt, aaa);
++    while(aaa > 1) {
++      longIntegerAdd(bbb, lgInt, bbb);
++      aaa--;
++    }
++    convertLongIntegerToLongIntegerRegister(bbb, REGISTER_X);
++    longIntegerFree(bbb);
++    goto end;
++  }
+   longIntegerMultiply(lgInt, lgInt, lgInt);
+   convertLongIntegerToLongIntegerRegister(lgInt, REGISTER_X);
+ end:

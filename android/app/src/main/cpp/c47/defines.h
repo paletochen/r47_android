@@ -66,6 +66,7 @@
 #define OPTION_SLVQ_SLVC               //                   // SLVQ, SLVC quadratic and cubic roots
 #define OPTION_SLVP_POLY               //                   // SLVP general polynomial roots (companion matrix through the EIGEN QR solver; requires OPTION_EIGEN)
 #define OPTION_INFSUMS                 //                   // Infinity sum with the early stop; the plain programmable sum and product stay
+#define OPTION_CSOLVE                  //                   // CSOLVE: a complex root of a program, from two guesses (requires OPTION_GRAPHICS)
 #define OPTION_EML                     //                   // EML: e^Y - Ln X, the universal function
 #define OPTION_ATEXT                   //                   // ATEXT: the string in a register, displayed from the PIXEL position
 #define OPTION_ATEXT_FONTS             //                   // GRFNT, GRFNT#: the ATEXT font (requires OPTION_ATEXT)
@@ -227,7 +228,7 @@
 
   #if defined(DMCP_PACKAGE1)             // PACKAGE 1 (free 2880) // ALL DIST, Stripped ELLIPSE X.FN menu; NO EIGEN; ELEC; FAST FIN; NO IR PRINTING
             #undef  OPTION_ELLIPTIC      // ✓ 13112 bytes // Without ELLIPTIC
-    #define OPTION_BESSEL                // ☑  5000 bytes // Without X.FN BESSEL
+    #define OPTION_BESSEL                // ☑  3240 bytes // Without X.FN BESSEL
     #define OPTION_ORTHO                 // ☑   504 bytes // Without X.FN ORTHO MENU
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑ 22096 bytes // (1) Without Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
@@ -246,7 +247,7 @@
 
   #if defined(DMCP_PACKAGE2)             // PACKAGE 2 (free 1080 ☑) // Limited2 DIST; Full X.FN menu; NO EIGEN; NO ELEC; SLOW FIN; IR PRINTING
     #define OPTION_ELLIPTIC              // ☑ 13192 bytes // Without ELLIPTIC
-    #define OPTION_BESSEL                // ☑  4984 bytes // Without X.FN BESSEL
+    #define OPTION_BESSEL                // ☑  3208 bytes // Without X.FN BESSEL
     #define OPTION_ORTHO                 // ☑   696 bytes // Without X.FN ORTHO MENU
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑  9264 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
@@ -265,7 +266,7 @@
 
   #if defined(DMCP_PACKAGE3)             // PACKAGE 3 (free 944) // Limited0 DIST, Full X.FN menu; EIGEN; ELEC; FAST FIN; IR PRINTING
             #undef  OPTION_ELLIPTIC      // ✓ 13112 bytes // Without ELLIPTIC
-            #undef  OPTION_BESSEL        // ☑  5008 bytes // Without X.FN BESSEL
+            #undef  OPTION_BESSEL        // ☑  3240 bytes // Without X.FN BESSEL
             #undef  OPTION_ORTHO         // ☑   696 bytes // Without X.FN ORTHO MENU
     #define OPTION_DISTRIBUTIONS         // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
     #define OPTION_DIST_NORMAL           // ☑  2200 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
@@ -289,7 +290,7 @@
 
   #if defined(DMCP_PACKAGE4_NOOPT)       // PACKAGE 4 (free 41808) // Minimal, no math options included, IR PRINTING; FOR GITLAB PIPELINE COMPILE
             #undef  OPTION_ELLIPTIC      // ✓ 13112 bytes // Without ELLIPTIC
-            #undef  OPTION_BESSEL        // ✓  4968 bytes // Without X.FN BESSEL
+            #undef  OPTION_BESSEL        // ✓  3224 bytes // Without X.FN BESSEL
             #undef  OPTION_ORTHO         // ✓   656 bytes // Without X.FN ORTHO MENU
             #undef  OPTION_DISTRIBUTIONS // ✓     0 bytes // Without the DIST menu top-level link; the subsets below carry the code
             #undef  OPTION_DIST_NORMAL   // ✓  2000 bytes // Without (1) Norml, LgNrm, StdNorml: 12 items, submenus NORML STDNORML; base set, undefines DIST_B/C/D
@@ -330,6 +331,7 @@
     #define OPTION_EDIT_PEM              // ✓  1808 bytes // Without number and function parameter editing in PEM. Not complete EDIT removal.
     #define OPTION_LONGPRESS_CFG         // ✓  1248 bytes // Logic for longpress assignment to the f/g key
     #define OPTION_INFSUMS               // ✓   376 bytes // Infinity sum with the early stop; the plain programmable sum and product stay
+    #define OPTION_CSOLVE                // ✓   160 bytes // CSOLVE: a complex root of a program, from two guesses
     #define OPTION_EML                   // ✓   368 bytes // EML: e^Y - Ln X, the universal function
     #define OPTION_ATEXT                 // ✓   504 bytes // ATEXT: the string in a register, displayed from the PIXEL position
     #define OPTION_ATEXT_FONTS           // ✓   592 bytes // GRFNT, GRFNT#: the ATEXT font
@@ -363,6 +365,11 @@
 #if !defined(OPTION_ATEXT)
   #undef OPTION_ATEXT_FONTS
 #endif // !OPTION_ATEXT
+
+// OPTION_CSOLVE runs the complex solver of graph.c, which is compiled with OPTION_GRAPHICS
+#if !defined(OPTION_GRAPHICS)
+  #undef OPTION_CSOLVE
+#endif // !OPTION_GRAPHICS
 
 // OPTION_SLVP_POLY (polynomial roots) requires OPTION_EIGEN (it feeds the companion matrix to the QR eigensolver): never leave SLVP on without EIGEN
 // OPTION_EIGEN_159 is the eigen 159 digit path: without EIGEN its only callers go, leaving solveQuadraticEquation159 and solveCubicEquation159 in flash unused
@@ -730,7 +737,8 @@
 // Total PLOT, INT and SOLVE engines that may run at once, in any combination, counted by engineNestingDepth. Not levels below the first: at 3 INT(INT(INT)) runs and a
 // fourth engine is refused, at 2 INT(INT) runs and INT(INT(INT)) is refused. PLOT counts the same, and runs only as the outermost. Past the cap the program stops with
 // ERROR_NESTING_TOO_DEEP instead of overflowing the C stack. One level each way: the DM42's measured stack use leaves it the least room, the DM42n has more, and the
-// simulator runs on a host stack. This gates on OLD_HW and NEW_HW, not on DMCP_BUILD, which both calculators define.
+// simulator runs on a host stack. This gates on OLD_HW and NEW_HW, not on DMCP_BUILD, which both calculators define. At 1 no engine runs inside another one. A
+// derivative, a sum and a product are not counted, so they run inside an engine at 1 too.
 #if defined(OLD_HW)
   #define MAX_ENGINE_NESTING_DEPTH       1
 #elif defined(NEW_HW)
@@ -974,7 +982,8 @@
 #define ERROR_NOT_INITIALIZED                     75
 #define ERROR_MULTIPLE_SOLUTIONS                  76
 #define ERROR_INVALID_UNIT                        77
-#define LAST_ERROR_MESSAGE                        77
+#define ERROR_REPACK_RAM                          78
+#define LAST_ERROR_MESSAGE                        78
 
 //Status output messages for time consuming tasks, to keep user informed
 #define LOADING_STATE_FILE                       100
@@ -1784,15 +1793,18 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 #define POLAR_DISPLAY_COMPUTE_DIGITS              (17 + 2)
 #define NUMBER_OF_DATA_TYPES_FOR_CALCULATIONS     10
 
-#if defined(DMCP_BUILD) && defined(OLD_HW) // The old HW has about 64Kb for user usable RAM
+#if (defined(DMCP_BUILD) && defined(OLD_HW)) || defined(SIM_DM42_RAM) // The old HW has about 64Kb for user usable RAM. SIM_DM42_RAM: the simulator of make t47dm42
   #define MAX_FREE_REGIONS                        50 // Maximum number of free memory regions
 #else // The new HW has about 512 KB for user usable RAM, 8 times more.
   #define MAX_FREE_REGIONS                       200 // Maximum number of free memory regions
-#endif // DMCP_BUILD && OLD_HW
+#endif // (DMCP_BUILD && OLD_HW) || SIM_DM42_RAM
+#define FREE_REGIONS_RESERVE                      10 // A register change that leaves no more free entries than this displays ERROR_REPACK_RAM
 
-#if !defined(DMCP_BUILD)
+#if defined(SIM_DM42_RAM)
+  #define MAX_ALLOCATED_REGIONS                RAM_SIZE_IN_BLOCKS // One region per block, the table cannot overflow
+#elif !defined(DMCP_BUILD)
   #define MAX_ALLOCATED_REGIONS                 5000 // Maximum number of allocated memory regions
-#endif // !DMCP_BUILD
+#endif // SIM_DM42_RAM
 
 //CLLCD mode
 #define CLLCD_FULL                                 0
@@ -2320,12 +2332,13 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 #define RAM_SIZE_IN_BLOCKS_NEW_HW              (65534) // MUST be < 2^16 - 1   (65535 = 0xffff excluded because it's the value of the C47_NULL pointer)
 #if defined(DMCP_BUILD) && defined(NEW_HW) // DMCP5
   #define RAM_SIZE_IN_BLOCKS                   RAM_SIZE_IN_BLOCKS_NEW_HW
-#elif defined(DMCP_BUILD) && !defined(NEW_HW) // DMCP
+#elif (defined(DMCP_BUILD) && !defined(NEW_HW)) || defined(SIM_DM42_RAM) // DMCP
   #define RAM_SIZE_IN_BLOCKS                   RAM_SIZE_IN_BLOCKS_OLD_HW
 #else // !DMCP_BUILD
   #define RAM_SIZE_IN_BLOCKS                   RAM_SIZE_IN_BLOCKS_NEW_HW
 #endif // DMCP_BUILD
 
+#define RAM_RESERVE_IN_BLOCKS                    128 // XEQ and LocR in a program leave one free region of this size, for the registers that the next steps change
 #define CONFIG_SIZE_IN_BLOCKS                  TO_BLOCKS(sizeof(dtConfigDescriptor_t))
 #define CONFIG_SIZE_IN_BYTES                   TO_BYTES(CONFIG_SIZE_IN_BLOCKS)
 
@@ -2416,6 +2429,7 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 #define SOLVER_STATUS_SINGLE_VARIABLE              0x0010 // 00-0 --00 ---1 ----
 #define SOLVER_STATUS_USES_FORMULA                 0x0100 // 00-0 --01 ---0 ----
 #define SOLVER_STATUS_MVAR_BEING_OPENED            0x0200 // 00-0 --10 ---0 ----
+#define SOLVER_STATUS_COMPLEX                      0x8000 // 1--- ---- ---- ----  the MVAR menu runs CSOLVE
 #define SOLVER_STATUS_TVM_APPLICATION              0x1000 // 00-1 ---- ---0 ----
 
 #define IS_EQN_INTEGRATE (((currentSolverStatus & SOLVER_STATUS_EQUATION_MODE) == SOLVER_STATUS_EQUATION_INTEGRATE) && \

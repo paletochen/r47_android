@@ -1,0 +1,11 @@
+--- src/c47/mathematics/prime.c
++++ src/c47/mathematics/prime.c
+@@ -18,7 +18,7 @@
+ #if defined(OPTION_PRIME)
+ 
+ 
+-#define maximumPrime 308   //10^308
++#define maximumPrime 1000   //10^308
+ 
+ 
+ //debugging method to disable the prime factor parts

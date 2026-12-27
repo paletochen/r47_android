@@ -1,0 +1,10 @@
+readp build.sim.debug/477/eee.p47
+reg 01 -1
+nim 0; nim 100; nim 1; xeq i∑⒩ CTL
+puts "CTL sum n, 0..100     = [reg X]  expect 5050"
+nim 0; nim 100; nim 1; xeq i∑⒩ EEE
+puts "EEE sum n^2, 0..100   = [reg X]  expect 338350"
+nim 0; nim 10000; nim 1; xeq i∑⒩ EEE
+puts "EEE sum n^2, 0..10000 = [reg X]  expect 333383335000"
+reg 01 1
+puts "marker R01 = [reg 01]  (1 = script came to its end)"

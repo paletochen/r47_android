@@ -100,6 +100,9 @@ void _fnIntegrate(uint16_t labelOrVariable, bool_t XY) {
     real34ToReal(REGISTER_REAL34_DATA(RESERVED_VARIABLE_ULIM), &ulim);
     real34ToReal(REGISTER_REAL34_DATA(RESERVED_VARIABLE_LLIM), &llim);
     calcRegister_t regist = labelOrVariable;  //at this point, it is a register variable
+    #if (MAX_ENGINE_NESTING_DEPTH > 1)
+      undoImage_t *outerImage = keepUndoImage();
+    #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
     saveForUndo();
     realSetPositiveSign(&acc);
     if(real34CompareEqual(REGISTER_REAL34_DATA(RESERVED_VARIABLE_ULIM), REGISTER_REAL34_DATA(RESERVED_VARIABLE_LLIM) )) {
@@ -185,13 +188,16 @@ done:
 
     convertRealToReal34ResultRegister(&res, REGISTER_X);
     convertRealToReal34ResultRegister(&acc, REGISTER_Y);
-    if(lastErrorCode != ERROR_SOLVER_ABORT) {
+    if(lastErrorCode != ERROR_SOLVER_ABORT && !engineNestingWasRefused) {
       temporaryInformation = TI_INTEGRAL;
     }
     else {
       programRunStop = PGM_WAITING;   // abort halts the program; PGM_WAITING lets an outer engine stop too (like fnSolve)
     }
     adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
+    #if (MAX_ENGINE_NESTING_DEPTH > 1)
+      restoreUndoImage(outerImage);
+    #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
   }
   else {
     displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
@@ -1636,12 +1642,16 @@ void integrate(calcRegister_t regist, const real_t *a, const real_t *b, real_t *
   ++currentSolverNestingDepth;
   setSystemFlag(FLAG_INTING);
   clearSystemFlag(FLAG_SOLVING);
-  if(++engineNestingDepth > MAX_ENGINE_NESTING_DEPTH) {          // too deep: skip the heavy frame. _fnIntegrate refuses on the same terms at entry
+  ++engineNestingDepth;
+  #if (MAX_ENGINE_NESTING_DEPTH > 1)
+  if(engineNestingDepth > MAX_ENGINE_NESTING_DEPTH) {            // too deep: skip the heavy frame. _fnIntegrate refuses on the same terms at entry
     realSetZero(res);
     programRunStop = PGM_WAITING;
     thereIsSomethingToUndo = false;
   }
-  else {
+  else
+  #endif // (MAX_ENGINE_NESTING_DEPTH > 1)
+  {
   #if USE_NEW_DEI_INTEGRATION_CODE > 0
   if(realCompareLessThan(a, b)) {
     dbl_exp_int_new(regist, a, b, acc, res, 1, realContext);
@@ -1664,6 +1674,7 @@ void integrate(calcRegister_t regist, const real_t *a, const real_t *b, real_t *
   --engineNestingDepth;
   if((--currentSolverNestingDepth) == 0) {
     clearSystemFlag(FLAG_INTING);
+    clearSystemFlag(FLAG_SOLVING);                               // set where the function runs EIGVAL, a sum, a product or a solver
   }
   else if(was_solving) {
     clearSystemFlag(FLAG_INTING);

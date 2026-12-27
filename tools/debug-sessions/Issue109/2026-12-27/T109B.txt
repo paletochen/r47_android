@@ -1,0 +1,29 @@
+LBL 'NXT'
+  LocR 3
+  10 ENTER 275 𝑦ˣ NEXTP
+  10 275 𝑦ˣ - STO .00
+  10 ENTER 299 𝑦ˣ NEXTP
+  10 299 𝑦ˣ - STO .01
+  10 ENTER 308 𝑦ˣ NEXTP
+  10 308 𝑦ˣ - STO .02
+  CLSTK
+  RCL .00 RCL .01 RCL .02
+  RTN
+LBL 'PRA'
+  10 318 𝑦ˣ 270 + NEXTP
+  10 318 𝑦ˣ -
+  RTN
+LBL 'PRB'
+  2 2209 𝑦ˣ 1 - XEQ 09
+  RTN
+LBL 'PRC'
+  2 2203 𝑦ˣ 1 - XEQ 09
+  RTN
+LBL 09
+  PRIME?
+  GTO 01
+  222
+  RTN
+LBL 01
+  111
+  RTN

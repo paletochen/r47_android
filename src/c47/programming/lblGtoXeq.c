@@ -173,7 +173,7 @@ void fnExecute(uint16_t label) {
   if(programRunStop == PGM_RUNNING) {
     subroutineLevelHeader_t *oldCurrentSubroutineLevelData = currentSubroutineLevelData;
     allSubroutineLevels.numberOfSubroutineLevels += 1;
-    currentSubroutineLevelData = allocC47Blocks(3);
+    currentSubroutineLevelData = isMemoryBlockAvailable(RAM_RESERVE_IN_BLOCKS, 1, 0.0f) ? allocC47Blocks(3) : NULL;
     if(currentSubroutineLevelData) {
       oldCurrentSubroutineLevelData->ptrToNextLevel = TO_C47MEMPTR(currentSubroutineLevelData);
       currentReturnProgramNumber = currentProgramNumber;
@@ -197,6 +197,7 @@ void fnExecute(uint16_t label) {
       // OUT OF MEMORY
       // May occur if nested too deeply: we don't have tail recursion optimization
       currentSubroutineLevelData = oldCurrentSubroutineLevelData;
+      allSubroutineLevels.numberOfSubroutineLevels -= 1;
       displayCalcErrorMessage(ERROR_RAM_FULL, ERR_REGISTER_LINE);
     }
   }
@@ -901,11 +902,12 @@ int16_t executeOneStep(uint8_t *step) {
       return 0;
     }
 
-    case ITM_SOLVE: {     //  1608
+    case ITM_SOLVE:       //  1608
+    case ITM_CSOLVE: {    //  2733
       currentSolverStatus &= ~SOLVER_STATUS_USES_FORMULA;
       _executeOp(step, op, PARAM_REGISTER);
       if(temporaryInformation == TI_SOLVER_FAILED) {
-        if(lastErrorCode == ERROR_SOLVER_ABORT) {   // abort: keep the error so the loop halts on the SOLVE step (like INT); no not-found skip
+        if(lastErrorCode == ERROR_SOLVER_ABORT || lastErrorCode == ERROR_NESTING_TOO_DEEP) {   // abort: keep the error so the loop halts on the SOLVE step (like INT); no not-found skip
           return 0;
         }
         lastErrorCode = ERROR_NONE;
@@ -1137,8 +1139,21 @@ stopProgram:
   if(programRunStop == PGM_RUNNING && !nestedEngine) {
     programRunStop = PGM_STOPPED;
   }
-  if(lastErrorCode != ERROR_NONE && !nestedEngine) {
+  if(lastErrorCode != ERROR_NONE && !nestedEngine && engineNestingDepth == 0) {
     thereIsSomethingToUndo = false;  // a top-level program stopped by an error leaves the stack at the error point; its launcher (XEQ, R/S) must not undo it to the pre-run state
+  }
+  if(lastErrorCode == ERROR_RAM_FULL && !nestedEngine && engineNestingDepth == 0) {
+    // The return levels are released, so that memory is available again. The program stays at the step of the error.
+    uint16_t origLocalStepNumber = currentLocalStepNumber;
+    uint16_t origProgramNumber = currentProgramNumber;
+    uint8_t *origStep = currentStep;
+    while(currentSubroutineLevel > 0) {
+      fnReturn(0);
+    }
+    cleanLocalFlagsAndRegisters();
+    currentLocalStepNumber = origLocalStepNumber;
+    currentProgramNumber = origProgramNumber;
+    currentStep = origStep;
   }
   if(programRunStop != PGM_RUNNING) {
     entryStatus &= 0xfe;

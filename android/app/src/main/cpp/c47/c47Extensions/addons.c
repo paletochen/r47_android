@@ -1626,51 +1626,31 @@ TO_QSPI static const struct {
 
 void fnExchangeStkToMx(uint16_t opType) {
 #if defined(OPTION_VECTOR)
+  const bool_t isMatrix = getRegisterDataType(REGISTER_X) == dtReal34Matrix || getRegisterDataType(REGISTER_X) == dtComplex34Matrix;   // a matrix in X unpacks, anything else packs
+
   switch(opType) {
-#if defined(OPTION_VECTOR)
     case ITM_stkexV2:{
-      if(isRegisterMatrix2dVector(REGISTER_X)) {
+      if(isMatrix) {
         fnConvertMxToStk(indexOfItems[ITM_V2toSTK].param);
       }
-      else if((getRegisterDataType(REGISTER_X) == dtReal34 || getRegisterDataType(REGISTER_X) == dtLongInteger) && (getRegisterDataType(REGISTER_Y) == dtReal34 || getRegisterDataType(REGISTER_Y) == dtLongInteger)) {
-        fnConvertStkToMx(indexOfItems[ITM_STKtoV2].param);
-      }
       else {
-        #if !defined(TESTSUITE_BUILD)
-          displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
-          #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-            sprintf(errorMessage, "invalid data type %s and %s", getRegisterDataTypeName(REGISTER_Y, true, false), getRegisterDataTypeName(REGISTER_X, true, false));
-            moreInfoOnError("In function fnExchangeStkToMx:", errorMessage, NULL, NULL);
-          #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
-        #endif // !TESTSUITE_BUILD
+        fnConvertStkToMx(indexOfItems[ITM_STKtoV2].param);
       }
       break;
     }
 
     case ITM_stkexV3:{
-      if(isRegisterMatrix3dVector(REGISTER_X)) {
+      if(isMatrix) {
         fnConvertMxToStk(VECT_CR_AUT); // indexOfItems[ITM_V3toSTK].param);
       }
-      else if((getRegisterDataType(REGISTER_X) == dtReal34 || getRegisterDataType(REGISTER_X) == dtLongInteger) &&
-              (getRegisterDataType(REGISTER_Y) == dtReal34 || getRegisterDataType(REGISTER_Y) == dtLongInteger) &&
-              (getRegisterDataType(REGISTER_Z) == dtReal34 || getRegisterDataType(REGISTER_Z) == dtLongInteger)) {
-        fnConvertStkToMx(VECT_CR_AUT); // indexOfItems[ITM_STKtoV3].param);
-      }
       else {
-        #if !defined(TESTSUITE_BUILD)
-          displayCalcErrorMessage(ERROR_INVALID_DATA_TYPE_FOR_OP, ERR_REGISTER_LINE);
-          #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-            sprintf(errorMessage, "invalid data type %s and %s", getRegisterDataTypeName(REGISTER_Y, true, false), getRegisterDataTypeName(REGISTER_X, true, false));
-            moreInfoOnError("In function fnExchangeStkToMx:", errorMessage, NULL, NULL);
-          #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
-        #endif // !TESTSUITE_BUILD
+        fnConvertStkToMx(VECT_CR_AUT); // indexOfItems[ITM_STKtoV3].param);
       }
       break;
     }
-#endif //OPTION_VECTOR
 
-    case ITM_stkexV4:{                                   // a matrix in X unpacks; anything else packs and the register read raises the type error
-      if(getRegisterDataType(REGISTER_X) == dtReal34Matrix || getRegisterDataType(REGISTER_X) == dtComplex34Matrix) {
+    case ITM_stkexV4:{
+      if(isMatrix) {
         fnConvertMxToStk(VECT_CR_tzyx);
       }
       else {

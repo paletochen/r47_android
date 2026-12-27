@@ -27,6 +27,7 @@ File                                                     Changes                
 2026-08-12_TEST-menu-extensions-to-SI-logic_...          adds ANDbits, ORbits, XORbits                                    TEST-menu-extensions-to-SI-logic
 2026-10-01_units-algebra_...                             adds UBASE→, UNIT.OP, →UBASE, UVAL, CONVERT, →UNIT, UFACT,       units/algebra, davidemerson/units branches
                                                          UNIT.PFX
+2026-12-25_CSOLVE_...                                    adds CSOLVE                                                      the branch that adds CSOLVE
 
 Charset patch, not an op-table patch.
 

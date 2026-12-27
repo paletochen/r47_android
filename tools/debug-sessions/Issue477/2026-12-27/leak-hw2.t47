@@ -1,0 +1,10 @@
+sf 98
+sf 99
+puts "leak on, out-of-memory stop off"; stdout flush
+for {set i 1} {$i < 41} {incr i} {
+  nim 1; nim 1000; nim 1; xeq i∑⒩ EEE
+  puts "block $i of 1000: X=[reg X] expect 333833500"; stdout flush
+}
+cf 98
+cf 99
+puts "END: no crash in 40000 iterations"; stdout flush

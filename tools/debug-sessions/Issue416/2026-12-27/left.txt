@@ -1,0 +1,40 @@
+LBL 'NOMV'
+  1 +
+  RTN
+LBL 'DEEPL'
+  1 STO+ 05
+  LocR 01
+  XEQ 'DEEPL'
+  RTN
+LBL 'PA'
+  LocR 01
+  XEQ 'DEEPL'
+  RTN
+LBL 'PB'
+  LocR 02
+  XEQ 'DEEPL'
+  RTN
+LBL 'PC'
+  LocR 03
+  XEQ 'DEEPL'
+  RTN
+LBL 'PD'
+  LocR 04
+  XEQ 'DEEPL'
+  RTN
+LBL 'PE'
+  LocR 05
+  XEQ 'DEEPL'
+  RTN
+LBL 'PF'
+  LocR 06
+  XEQ 'DEEPL'
+  RTN
+LBL 'PG'
+  LocR 07
+  XEQ 'DEEPL'
+  RTN
+LBL 'PH'
+  LocR 08
+  XEQ 'DEEPL'
+  RTN

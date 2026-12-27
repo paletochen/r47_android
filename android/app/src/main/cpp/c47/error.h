@@ -12,6 +12,7 @@
   void displayBugScreen         (const char *msg);
   void displayCalcErrorMessage  (uint8_t errorCode, calcRegister_t errMessageRegisterLine);
   void displayDomainErrorMessage(uint8_t errorCode, calcRegister_t errMessageRegisterLine);
+  uint8_t programMemoryError    (uint32_t sizeInBytes);
   void moreInfoOnError          (const char *m1, const char *m2, const char *m3, const char *m4);
   #if (EXTRA_INFO_ON_CALC_ERROR != 1)
     void typeError              (void);

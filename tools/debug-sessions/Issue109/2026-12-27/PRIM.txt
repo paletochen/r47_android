@@ -1,0 +1,39 @@
+LBL 'PAAA'
+  2 2203 𝑦ˣ 1 -
+  GTO 09
+LBL 'PBBB'
+  2 2281 𝑦ˣ 1 -
+  GTO 09
+LBL 'PCCC'
+  2 3217 𝑦ˣ 1 -
+  GTO 09
+LBL 'PDDD'
+  2 2209 𝑦ˣ 1 -
+  GTO 09
+LBL 'PEEE'
+  2 607 𝑦ˣ 1 -
+LBL 09
+  PRIME?
+  GTO 01
+  222
+  RTN
+LBL 01
+  111
+  RTN
+LBL 'PGGG'
+  10 ENTER 299 𝑦ˣ NEXTP
+  10 299 𝑦ˣ -
+  RTN
+LBL 'PHHH'
+  10 ENTER 275 𝑦ˣ NEXTP
+  10 275 𝑦ˣ -
+  RTN
+LBL 'PIII'
+  10 ENTER 308 𝑦ˣ NEXTP
+  10 308 𝑦ˣ -
+  RTN
+LBL 'PFFF'
+  10 318 𝑦ˣ 270 +
+  NEXTP
+  10 318 𝑦ˣ -
+  RTN

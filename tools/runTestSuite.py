@@ -9,8 +9,8 @@
 # against the entry that made it. TESTSUITE_PROCESSES=1 runs the whole list in one testSuite process instead.
 #
 # Each process runs in its own folder under <build>/src/testSuite/parallel, with a copy of res/testPgms/testPgms.bin, because the suite writes
-# backupTest.cfg, c47programTest.bin and the plot bitmaps to its working folder. The output of every entry is printed in list order, followed by the combined
-# count.
+# backupTest.cfg, c47programTest.bin and the plot bitmaps to its working folder. The plot bitmaps of all processes are put together in the parallel folder at
+# the end. The output of every entry is printed in list order, followed by the combined count.
 #
 # With --log the full output goes to that file, and the terminal shows the number of finished files, the entries that failed and the count.
 #
@@ -134,6 +134,8 @@ def run_parallel(binary, test_list, entries, processes, log_path):
         pool.shutdown(wait=False, cancel_futures=True)
         sys.exit(130)
     pool.shutdown()
+    for image in sorted(binary.parent.glob("parallel/*/c47plotTest*.bmp")):
+        image.replace(binary.parent / "parallel" / image.name)
 
     for i, entry in enumerate(entries):
         returncode, output = results[entry]

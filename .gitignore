@@ -2,6 +2,7 @@
 /build
 /build.sim*
 /t47bench
+/t47dm42
 /bench-results.csv
 /dep/gmp-6.2.1
 /wp43

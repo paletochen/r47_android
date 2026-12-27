@@ -25,6 +25,7 @@ extern char plotStatMx[8];
 
 void    graphRangeGuard(real_t *lo, real_t *hi);
 void    fnEqSolvGraph (uint16_t func);
+void    fnCSolve      (uint16_t labelOrVariable);
 void    graph_stat(uint16_t unusedButMandatoryParameter);
 int32_t drawMxN(void);
 void    fnClDrawMx(uint8_t origin);

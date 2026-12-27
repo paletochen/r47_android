@@ -1,0 +1,13 @@
+readp build.sim.debug/416/progs.p47
+mem#
+puts "MEM0=[reg X]"
+reg 05 0
+xeq DEEP
+puts "R05=[reg 05]"
+clstk
+clstk
+nim 41
+xeq NOMV
+puts "A=[reg X] (42 = usable)"
+mem#
+puts "MEM=[reg X]"

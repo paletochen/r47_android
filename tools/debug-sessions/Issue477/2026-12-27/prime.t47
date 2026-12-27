@@ -1,0 +1,9 @@
+set d build.sim.debug/477
+reg 01 0
+nim 2; nim 2203; yˣ; nim 1; xeq -; prime?; snap $d/${tag}2203
+reg 01 1
+nim 2; nim 2209; yˣ; nim 1; xeq -; prime?; snap $d/${tag}2209
+reg 01 2
+nim 2; nim 2281; yˣ; nim 1; xeq -; prime?; snap $d/${tag}2281
+reg 01 3
+puts "marker R01 = [reg 01]  (3 = the three PRIME? calls returned)"

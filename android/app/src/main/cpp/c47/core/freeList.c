@@ -165,15 +165,15 @@ void freeListReduce(void *pcMemPtr, size_t oldSizeInBlocks, size_t newSizeInBloc
   // new free block
   if(!done) {
     if(numberOfFreeMemoryRegions == MAX_FREE_REGIONS) {
-      #if defined(DMCP_BUILD)
-        backToSystem(NOPARAM);
-      #else // !DMCP_BUILD
+      #if !defined(DMCP_BUILD)
         printf("\n**********************************************************************\n");
         printf("* The maximum number of free memory blocks has been exceeded!        *\n");
         printf("* This number must be increased or the compaction function improved. *\n");
         printf("**********************************************************************\n");
-        exit(-2);
-      #endif // DMCP_BUILD
+      #endif // !DMCP_BUILD
+      lastErrorCode = ERROR_REPACK_RAM;  // displayCalcErrorMessage writes tmpString, which can contain the new value of a register
+      errorMessageRegisterLine = ERR_REGISTER_LINE;
+      return;  // The released blocks stay unused until a RESET
     }
 
     i = 0;
@@ -301,15 +301,15 @@ void freeListFree(void *pcMemPtr, size_t sizeInBlocks) {
   // new free block
   if(!done) {
     if(numberOfFreeMemoryRegions == MAX_FREE_REGIONS) {
-      #if defined(DMCP_BUILD)
-        backToSystem(NOPARAM);
-      #else // !DMCP_BUILD
+      #if !defined(DMCP_BUILD)
         printf("\n**********************************************************************\n");
         printf("* The maximum number of free memory blocks has been exceeded!        *\n");
         printf("* This number must be increased or the compaction function improved. *\n");
         printf("**********************************************************************\n");
-        exit(-2);
-      #endif // DMCP_BUILD
+      #endif // !DMCP_BUILD
+      lastErrorCode = ERROR_REPACK_RAM;  // displayCalcErrorMessage writes tmpString, which can contain the new value of a register
+      errorMessageRegisterLine = ERR_REGISTER_LINE;
+      return;  // The released blocks stay unused until a RESET
     }
 
     i = 0;

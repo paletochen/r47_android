@@ -2,8 +2,10 @@ name: Android CI
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "14 3 * * *"
+  # Daily upstream cron disabled: handled every 6h by the autonomous R47 release agent on torete
+  # (which resolves conflicts, audits Android parity, updates Play Store + public repo, and triggers push CI).
+  # schedule:
+  #   - cron: "14 3 * * *"
   push:
     branches:
       - github_ci
