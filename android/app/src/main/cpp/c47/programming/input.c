@@ -380,20 +380,17 @@ void fnKeyType(uint16_t regist) {
 
 
 void fnPutKey(uint16_t regist) {
-    char kc[4];
     uint16_t keyCode = _getKeyArg(regist);
     uint32_t key = _keyOfKeyCode(keyCode);
 
     programRunStop = PGM_WAITING;
 
-    if(key < 37) {
-      sprintf(kc, "%02u", (unsigned int)key);
-      btnClicked(NULL, kc);
-    }
-    else if(key < NUMBER_OF_KEY_CODES) {
-      kc[0] = key - 37 + '1';
-      kc[1] = 0;
-      btnFnClicked(NULL, kc);
+    if(key < NUMBER_OF_KEY_CODES) {
+      if(!interruptKeyInBuffer()) {  // an EXIT or R/S that already waits stops a program that repeats PUTK
+        inKeyBuffer(0);              // inKeyBuffer() refuses a byte equal to the one before it, so a release goes first
+        inKeyBuffer(key + 1);        // the main loop runs the key after the program has stopped at the step after PUTK
+        inKeyBuffer(0);
+      }
     }
     else {
       displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
@@ -402,8 +399,6 @@ void fnPutKey(uint16_t regist) {
         moreInfoOnError("In function fnPutKey:", errorMessage, NULL, NULL);
       #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
     }
-
-    programRunStop = PGM_WAITING;
 }
 
 

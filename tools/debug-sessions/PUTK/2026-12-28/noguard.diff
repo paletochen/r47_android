@@ -1,0 +1,11 @@
+--- a/src/c47/programming/input.c
++++ b/src/c47/programming/input.c
+@@ -379,7 +379,7 @@
+     programRunStop = PGM_WAITING;
+ 
+     if(key < NUMBER_OF_KEY_CODES) {
+-      if(!interruptKeyInBuffer()) {  // an EXIT or R/S that already waits stops a program that repeats PUTK
++      {                              // test only: a waiting EXIT or R/S does not stop PUTK from adding its key
+         inKeyBuffer(0);              // inKeyBuffer() refuses a byte equal to the one before it, so a release goes first
+         inKeyBuffer(key + 1);        // the main loop runs the key after the program has stopped at the step after PUTK
+         inKeyBuffer(0);

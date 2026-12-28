@@ -1,0 +1,72 @@
+@ PUTK test programs, one label per case. R05 contains the key code, R07 the count.
+@ Codes: 84 R/S, 52 the digit 7, 11 the softkey F1, down arrow 71 on the R47 and 61 on the C47.
+# PUTK tests
+
+LBL 'PRS'
+  # R/S: X=4711
+  84
+  STO 05
+  PUTK 05
+  4711
+  RTN
+
+LBL 'PLP'
+  # 300 R/S: X=0
+  84
+  STO 05
+  300
+  STO 07
+  LBL 01
+    PUTK 05
+    DSE 07
+    GTO 01
+  4711
+  RCL 07
+  RTN
+
+LBL 'PDR'
+  # Down R47: X=11
+  71
+  STO 05
+  PUTK 05
+  11
+  22
+  RTN
+
+LBL 'PDC'
+  # Down C47: X=11
+  61
+  STO 05
+  PUTK 05
+  11
+  22
+  RTN
+
+LBL 'PDG'
+  # Digit 7
+  52
+  STO 05
+  PUTK 05
+  RTN
+
+LBL 'PFN'
+  # F1 of STK: X=3
+  11
+  STO 05
+  3
+  8
+  PUTK 05
+  RTN
+
+LBL 'PEX'
+  # EXIT stops it
+  84
+  STO 05
+  5000
+  STO 07
+  LBL 02
+    PUTK 05
+    DSE 07
+    GTO 02
+  RTN
+END

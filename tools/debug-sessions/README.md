@@ -5,6 +5,7 @@ This folder contains the test logs of debug sessions on the simulator and on the
 ## Folders
 
 - One folder per issue and one folder per date in it: `Issue<number>/<yyyy-mm-dd>/testLog.md`.
+- Without an issue, the folder has the name of the function or the subject: `PUTK/<yyyy-mm-dd>/testLog.md`. The Issue column of `INDEX.md` is then `none`.
 - Every new session gets a line in `INDEX.md`.
 - The Status column of `INDEX.md` contains only `closed` or `remains open`, as on GitLab. The Result column gives no opinion on closing.
 

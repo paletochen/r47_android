@@ -1706,6 +1706,9 @@ void fnUsbReceiveProgram(uint16_t channel) {
       requestAnswer(number, "ERR K takes F1 to F6, f, g, or a key number 00 to 36");
       return;
     }
+    if(strcmp(key, "32") == 0) {
+      clearKeyBuffer();                        // Else an R/S that PUTK left in the key buffer starts the program again after this EXIT
+    }
     lastErrorCode = ERROR_NONE;
     if(fnKey) {
       btnFnClicked(NULL, key);

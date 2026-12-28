@@ -1,0 +1,75 @@
+--- a/src/c47/programming/input.c
++++ b/src/c47/programming/input.c
+@@ -373,20 +373,17 @@
+ 
+ 
+ void fnPutKey(uint16_t regist) {
+-    char kc[4];
+     uint16_t keyCode = _getKeyArg(regist);
+     uint32_t key = _keyOfKeyCode(keyCode);
+ 
+     programRunStop = PGM_WAITING;
+ 
+-    if(key < 37) {
+-      sprintf(kc, "%02u", (unsigned int)key);
+-      btnClicked(NULL, kc);
+-    }
+-    else if(key < NUMBER_OF_KEY_CODES) {
+-      kc[0] = key - 37 + '1';
+-      kc[1] = 0;
+-      btnFnClicked(NULL, kc);
++    if(key < NUMBER_OF_KEY_CODES) {
++      if(!interruptKeyInBuffer()) {  // an EXIT or R/S that already waits stops a program that repeats PUTK
++        inKeyBuffer(0);              // inKeyBuffer() refuses a byte equal to the one before it, so a release goes first
++        inKeyBuffer(key + 1);        // the main loop runs the key after the program has stopped at the step after PUTK
++        inKeyBuffer(0);
++      }
+     }
+     else {
+       displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+@@ -395,8 +392,6 @@
+         moreInfoOnError("In function fnPutKey:", errorMessage, NULL, NULL);
+       #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+     }
+-
+-    programRunStop = PGM_WAITING;
+ }
+ 
+ 
+--- a/src/t47/dsl.c
++++ b/src/t47/dsl.c
+@@ -390,12 +390,26 @@
+ // =====================================================================
+ // Helper functions not worth extracting to a separate module
+ // =====================================================================
++
++static void configureKeyTimers(void);
+ 
+ /**
++ * The key a PUTK step leaves in the key buffer for the main loop. A script runs without the main loop and processes the key here.
++ */
++static void dslProcessKeyBuffer(void) {
++  if(!emptyKeyBuffer()) {
++    configureKeyTimers();
++    keyDispatchNow();
++  }
++  fnTimerExec(TO_FN_EXEC);                // the single press of a softkey waits for a second one; it runs now
++}
++
++/**
+  * What the main loop does after a key: a calculator that OFF switched off, or that left for the system, saves its state, as the simulator does when it
+  * closes, and the screen is pushed.
+  */
+ static void dslEndOfCommand(void) {
++  dslProcessKeyBuffer();
+   if(ST(STAT_PGM_END) || backToDMCP) {
+     CLR_ST(STAT_PGM_END);
+     backToDMCP = false;
+@@ -2326,6 +2340,7 @@
+   while(g_get_monotonic_time() < end) {
+     usbconPoll();
+     serialConsoleRequestPoll();
++    dslProcessKeyBuffer();
+     g_usleep(1000);
+   }
+   return JIM_OK;

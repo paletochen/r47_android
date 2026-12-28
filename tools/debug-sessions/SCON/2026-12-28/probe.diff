@@ -1,0 +1,81 @@
+--- a/src/c47/c47Extensions/serialConsole.c
++++ b/src/c47/c47Extensions/serialConsole.c
+@@ -1706,7 +1706,7 @@
+       requestAnswer(number, "ERR K takes F1 to F6, f, g, or a key number 00 to 36");
+       return;
+     }
+-    if(strcmp(key, "32") == 0) {
++    if(strcmp(key, "32") == 0 && getenv("NOCLEAR") == NULL) {   // test only: NOCLEAR gives the behaviour before the fix
+       clearKeyBuffer();                        // Else an R/S that PUTK left in the key buffer starts the program again after this EXIT
+     }
+     lastErrorCode = ERROR_NONE;
+@@ -1722,6 +1722,12 @@
+     }
+     refreshScreen(228);
+     requestAnswerError(number);
++  }
++
++
++  void testSerialExit(void) {                  // test only: the request K 32
++    char arguments[4] = "32";
++    t47Press(0, arguments);
+   }
+ 
+ 
+@@ -2068,7 +2074,18 @@
+     static uint8_t line[USIN_CHAN_SIZE + 1];   // The request; not in tmpString, because findNamedLabel() writes to tmpString while it searches for a label
+     int32_t length;
+     requestBusy = true;
+-    while(getSystemFlag(FLAG_SERCON) && heldCount < SERCON_HELD_LINES && (length = readFifoLine(SERCON_REQUEST_CHANNEL, line)) != -1) {
++    while(getSystemFlag(FLAG_SERCON) && heldCount < SERCON_HELD_LINES) {
++      length = -1;
++      for(int wait = 0; wait < 50 && length == -1; wait++) {   // test only: the next request of a fast PC is there before the poll returns
++        usbconPoll();
++        length = readFifoLine(SERCON_REQUEST_CHANNEL, line);
++        if(length == -1) {
++          g_usleep(100);
++        }
++      }
++      if(length == -1) {
++        break;
++      }
+       if(length > 0 && line[0] == SERCON_REQUEST_CHAR) {
+         hostRequest(line);
+         reset_auto_off();                      // An answered request restarts the auto-off time, as a key does
+--- a/src/t47/dsl.c
++++ b/src/t47/dsl.c
+@@ -397,6 +397,9 @@
+  * The key a PUTK step leaves in the key buffer for the main loop. A script runs without the main loop and processes the key here.
+  */
+ static void dslProcessKeyBuffer(void) {
++  if(getenv("EXITAT") != NULL) {               // test only: serve processes the keys
++    return;
++  }
+   if(!emptyKeyBuffer()) {
+     configureKeyTimers();
+     keyDispatchNow();
+@@ -2341,6 +2344,24 @@
+     usbconPoll();
+     serialConsoleRequestPoll();
+     dslProcessKeyBuffer();
++    if(getenv("EXITAT") != NULL) {             // test only: one key event per cycle, as in the main cycle of the calculator
++      extern void testSerialExit(void);
++      static int rsCount = 0;
++      uint8_t cycleKey;
++      keyBuffer_pop();
++      if(strcmp(getenv("EXITAT"), "queued") == 0 && rsCount == 99 && interruptKeyInBuffer()) {   // the 100th R/S is still in the key buffer
++        rsCount++;
++        testSerialExit();
++      }
++      if(outKeyBuffer(&cycleKey) == BUFFER_SUCCESS) {
++        configureKeyTimers();
++        if(cycleKey == 36) {
++          rsCount++;
++        }
++        processKeyCode(cycleKey);
++      }
++      refreshTimer();
++    }
+     g_usleep(1000);
+   }
+   return JIM_OK;
