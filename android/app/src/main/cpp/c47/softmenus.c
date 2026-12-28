@@ -1536,7 +1536,7 @@ TO_QSPI const softmenu_t softmenu[] = {
 #endif // OPTION_SERCON
 
 #if defined(OPTION_XFN_1000) || defined(OPTION_FIN12C)
-/* 222 */  {.menuItem = -MNU_KEYSETS,       .numItems = sizeof(menu_KEYSETS       )/sizeof(int16_t), .softkeyItem = menu_KEYSETS        },       // KEYSETS submenu, added at the end per the Wiki-reference numbering rule
+/* 223 */  {.menuItem = -MNU_KEYSETS,       .numItems = sizeof(menu_KEYSETS       )/sizeof(int16_t), .softkeyItem = menu_KEYSETS        },       // KEYSETS submenu, added at the end per the Wiki-reference numbering rule
 #endif // OPTION_XFN_1000 || OPTION_FIN12C
 /* 223 */  {.menuItem = -MNU_UNITS,         .numItems = sizeof(menu_UNITS         )/sizeof(int16_t), .softkeyItem = menu_UNITS          },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm
 /* 224 */  {.menuItem = -MNU_U_LENGTH,      .numItems = sizeof(menu_U_LENGTH      )/sizeof(int16_t), .softkeyItem = menu_U_LENGTH       },       // NOTE !! do not add menus here, add them at the end. The menu numbers are fixed for the Wiki references. 2024-02-21 jm

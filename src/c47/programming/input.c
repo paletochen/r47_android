@@ -329,80 +329,49 @@ void fnKey(uint16_t regist) {
 
 
 
-void fnKeyType(uint16_t regist) {
-  uint16_t keyCode = _getKeyArg(regist);
-  longInteger_t kt;
-  longIntegerInit(kt);
-  switch(keyCode) {
-    case 82: uInt32ToLongInteger( 0u, kt); break;
-    case 72: uInt32ToLongInteger( 1u, kt); break;
-    case 73: uInt32ToLongInteger( 2u, kt); break;
-    case 74: uInt32ToLongInteger( 3u, kt); break;
-    case 62: uInt32ToLongInteger( 4u, kt); break;
-    case 63: uInt32ToLongInteger( 5u, kt); break;
-    case 64: uInt32ToLongInteger( 6u, kt); break;
-    case 52: uInt32ToLongInteger( 7u, kt); break;
-    case 53: uInt32ToLongInteger( 8u, kt); break;
-    case 54: uInt32ToLongInteger( 9u, kt); break;
-
-    case 43:
-    case 44:
-    case 83: uInt32ToLongInteger(10u, kt); break;
-
-    case 35:
-    case 36:
-      #if (CALCMODEL == USER_R47)
-        uInt32ToLongInteger(11u, kt); break;
-      #else
-        uInt32ToLongInteger(12u, kt); break;
-      #endif
-
-    case 71:
-      #if (CALCMODEL == USER_R47)
-        uInt32ToLongInteger(12u, kt); break;
-      #else
-        uInt32ToLongInteger(11u, kt); break;
-      #endif
-
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15:
-    case 16: uInt32ToLongInteger(13u, kt); break;
-
-    case 21:
-    case 22:
-    case 23:
-    case 24:
-    case 25:
-    case 26:
-    case 31:
-    case 32:
-    case 33:
-    case 34:
-    case 41:
-    case 42:
-    case 45:
-    case 51:
-    case 55:
-    case 61:
-    case 65:
-    case 75:
-    case 81:
-    case 84:
-    case 85: uInt32ToLongInteger(12u, kt); break;
-
-    default: {
-      displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
-      #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-        sprintf(errorMessage, "keycode %u is out of range", keyCode);
-        moreInfoOnError("In function fnKeyType:", errorMessage, NULL, NULL);
-      #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
-      longIntegerFree(kt);
-      return;
-    }
+// Index of a key code in keyCodeOfKey[]: 0 to 36 for the keys, 37 to 42 for F1 to F6, NUMBER_OF_KEY_CODES for a number that is not a key code
+static uint32_t _keyOfKeyCode(uint16_t keyCode) {
+  uint32_t key = 0;
+  while(key < NUMBER_OF_KEY_CODES && keyCodeOfKey[key] != keyCode) {
+    key++;
   }
+  return key;
+}
+
+
+
+void fnKeyType(uint16_t regist) {
+  TO_QSPI static const uint8_t keyTypeOfKey[NUMBER_OF_KEY_CODES] = {  // 0 to 9 digit, 10 number entry, 11 shift, 12 other keys, 13 F1 to F6
+    12, 12, 12, 12, 12, 12,
+    #if (CALCMODEL == USER_R47)
+      12, 12, 12, 12, 11, 11,
+    #else // (CALCMODEL != USER_R47)
+      12, 12, 12, 12, 12, 12,
+    #endif // (CALCMODEL == USER_R47)
+    12, 12, 10, 10, 12,
+    12,  7,  8,  9, 12,
+    12,  4,  5,  6, 12,
+    #if (CALCMODEL == USER_R47)
+      12,  1,  2,  3, 12,
+    #else // (CALCMODEL != USER_R47)
+      11,  1,  2,  3, 12,
+    #endif // (CALCMODEL == USER_R47)
+    12,  0, 10, 12, 12,
+    13, 13, 13, 13, 13, 13
+  };
+  uint16_t keyCode = _getKeyArg(regist);
+  uint32_t key = _keyOfKeyCode(keyCode);
+  longInteger_t kt;
+  if(key == NUMBER_OF_KEY_CODES) {
+    displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+    #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+      sprintf(errorMessage, "keycode %u is out of range", keyCode);
+      moreInfoOnError("In function fnKeyType:", errorMessage, NULL, NULL);
+    #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
+    return;
+  }
+  longIntegerInit(kt);
+  uInt32ToLongInteger(keyTypeOfKey[key], kt);
   liftStack();
   convertLongIntegerToLongIntegerRegister(kt, REGISTER_X);
   longIntegerFree(kt);
@@ -413,68 +382,25 @@ void fnKeyType(uint16_t regist) {
 void fnPutKey(uint16_t regist) {
     char kc[4];
     uint16_t keyCode = _getKeyArg(regist);
+    uint32_t key = _keyOfKeyCode(keyCode);
 
     programRunStop = PGM_WAITING;
 
-    switch(keyCode) {
-      case 11:
-      case 12:
-      case 13:
-      case 14:
-      case 15:
-      case 16: kc[0] = keyCode - 10 + '0'; kc[1] = 0;  btnFnClicked(NULL, kc); break;
-
-      case 21:
-      case 22:
-      case 23:
-      case 24:
-      case 25:
-      case 26: sprintf(kc, "%02u", keyCode - 21 + 0);  btnClicked(NULL, kc);   break;
-
-      case 31:
-      case 32:
-      case 33:
-      case 34:
-      case 35:
-      case 36: sprintf(kc, "%02u", keyCode - 31 + 6);  btnClicked(NULL, kc);   break;
-
-      case 41:
-      case 42:
-      case 43:
-      case 44:
-      case 45: sprintf(kc, "%02u", keyCode - 41 + 12); btnClicked(NULL, kc);   break;
-
-      case 51:
-      case 52:
-      case 53:
-      case 54:
-      case 55: sprintf(kc, "%02u", keyCode - 51 + 17); btnClicked(NULL, kc);   break;
-
-      case 61:
-      case 62:
-      case 63:
-      case 64:
-      case 65: sprintf(kc, "%02u", keyCode - 61 + 22); btnClicked(NULL, kc);   break;
-
-      case 71:
-      case 72:
-      case 73:
-      case 74:
-      case 75: sprintf(kc, "%02u", keyCode - 71 + 27); btnClicked(NULL, kc);   break;
-
-      case 81:
-      case 82:
-      case 83:
-      case 84:
-      case 85: sprintf(kc, "%02u", keyCode - 81 + 32); btnClicked(NULL, kc);   break;
-
-      default: {
-        displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
-        #if (EXTRA_INFO_ON_CALC_ERROR == 1)
-          sprintf(errorMessage, "keycode %u is out of range", keyCode);
-          moreInfoOnError("In function fnPutKey:", errorMessage, NULL, NULL);
-        #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
-      }
+    if(key < 37) {
+      sprintf(kc, "%02u", (unsigned int)key);
+      btnClicked(NULL, kc);
+    }
+    else if(key < NUMBER_OF_KEY_CODES) {
+      kc[0] = key - 37 + '1';
+      kc[1] = 0;
+      btnFnClicked(NULL, kc);
+    }
+    else {
+      displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
+      #if (EXTRA_INFO_ON_CALC_ERROR == 1)
+        sprintf(errorMessage, "keycode %u is out of range", keyCode);
+        moreInfoOnError("In function fnPutKey:", errorMessage, NULL, NULL);
+      #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
     }
 
     programRunStop = PGM_WAITING;

@@ -455,9 +455,10 @@ static jint resolveMainLabelRoles(const calcKey_t *key, jint keyCode,
       resolveMainKeyLabelInfo(key, keyCode, KEYPAD_LABEL_G, isDynamic, isDynamic, alphaOn);
   if (gLabel.name[0] != 0) {
     jint role = KEYPAD_TEXT_ROLE_G;
+    int16_t gAimItem = (calcMode == CM_EIM) ? key->gShiftedAim : alphaLongpress(key->gShiftedAim);
     if (usesLongpressAccentG(key, alphaOn)) {
       role = KEYPAD_TEXT_ROLE_LONGPRESS;
-    } else if ((alphaOn && key->gShiftedAim < 0) ||
+    } else if ((alphaOn && gAimItem < 0) ||
                (!alphaOn && !tam.mode && key->gShifted < 0)) {
       role = KEYPAD_TEXT_ROLE_G_UNDERLINE;
     }
@@ -930,7 +931,7 @@ static int16_t resolveMainKeyItem(const calcKey_t *key, jint type,
     case KEYPAD_LABEL_F:
       return key->fShiftedAim;
     case KEYPAD_LABEL_G:
-      return key->gShiftedAim;
+      return (calcMode == CM_EIM) ? key->gShiftedAim : alphaLongpress(key->gShiftedAim);
     case KEYPAD_LABEL_LETTER:
     default:
       return 0;

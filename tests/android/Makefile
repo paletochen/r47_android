@@ -34,7 +34,7 @@ items_table_full.o: items_table_full.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 keyboard_keycode.c: ../../src/c47/keyboard.c
-	(echo '#include "c47.h"'; echo 'extern uint8_t lastKeyCode;'; echo 'extern uint8_t calcModel;'; sed -n '/^void setLastKeyCode/,/^}/p' ../../src/c47/keyboard.c) > $@
+	(echo '#include "c47.h"'; echo 'extern uint8_t lastKeyCode;'; echo 'extern uint8_t calcModel;'; sed -n '/^TO_QSPI const uint8_t keyCodeOfKey/,/^};/p' ../../src/c47/keyboard.c; sed -n '/^void setLastKeyCode/,/^}/p' ../../src/c47/keyboard.c) > $@
 
 calcmode_off.c: ../../src/c47/calcMode.c ../../src/c47/config.c
 	(echo '#include "c47.h"'; \

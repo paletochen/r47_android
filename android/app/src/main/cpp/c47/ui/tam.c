@@ -635,7 +635,7 @@
       leaveTamModeIfEnabled();
       return;
     }
-    else if((tam.function == ITM_toINT || tam.function == ITM_HASH_JM) && (item == ITM_REG_D || item == ITM_ENTER)) {   //ENTER gives base 10
+    else if(tam.digitsSoFar == 0 && (tam.function == ITM_toINT || tam.function == ITM_HASH_JM) && (item == ITM_REG_D || item == ITM_ENTER)) {   // Bare ENTER gives base 10
       tam.value = 10;
       forceTry = true;
     }

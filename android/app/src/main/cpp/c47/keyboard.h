@@ -9,6 +9,10 @@
 
 int16_t determineFunctionKeyItem_C47(const char *data, bool_t shiftF, bool_t shiftG);
 void    setLastKeyCode              (int key);
+
+#define NUMBER_OF_KEY_CODES 43
+extern const uint8_t keyCodeOfKey[NUMBER_OF_KEY_CODES];
+
 void    processAimInput             (int16_t item);
 
 

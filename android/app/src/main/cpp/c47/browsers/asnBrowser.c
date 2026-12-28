@@ -62,7 +62,7 @@
           case 3: kk = kbd_usr[key].gShifted; break;
           case 4: kk = kbd_usr[key].primaryAim;  break;
           case 5: kk = kbd_usr[key].fShiftedAim; break;
-          case 6: kk = kbd_usr[key].gShiftedAim; break;
+          case 6: kk = previousCalcMode == CM_EIM ? kbd_usr[key].gShiftedAim : alphaLongpress(kbd_usr[key].gShiftedAim); break;
           default: ;
         }
       }
@@ -80,7 +80,7 @@
           case 3: kk = kbd_std[key].gShifted; break;
           case 4: kk = kbd_std[key].primaryAim; break;
           case 5: kk = kbd_std[key].fShiftedAim; break;
-          case 6: kk = kbd_std[key].gShiftedAim; break;
+          case 6: kk = previousCalcMode == CM_EIM ? kbd_std[key].gShiftedAim : alphaLongpress(kbd_std[key].gShiftedAim); break;
           default: ;
         }
       }

@@ -6573,6 +6573,7 @@ static void displayLRtemporaryInformation(char *prefix1, char *prefix2, char *pr
 
 
         if(calcMode == CM_ASN_BROWSER) {
+          cursorEnabled = false;                                             // the stale alpha cursor box overlaps the viewer keys, and the hideCursor in calcModeNormal clears it over the drawn grid
           fnAsnViewer(NOPARAM);
           calcModeNormal();
           calcMode = CM_ASN_BROWSER;
