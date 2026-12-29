@@ -107,17 +107,39 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
             // Check if R47auto.sav (or C47auto.sav) exists in SAVFILES
             val autoFile = WorkDirectory.findAutoSaveFile(contentResolver, uri.toString())
-            var autoLoadNotice = ""
             if (autoFile != null) {
-                WorkDirectory.setPendingAutoLoad(requireContext(), true)
-                autoLoadNotice = "\n\nFound $autoFile in SAVFILES. It will be loaded automatically."
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Work Directory Set")
+                    .setMessage(
+                        "Folder selected: $displayPath\n" +
+                            "Subfolders (STATE, PROGRAMS, SAVFILES, SCREENS, DATA, PRINT) created.\n\n" +
+                            "Found $autoFile in SAVFILES. Choose how to initialize calculator memory:"
+                    )
+                    .setPositiveButton("Load $autoFile") { _, _ ->
+                        WorkDirectory.setPendingAutoLoad(requireContext(), true)
+                        requireActivity().finish()
+                    }
+                    .setNeutralButton("Load Sample Programs") { _, _ ->
+                        WorkDirectory.setPendingLoadTestPgms(requireContext(), true)
+                        requireActivity().finish()
+                    }
+                    .setNegativeButton("Keep Current State", null)
+                    .show()
+            } else {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Work Directory Set")
+                    .setMessage(
+                        "Folder selected: $displayPath\n" +
+                            "Subfolders (STATE, PROGRAMS, SAVFILES, SCREENS, DATA, PRINT) created.\n\n" +
+                            "You can also load the bundled SwissMicros sample programs (testPgms) now or anytime from Developer Tools."
+                    )
+                    .setPositiveButton("OK", null)
+                    .setNeutralButton("Load Sample Programs") { _, _ ->
+                        WorkDirectory.setPendingLoadTestPgms(requireContext(), true)
+                        requireActivity().finish()
+                    }
+                    .show()
             }
-
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Work Directory Set")
-                .setMessage("Folder selected: $displayPath\nSubfolders (STATE, PROGRAMS, SAVFILES, SCREENS, DATA, PRINT) created.$autoLoadNotice")
-                .setPositiveButton("OK", null)
-                .show()
         }
     }
 
@@ -178,6 +200,23 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>("work_directory")?.setOnPreferenceClickListener {
             treeLauncher.launch(null)
+            true
+        }
+
+        findPreference<Preference>("load_test_pgms")?.setOnPreferenceClickListener {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Load Sample Programs (testPgms)")
+                .setMessage(
+                    "Replace all programs in the current calculator slot with the bundled SwissMicros sample programs?\n\n" +
+                        "Note: Your app settings, stack, registers, variables, other slots, and Work Directory files (including R47auto.sav) will NOT be affected. " +
+                        "Any XEQ custom key assignments to deleted programs will be cleared."
+                )
+                .setPositiveButton("Load") { _, _ ->
+                    WorkDirectory.setPendingLoadTestPgms(requireContext(), true)
+                    requireActivity().finish()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
             true
         }
 

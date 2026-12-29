@@ -118,6 +118,9 @@ Java_org_rpncalculators_r47_MainActivity_loadStateNative(JNIEnv *env,
 JNIEXPORT jboolean JNICALL
 Java_org_rpncalculators_r47_MainActivity_loadAutoSaveNative(JNIEnv *env,
                                                             jobject thiz);
+JNIEXPORT jint JNICALL
+Java_org_rpncalculators_r47_MainActivity_loadTestProgramsNative(JNIEnv *env,
+                                                                jobject thiz);
 JNIEXPORT void JNICALL
 Java_org_rpncalculators_r47_MainActivity_forceRefreshNative(JNIEnv *env,
                                                             jobject thiz);
@@ -168,6 +171,12 @@ bool_t tryPasteMatrix(const char *str);
 char *getCurrentProgramString(void);
 char *parseAndPasteProgram(const char *codeText);
 const char *stripProgramLinePrefix(const char *line);
+/**
+ * Replaces program memory with the binary payload in filePath (4-byte byte count followed by raw program bytes ending in 0xFF 0xFF).
+ * Validates the file and contiguous free RAM before clearing existing programs so a failed load leaves current programs intact.
+ * Returns numberOfPrograms on success, or -1 on error. Caller must lock screenMutex.
+ */
+int loadAndroidTestProgramsFromPath(const char *filePath);
 JNIEXPORT void JNICALL
 Java_org_rpncalculators_r47_MainActivity_getDisplayPixels(JNIEnv *env,
                                                           jobject thiz,

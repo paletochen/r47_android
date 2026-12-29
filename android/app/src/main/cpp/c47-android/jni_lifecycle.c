@@ -302,3 +302,44 @@ Java_org_rpncalculators_r47_MainActivity_loadAutoSaveNative(JNIEnv *env,
   pthread_mutex_unlock(&screenMutex);
   return JNI_TRUE;
 }
+
+JNIEXPORT jint JNICALL
+Java_org_rpncalculators_r47_MainActivity_loadTestProgramsNative(JNIEnv *env,
+                                                                jobject thiz) {
+  (void)env;
+  (void)thiz;
+  LOGI("loadTestProgramsNative triggered");
+  if(!ram) {
+    return -1;
+  }
+
+  const char *basePath = get_android_base_path();
+  if(basePath == NULL || basePath[0] == '\0') {
+    LOGE("loadTestProgramsNative: Android base path is not set");
+    return -1;
+  }
+
+  char testPgmsPath[1024];
+  const int written = snprintf(testPgmsPath, sizeof(testPgmsPath), "%s/testPgms.bin", basePath);
+  if(written < 0 || (size_t)written >= sizeof(testPgmsPath)) {
+    LOGE("loadTestProgramsNative: testPgms.bin path truncated");
+    return -1;
+  }
+
+  pthread_mutex_lock(&screenMutex);
+  if(shouldQueueInputToDmcp()) {
+    pthread_mutex_unlock(&screenMutex);
+    return -1;
+  }
+
+  const int loadedPrograms = loadAndroidTestProgramsFromPath(testPgmsPath);
+  if(loadedPrograms >= 0) {
+    refreshScreen(95);
+    refreshLcd();
+    lcd_refresh();
+    saveCalc();
+  }
+  pthread_mutex_unlock(&screenMutex);
+  LOGI("loadTestProgramsNative finished: loadedPrograms=%d", loadedPrograms);
+  return (jint)loadedPrograms;
+}

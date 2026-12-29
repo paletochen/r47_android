@@ -54,4 +54,24 @@ class WorkDirectoryCategoryTest {
         val nullFormatted = WorkDirectory.formatDisplayPath(null)
         assertEquals("Select a folder", nullFormatted)
     }
+
+    @Test
+    fun testPendingInitActionResolution() {
+        assertEquals(
+            WorkDirectory.PendingInitAction.NONE,
+            WorkDirectory.resolvePendingInitAction(pendingAutoLoad = false, pendingLoadTestPgms = false),
+        )
+        assertEquals(
+            WorkDirectory.PendingInitAction.LOAD_AUTO_SAVE,
+            WorkDirectory.resolvePendingInitAction(pendingAutoLoad = true, pendingLoadTestPgms = false),
+        )
+        assertEquals(
+            WorkDirectory.PendingInitAction.LOAD_TEST_PGMS,
+            WorkDirectory.resolvePendingInitAction(pendingAutoLoad = false, pendingLoadTestPgms = true),
+        )
+        assertEquals(
+            WorkDirectory.PendingInitAction.LOAD_AUTO_SAVE,
+            WorkDirectory.resolvePendingInitAction(pendingAutoLoad = true, pendingLoadTestPgms = true),
+        )
+    }
 }

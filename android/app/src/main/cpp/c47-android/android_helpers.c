@@ -4809,3 +4809,101 @@ char *parseAndPasteProgram(const char *codeText) {
 
   return NULL;
 }
+
+int loadAndroidTestProgramsFromPath(const char *filePath) {
+  if(filePath == NULL || filePath[0] == '\0' || ram == NULL || beginOfProgramMemory == NULL) {
+    return -1;
+  }
+
+  FILE *fp = fopen(filePath, "rb");
+  if(fp == NULL) {
+    return -1;
+  }
+
+  uint32_t numberOfBytesUsed = 0u;
+  if(fread(&numberOfBytesUsed, 1u, sizeof(numberOfBytesUsed), fp) != sizeof(numberOfBytesUsed)) {
+    fclose(fp);
+    return -1;
+  }
+
+  const uint32_t maxProgramBytes = (uint32_t)TO_BYTES(RAM_SIZE_IN_BLOCKS);
+  if(numberOfBytesUsed < 2u || numberOfBytesUsed > maxProgramBytes) {
+    fclose(fp);
+    return -1;
+  }
+
+  uint8_t *payload = (uint8_t *)malloc(numberOfBytesUsed);
+  if(payload == NULL) {
+    fclose(fp);
+    return -1;
+  }
+
+  const size_t bytesRead = fread(payload, 1u, numberOfBytesUsed, fp);
+  fclose(fp);
+  if(bytesRead != (size_t)numberOfBytesUsed) {
+    free(payload);
+    return -1;
+  }
+
+  // Every valid C47/R47 program image terminates with the 0xFF 0xFF .END. sentinel.
+  if(payload[numberOfBytesUsed - 2u] != 0xffu || payload[numberOfBytesUsed - 1u] != 0xffu) {
+    free(payload);
+    return -1;
+  }
+
+  const uintptr_t ramStart = (uintptr_t)ram;
+  const uintptr_t ramEnd = (uintptr_t)(ram + RAM_SIZE_IN_BLOCKS);
+  const uintptr_t progPtr = (uintptr_t)beginOfProgramMemory;
+  if(progPtr < ramStart || progPtr >= ramEnd || numberOfFreeMemoryRegions == 0) {
+    free(payload);
+    return -1;
+  }
+
+  const uint32_t currentSizeInBlocks = (uint32_t)(RAM_SIZE_IN_BLOCKS - TO_C47MEMPTR(beginOfProgramMemory));
+  const uint32_t topFreeBlocks = freeMemoryRegions[numberOfFreeMemoryRegions - 1].sizeInBlocks;
+  const uint32_t availableTopBlocks = topFreeBlocks + currentSizeInBlocks;
+  const uint32_t neededBlocks32 = TO_BLOCKS(numberOfBytesUsed);
+  // Reserve 512 blocks (2 KB) of headroom for scanLabelsAndPrograms() to allocate labelList and programList.
+  const uint32_t metadataHeadroomBlocks = 512u;
+  if(neededBlocks32 == 0u || neededBlocks32 >= RAM_SIZE_IN_BLOCKS ||
+     neededBlocks32 + metadataHeadroomBlocks > availableTopBlocks) {
+    free(payload);
+    return -1;
+  }
+
+  // Exit PEM cleanly before wiping programs so stale cursor or edit buffers do not remain active.
+  if(calcMode == CM_PEM) {
+    calcModeNormal();
+  }
+
+  // Clear existing programs and remove orphaned ITM_XEQ user key assignments while preserving stack, registers, flags, and settings.
+  fnClPAll(CONFIRMED);
+  currentSolverProgram = 0xffffu;
+  currentDerivProgram = 0xffffu;
+  if((currentSolverStatus & SOLVER_STATUS_USES_FORMULA) == 0u) {
+    currentSolverStatus = 0u;
+  }
+
+  resizeProgramMemory((uint16_t)neededBlocks32);
+  memcpy(beginOfProgramMemory, payload, numberOfBytesUsed);
+  free(payload);
+
+  const uint32_t allocBytes = TO_BYTES(neededBlocks32);
+  firstDisplayedStep            = beginOfProgramMemory;
+  currentStep                   = beginOfProgramMemory;
+  currentLocalStepNumber        = 1u;
+  firstDisplayedLocalStepNumber = 0u;
+  currentProgramNumber          = 1u;
+  firstFreeProgramByte          = beginOfProgramMemory + (numberOfBytesUsed - 2u);
+  freeProgramBytes              = (uint16_t)(allocBytes - numberOfBytesUsed);
+
+  scanLabelsAndPrograms();
+  defineCurrentStep();
+  defineFirstDisplayedStep();
+  defineCurrentProgramFromCurrentStep();
+
+  temporaryInformation = TI_NO_INFO;
+  reDraw = true;
+  screenUpdatingMode = SCRUPD_AUTO;
+  return (int)numberOfPrograms;
+}

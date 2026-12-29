@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
 
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 object WorkDirectory {
@@ -74,12 +75,31 @@ object WorkDirectory {
     }
 
     const val KEY_PENDING_AUTOLOAD = "pending_autoload_autosave"
+    const val KEY_PENDING_LOAD_TEST_PGMS = "pending_load_test_pgms"
+    const val TEST_PGMS_FILENAME = "testPgms.bin"
+
+    enum class PendingInitAction {
+        NONE,
+        LOAD_AUTO_SAVE,
+        LOAD_TEST_PGMS,
+    }
+
+    fun resolvePendingInitAction(pendingAutoLoad: Boolean, pendingLoadTestPgms: Boolean): PendingInitAction {
+        return when {
+            pendingAutoLoad -> PendingInitAction.LOAD_AUTO_SAVE
+            pendingLoadTestPgms -> PendingInitAction.LOAD_TEST_PGMS
+            else -> PendingInitAction.NONE
+        }
+    }
 
     fun setPendingAutoLoad(context: Context, pending: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PENDING_AUTOLOAD, pending)
-            .apply()
+        if (pending) {
+            editor.putBoolean(KEY_PENDING_LOAD_TEST_PGMS, false)
+        }
+        editor.apply()
     }
 
     fun consumePendingAutoLoad(context: Context): Boolean {
@@ -89,6 +109,46 @@ object WorkDirectory {
             prefs.edit().putBoolean(KEY_PENDING_AUTOLOAD, false).apply()
         }
         return pending
+    }
+
+    fun setPendingLoadTestPgms(context: Context, pending: Boolean) {
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PENDING_LOAD_TEST_PGMS, pending)
+        if (pending) {
+            editor.putBoolean(KEY_PENDING_AUTOLOAD, false)
+        }
+        editor.apply()
+    }
+
+    fun consumePendingLoadTestPgms(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pending = prefs.getBoolean(KEY_PENDING_LOAD_TEST_PGMS, false)
+        if (pending) {
+            prefs.edit().putBoolean(KEY_PENDING_LOAD_TEST_PGMS, false).apply()
+        }
+        return pending
+    }
+
+    fun syncBundledTestPrograms(context: Context): Boolean {
+        val destFile = File(context.filesDir, TEST_PGMS_FILENAME)
+        val tempFile = File(context.filesDir, "$TEST_PGMS_FILENAME.tmp")
+        return try {
+            context.assets.open(TEST_PGMS_FILENAME).use { input ->
+                tempFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (!tempFile.renameTo(destFile)) {
+                tempFile.copyTo(destFile, overwrite = true)
+                tempFile.delete()
+            }
+            true
+        } catch (error: Exception) {
+            tempFile.delete()
+            Log.w(TAG, "Failed to sync bundled $TEST_PGMS_FILENAME: ${error.message}")
+            false
+        }
     }
 
     fun ensureAllSubfolders(context: Context, treeUriString: String? = readTreeUriString(context)) {

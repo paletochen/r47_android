@@ -84,15 +84,86 @@ uint8_t *currentStep = NULL;
 uint8_t *firstDisplayedStep = NULL;
 uint8_t *beginOfCurrentProgram = NULL;
 uint8_t *endOfCurrentProgram = NULL;
+uint16_t currentLocalStepNumber = 1;
+uint16_t firstDisplayedLocalStepNumber = 0;
+uint16_t currentSolverProgram = 0xffffu;
+uint16_t currentDerivProgram = 0xffffu;
+uint16_t currentSolverStatus = 0;
+static freeMemoryRegion_t mock_free_regions[4] = {{0}};
+freeMemoryRegion_t *freeMemoryRegions = mock_free_regions;
+int32_t numberOfFreeMemoryRegions = 0;
+static int mock_clpall_count = 0;
+static int mock_calc_mode_normal_count = 0;
+static bool mock_real_program_resize = false;
+static uint16_t mock_last_resize_blocks = 0;
+static int mock_scan_labels_count = 0;
 
+void defineCurrentStep(void) {}
+void defineFirstDisplayedStep(void) {}
 void defineCurrentProgramFromCurrentStep(void) {}
+void calcModeNormal(void) {
+  calcMode = CM_NORMAL;
+  mock_calc_mode_normal_count++;
+}
 bool_t isAtEndOfPrograms(const uint8_t *step) { (void)step; return true; }
 uint8_t *findNextStep(uint8_t *step) { (void)step; return NULL; }
 void decodeOneStep(uint8_t *step) { (void)step; strcpy(tmpString, "END"); }
 bool_t checkOpCodeOfStep(const uint8_t *step, uint16_t op) { (void)step; (void)op; return false; }
 void deleteStepsFromTo(uint8_t *from, uint8_t *to) { (void)from; (void)to; }
-void scanLabelsAndPrograms(void) {}
-void resizeProgramMemory(uint16_t newSizeInBlocks) { (void)newSizeInBlocks; }
+void scanLabelsAndPrograms(void) {
+  mock_scan_labels_count++;
+  if(mock_real_program_resize && beginOfProgramMemory != NULL && firstFreeProgramByte != NULL &&
+     firstFreeProgramByte >= beginOfProgramMemory) {
+    uint16_t programs = 1;
+    const uint8_t endHi = (uint8_t)((ITM_END >> 8) | 0x80);
+    const uint8_t endLo = (uint8_t)(ITM_END & 0xff);
+    for(const uint8_t *p = beginOfProgramMemory; p + 1 < firstFreeProgramByte; p++) {
+      if(p[0] == endHi && p[1] == endLo) {
+        programs++;
+      }
+    }
+    numberOfPrograms = programs;
+  }
+}
+void resizeProgramMemory(uint16_t newSizeInBlocks) {
+  mock_last_resize_blocks = newSizeInBlocks;
+  if(!mock_real_program_resize || ram == NULL || beginOfProgramMemory == NULL) {
+    return;
+  }
+  if(newSizeInBlocks == 0) {
+    newSizeInBlocks = 1;
+  }
+  uint16_t currentSizeInBlocks = RAM_SIZE_IN_BLOCKS - TO_C47MEMPTR(beginOfProgramMemory);
+  if(newSizeInBlocks > currentSizeInBlocks) {
+    uint16_t deltaBlocks = newSizeInBlocks - currentSizeInBlocks;
+    beginOfProgramMemory -= TO_BYTES(deltaBlocks);
+    if(numberOfFreeMemoryRegions > 0) {
+      freeMemoryRegions[numberOfFreeMemoryRegions - 1].sizeInBlocks -= deltaBlocks;
+    }
+  }
+  else if(newSizeInBlocks < currentSizeInBlocks) {
+    uint16_t deltaBlocks = currentSizeInBlocks - newSizeInBlocks;
+    beginOfProgramMemory += TO_BYTES(deltaBlocks);
+    if(numberOfFreeMemoryRegions > 0) {
+      freeMemoryRegions[numberOfFreeMemoryRegions - 1].sizeInBlocks += deltaBlocks;
+    }
+  }
+}
+void fnClPAll(uint16_t confirmation) {
+  (void)confirmation;
+  mock_clpall_count++;
+  if(mock_real_program_resize) {
+    resizeProgramMemory(1);
+    beginOfProgramMemory[0] = (uint8_t)((ITM_END >> 8) | 0x80);
+    beginOfProgramMemory[1] = (uint8_t)(ITM_END & 0xff);
+    beginOfProgramMemory[2] = 0xffu;
+    beginOfProgramMemory[3] = 0xffu;
+    firstFreeProgramByte = beginOfProgramMemory + 2;
+    freeProgramBytes = 0;
+    numberOfPrograms = 1;
+    temporaryInformation = TI_DEL_ALL_PRGMS;
+  }
+}
 void goToGlobalStep(int32_t step) { (void)step; }
 bool_t reDraw = false;
 bool_t backToDMCP = false;
@@ -5671,6 +5742,129 @@ static void test_alpha_keyboard_active_mode_parity(void) {
   resetAlphaKeyboardState();
 }
 
+static void test_load_android_test_programs(void) {
+  static uint32_t testRam[RAM_SIZE_IN_BLOCKS];
+  memset(testRam, 0, sizeof(testRam));
+
+  uint32_t *savedRam = ram;
+  uint8_t *savedBegin = beginOfProgramMemory;
+  uint8_t *savedFirstFree = firstFreeProgramByte;
+  uint16_t savedFreeBytes = freeProgramBytes;
+  uint16_t savedNumPrograms = numberOfPrograms;
+  uint8_t savedCalcMode = calcMode;
+  int32_t savedFreeRegionCount = numberOfFreeMemoryRegions;
+
+  ram = testRam;
+  mock_real_program_resize = true;
+
+  // Helper to reset the mock program arena to a single empty block at the end of RAM.
+  beginOfProgramMemory = (uint8_t *)(testRam + RAM_SIZE_IN_BLOCKS - 1);
+  beginOfProgramMemory[0] = (uint8_t)((ITM_END >> 8) | 0x80);
+  beginOfProgramMemory[1] = (uint8_t)(ITM_END & 0xff);
+  beginOfProgramMemory[2] = 0xffu;
+  beginOfProgramMemory[3] = 0xffu;
+  firstFreeProgramByte = beginOfProgramMemory + 2;
+  freeProgramBytes = 0;
+  numberOfPrograms = 1;
+  numberOfFreeMemoryRegions = 1;
+  freeMemoryRegions[0].blockAddress = 1024;
+  freeMemoryRegions[0].sizeInBlocks = RAM_SIZE_IN_BLOCKS - 1025;
+
+  // 1. Load the real bundled res/testPgms/testPgms.bin while in PEM with stale program-solver pointers.
+  const char *realTestPgmsPath = "../../res/testPgms/testPgms.bin";
+  FILE *fp = fopen(realTestPgmsPath, "rb");
+  TEST_ASSERT(fp != NULL, "Bundled res/testPgms/testPgms.bin must exist for native test");
+  uint32_t expectedBytes = 0;
+  TEST_ASSERT(fread(&expectedBytes, 1, sizeof(expectedBytes), fp) == sizeof(expectedBytes),
+              "Must read 4-byte length header from res/testPgms/testPgms.bin");
+  uint8_t *expectedPayload = (uint8_t *)malloc(expectedBytes);
+  TEST_ASSERT(expectedPayload != NULL && fread(expectedPayload, 1, expectedBytes, fp) == expectedBytes,
+              "Must read full payload from res/testPgms/testPgms.bin");
+  fclose(fp);
+
+  mock_clpall_count = 0;
+  mock_calc_mode_normal_count = 0;
+  mock_scan_labels_count = 0;
+  calcMode = CM_PEM;
+  currentSolverProgram = 7u;
+  currentDerivProgram = 3u;
+  currentSolverStatus = 0x01u;
+  temporaryInformation = TI_DEL_ALL_PRGMS;
+
+  int loaded = loadAndroidTestProgramsFromPath(realTestPgmsPath);
+  TEST_ASSERT(loaded > 1, "Loading res/testPgms/testPgms.bin must populate multiple programs");
+  TEST_ASSERT(mock_clpall_count == 1, "loadAndroidTestProgramsFromPath must clear old programs via fnClPAll");
+  TEST_ASSERT(mock_calc_mode_normal_count == 1 && calcMode == CM_NORMAL,
+              "loadAndroidTestProgramsFromPath must exit CM_PEM to CM_NORMAL");
+  TEST_ASSERT(currentSolverProgram == 0xffffu && currentDerivProgram == 0xffffu && currentSolverStatus == 0u,
+              "Program-backed solver pointers must be cleared when programs are replaced");
+  TEST_ASSERT(temporaryInformation == TI_NO_INFO,
+              "temporaryInformation must not stay stuck on TI_DEL_ALL_PRGMS");
+  TEST_ASSERT(memcmp(beginOfProgramMemory, expectedPayload, expectedBytes) == 0,
+              "Loaded program memory must match res/testPgms/testPgms.bin verbatim");
+  TEST_ASSERT(firstFreeProgramByte == beginOfProgramMemory + (expectedBytes - 2u),
+              "firstFreeProgramByte must point to the trailing .END. sentinel");
+  TEST_ASSERT(freeProgramBytes < 4u, "Loaded program memory must remain block-compacted (< 4 free bytes)");
+  free(expectedPayload);
+
+  // 2. Formula-backed solver status must be preserved across sample-program load.
+  currentSolverStatus = SOLVER_STATUS_USES_FORMULA | 0x02u;
+  int reloaded = loadAndroidTestProgramsFromPath(realTestPgmsPath);
+  TEST_ASSERT(reloaded > 1, "Reloading testPgms.bin over existing testPgms must succeed");
+  TEST_ASSERT((currentSolverStatus & SOLVER_STATUS_USES_FORMULA) != 0u,
+              "Formula-backed solver status must be preserved");
+
+  // 3. Failure paths must reject before calling fnClPAll so existing programs stay untouched.
+  mock_clpall_count = 0;
+  TEST_ASSERT(loadAndroidTestProgramsFromPath("/nonexistent/r47_missing_testPgms.bin") == -1,
+              "Missing file must return -1");
+  TEST_ASSERT(mock_clpall_count == 0, "Missing file must not clear existing programs");
+
+  // Truncated file (header claims 64 bytes, only 6 bytes follow).
+  const char *truncPath = "/tmp/r47_test_truncated_pgms.bin";
+  FILE *tfp = fopen(truncPath, "wb");
+  TEST_ASSERT(tfp != NULL, "Must create temporary truncated testPgms fixture");
+  uint32_t badLen = 64u;
+  uint8_t shortBytes[6] = { 0x01, 0x02, 0x03, 0x04, 0xff, 0xff };
+  fwrite(&badLen, 1, sizeof(badLen), tfp);
+  fwrite(shortBytes, 1, sizeof(shortBytes), tfp);
+  fclose(tfp);
+  TEST_ASSERT(loadAndroidTestProgramsFromPath(truncPath) == -1, "Truncated payload must return -1");
+  TEST_ASSERT(mock_clpall_count == 0, "Truncated payload must not clear existing programs");
+  unlink(truncPath);
+
+  // Missing trailing 0xFF 0xFF .END. sentinel.
+  const char *badSentinelPath = "/tmp/r47_test_bad_sentinel_pgms.bin";
+  FILE *sfp = fopen(badSentinelPath, "wb");
+  TEST_ASSERT(sfp != NULL, "Must create temporary bad-sentinel testPgms fixture");
+  uint32_t okLen = 4u;
+  uint8_t badBytes[4] = { 0x80, 0x01, 0x00, 0x00 };
+  fwrite(&okLen, 1, sizeof(okLen), sfp);
+  fwrite(badBytes, 1, sizeof(badBytes), sfp);
+  fclose(sfp);
+  TEST_ASSERT(loadAndroidTestProgramsFromPath(badSentinelPath) == -1,
+              "Payload without trailing 0xFF 0xFF sentinel must return -1");
+  TEST_ASSERT(mock_clpall_count == 0, "Invalid sentinel must not clear existing programs");
+  unlink(badSentinelPath);
+
+  // Insufficient contiguous RAM must fail before clearing existing programs.
+  beginOfProgramMemory = (uint8_t *)(testRam + RAM_SIZE_IN_BLOCKS - 1);
+  freeMemoryRegions[0].sizeInBlocks = 100u;
+  TEST_ASSERT(loadAndroidTestProgramsFromPath(realTestPgmsPath) == -1,
+              "Insufficient free RAM must fail cleanly without exiting");
+  TEST_ASSERT(mock_clpall_count == 0, "Insufficient free RAM must not clear existing programs");
+
+  // Restore global state for any subsequent tests.
+  mock_real_program_resize = false;
+  ram = savedRam;
+  beginOfProgramMemory = savedBegin;
+  firstFreeProgramByte = savedFirstFree;
+  freeProgramBytes = savedFreeBytes;
+  numberOfPrograms = savedNumPrograms;
+  calcMode = savedCalcMode;
+  numberOfFreeMemoryRegions = savedFreeRegionCount;
+}
+
 // --------------------------------------------------------------------------
 // MAIN RUNNER
 // --------------------------------------------------------------------------
@@ -5710,6 +5904,7 @@ int main(void) {
     RUN_TEST(test_programmable_readp_importr_and_path_bounds);
     RUN_TEST(test_program_compilation_readp_delp_importr_xsd);
     RUN_TEST(test_alpha_keyboard_active_mode_parity);
+    RUN_TEST(test_load_android_test_programs);
 
     printf("====================================================\n");
     printf("  Summary: %d Run, %d Passed, %d Failed\n", tests_run, tests_passed, tests_failed);

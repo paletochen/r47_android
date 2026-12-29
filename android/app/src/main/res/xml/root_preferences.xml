@@ -120,6 +120,10 @@
             app:title="Show Touch Zones"
             app:defaultValue="false" />
         <Preference
+            app:key="load_test_pgms"
+            app:title="Load Sample Programs (testPgms)"
+            app:summary="Replace programs in memory with bundled SwissMicros sample programs" />
+        <Preference
             app:key="factory_reset"
             app:title="Reset to Factory Defaults"
             app:summary="Wipe all data and restart app" />

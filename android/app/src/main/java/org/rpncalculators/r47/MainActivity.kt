@@ -22,7 +22,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import org.rpncalculators.r47.databinding.ActivityMainBinding
 import android.content.SharedPreferences
 import android.content.res.Configuration
-import java.io.File
 
 @Keep
 class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
@@ -501,19 +500,8 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         if (prefs.getBoolean("keep_screen_on", false)) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         syncAudioSettings()
-        
-        val testPgmsDest = File(filesDir, "testPgms.bin")
-        if (!testPgmsDest.exists()) {
-            try {
-                assets.open("testPgms.bin").use { input ->
-                    testPgmsDest.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to copy testPgms.bin asset: ${e.message}")
-            }
-        }
+
+        WorkDirectory.syncBundledTestPrograms(this)
 
         replicaOverlay.setChromeMode(chromeMode)
         setupInteractiveZones()
@@ -597,16 +585,46 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     }
 
     private fun checkPendingAutoLoad() {
-        if (WorkDirectory.consumePendingAutoLoad(this)) {
-            Log.i(TAG, "Triggering auto-load of auto-save file from Work Directory")
-            offerCoreTask {
-                val success = loadAutoSaveNative()
-                mainHandler.post {
-                    if (success) {
-                        android.widget.Toast.makeText(this, "Auto-loaded calculator state from SAVFILES", android.widget.Toast.LENGTH_LONG).show()
+        val pendingAutoLoad = WorkDirectory.consumePendingAutoLoad(this)
+        val pendingLoadTestPgms = WorkDirectory.consumePendingLoadTestPgms(this)
+        when (WorkDirectory.resolvePendingInitAction(pendingAutoLoad, pendingLoadTestPgms)) {
+            WorkDirectory.PendingInitAction.LOAD_AUTO_SAVE -> {
+                Log.i(TAG, "Triggering auto-load of auto-save file from Work Directory")
+                offerCoreTask {
+                    val success = loadAutoSaveNative()
+                    mainHandler.post {
+                        if (success) {
+                            android.widget.Toast.makeText(this, "Auto-loaded calculator state from SAVFILES", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }
+            WorkDirectory.PendingInitAction.LOAD_TEST_PGMS -> {
+                Log.i(TAG, "Triggering load of bundled sample programs (testPgms.bin)")
+                val synced = WorkDirectory.syncBundledTestPrograms(this)
+                offerCoreTask {
+                    val loadedPrograms = if (synced) loadTestProgramsNative() else -1
+                    mainHandler.post {
+                        if (loadedPrograms > 0) {
+                            if (chromeMode != ReplicaOverlay.CHROME_MODE_TEXTURE) {
+                                updateDynamicKeys()
+                            }
+                            android.widget.Toast.makeText(
+                                this,
+                                "Loaded $loadedPrograms sample programs (testPgms)",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        } else {
+                            android.widget.Toast.makeText(
+                                this,
+                                "Failed to load sample programs (testPgms)",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                }
+            }
+            WorkDirectory.PendingInitAction.NONE -> Unit
         }
     }
 
@@ -759,6 +777,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private external fun saveStateNative()
     private external fun loadStateNative()
     private external fun loadAutoSaveNative(): Boolean
+    private external fun loadTestProgramsNative(): Int
     private external fun forceRefreshNative()
     private external fun setSlotNative(slot: Int)
     private external fun getXRegisterNative(): String
