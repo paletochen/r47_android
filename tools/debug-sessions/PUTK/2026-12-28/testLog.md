@@ -11,18 +11,22 @@ A program with the step PUTK of R/S or of the down arrow crashes the calculator.
 - [Open](#open)
 - [Files](#files)
 
-| Test              | Subject                           | Run on                         | Outcome                                                                         |
-|-------------------|-----------------------------------|--------------------------------|---------------------------------------------------------------------------------|
-| [Test 1](#test-1) | PUTK without the fix              | R47 and DM42 images, emulated  | **FAILED: stack overflow with R/S and the down arrow.** The digit 7 is correct. |
-| [Test 2](#test-2) | PUTK with the fix                 | R47 and DM42 images, emulated  | Correct in every case.                                                          |
-| [Test 3](#test-3) | PUTK in a script                  | R47 simulator                  | Correct with the fix. **Segmentation fault without it.**                        |
-| [Test 4](#test-4) | Rehearsal of the calculator check | R47 simulator, over `--remote` | Correct with the fix. **Segmentation fault without it.**                        |
-| [Test 5](#test-5) | EXIT while PUTK repeats           | R47 image, emulated            | Stopped 25 of 25 times. Without the test for a waiting EXIT: 0 of 5.            |
-| [Test 6](#test-6) | Six PUTK cases                    | R47                            | Correct in every case.                                                          |
-| [Test 7](#test-7) | EXIT while PUTK repeats           | R47                            | Stopped 12 of 12 times.                                                         |
-| [Test 8](#test-8) | Test suite                        | Simulator                      | 94,517 passed, 0 failed.                                                        |
+| Test                | Subject                           | Run on                         | Outcome                                                                         |
+|---------------------|-----------------------------------|--------------------------------|---------------------------------------------------------------------------------|
+| [Test 1](#test-1)   | PUTK without the fix              | R47 and DM42 images, emulated  | **FAILED: stack overflow with R/S and the down arrow.** The digit 7 is correct. |
+| [Test 2](#test-2)   | PUTK with the fix                 | R47 and DM42 images, emulated  | Correct in every case.                                                          |
+| [Test 3](#test-3)   | PUTK in a script                  | R47 simulator                  | Correct with the fix. **Segmentation fault without it.**                        |
+| [Test 4](#test-4)   | Rehearsal of the calculator check | R47 simulator, over `--remote` | Correct with the fix. **Segmentation fault without it.**                        |
+| [Test 5](#test-5)   | EXIT while PUTK repeats           | R47 image, emulated            | Stopped 25 of 25 times. Without the test for a waiting EXIT: 0 of 5.            |
+| [Test 6](#test-6)   | Six PUTK cases                    | R47                            | Correct in every case.                                                          |
+| [Test 7](#test-7)   | EXIT while PUTK repeats           | R47                            | Stopped 12 of 12 times.                                                         |
+| [Test 8](#test-8)   | Test suite                        | Simulator                      | 94,517 passed, 0 failed.                                                        |
+| [Test 9](#test-9)   | Six PUTK cases, EXIT              | DM42n                          | Correct in every case. EXIT stopped 12 of 12 times.                             |
+| [Test 10](#test-10) | Down arrow, R/S and EXIT          | DM42                           | Correct.                                                                        |
 
 ## Calculator procedure
+
+### R47
 
 1. Build TPUTKfix as in Set-up.
 2. Connect the R47 as a USB drive, copy `$D/TPUTKfix/build.dmcp5/src/c47-dmcp5/R47_TPUTKfix.pg5` to it and load it with DMCP menu 3, Load Program. The R47 needs no QSPI file.
@@ -33,6 +37,21 @@ A program with the step PUTK of R/S or of the down arrow crashes the calculator.
 7. At the end, delete the program with the labels PRS to PEX, load the normal firmware again and check the programs and the state.
 
 The tests change the stack, R05 and R07.
+
+### DM42n
+
+1. Build TSEREXIT as in Set-up. Copy `$D/TSEREXIT/build.dmcp5/src/c47-dmcp5/C47.pg5` to `C47_TSEREXIT.pg5`. The name keeps the `C47.pg5` on the calculator.
+2. Connect the DM42n as a USB drive, copy `C47_TSEREXIT.pg5` to it and load it with DMCP menu 3, Load Program.
+3. Set S.CON and T47 in the USB menu, clear USER and run SAVEAUT.
+4. Connect the USB cable and run test 9. It needs no key on the calculator.
+5. At the end, delete the program with the labels PRS to PEX, load the normal firmware again and check the programs and the state.
+
+### DM42
+
+1. Build TSEREXIT as in Set-up. Copy `C47.pgm` from `$D/TSEREXIT/build.dmcp.p4/src/c47-dmcp` to `C47_TSEREXIT.pgm`. `C47_qspi.bin` keeps its name, because DMCP loads the file by that name.
+2. Connect the DM42 as a USB drive. Copy `C47_TSEREXIT.pgm` and `C47_qspi.bin` to its root folder and `$D/putk/PUTK2.p47` to `PROGRAMS`. Load the QSPI file, then the program file.
+3. Load `PUTK2.p47` with READP and run test 10.
+4. At the end, delete the program with the labels DWN and CNT, load the normal `.pgm` and its `C47_qspi.bin` again and check the programs and the state.
 
 ## Solution
 
@@ -53,6 +72,8 @@ bash $H/programs.sh
 bash $H/build.sh TPUTKfix t47r47 dmcp5r47 dmcp
 bash $H/build.sh TPUTKpre t47r47 dmcp5r47 dmcp
 bash $H/build.sh TPUTKnoguard dmcp5r47
+bash tools/debug-sessions/SCON/2026-12-28/build.sh TSEREXIT t47 dmcp5 dmcp
+bash tools/debug-sessions/SCON/2026-12-28/build.sh TSERprobe t47
 ```
 
 | Id  | Target                              | Version      | Source                                    | Size, bytes | SHA-256 (first 16), as tested |
@@ -67,8 +88,14 @@ bash $H/build.sh TPUTKnoguard dmcp5r47
 | F   | DM42 image, `C47_qspi.bin`          | TPUTKpre     | cb6488ddbe                                |     1739204 | 7ec1ec952c43cb26              |
 | G   | R47 image, `R47_TPUTKnoguard.pg5`   | TPUTKnoguard | cb6488ddbe + `putk.diff` + `noguard.diff` |     1187300 | 534409dbfe69fb81              |
 | K   | R47 image on the calculator         | TPUTKfix     | 8489b1a19f + `putk.diff`                  |     1187188 | 2ace4c14f1f4f79f              |
+| L   | DM42n image, `C47_TSEREXIT.pg5`     | TSEREXIT     | cb6488ddbe + `putk.diff` + serial fix     |     1185972 | a4d21687af7d04cf              |
+| M   | DM42 image, `C47_TSEREXIT.pgm`      | TSEREXIT     | cb6488ddbe + `putk.diff` + serial fix     |      663796 | 2d079f260abc3395              |
+| M   | DM42 image, `C47_qspi.bin`          | TSEREXIT     | cb6488ddbe + `putk.diff` + serial fix     |     1739204 | 4bb12b95ea1c3952              |
+| N   | C47 simulator `$D/TSEREXIT/t47`     | TSEREXIT     | cb6488ddbe + `putk.diff` + serial fix     |     3867776 | a21637f2f3160256              |
+| P   | C47 simulator `$D/TSERprobe/t47`    | TSERprobe    | N + `probe.diff` of the serial log        |     3867968 | 08e7c7215f6e0b5c              |
 
 - K was built before 8489b1a19f was merged into master. cb6488ddbe contains that commit. The two files of `putk.diff` and `src/c47/c47Extensions/serialConsole.c` are identical in both. `build.sh` builds C, which was not loaded on a calculator.
+- L, M, N and P also contain the fix of the serial EXIT, `../../SCON/2026-12-28/serial-exit.diff`.
 - `programs.sh` needs `./rejig`, built as in `tools/rejig/BUILD.md`.
 - `build.sh` exports the commit to `build.sim.debug/<version>`, applies the changes and builds. It prints warnings, sizes and SHA-256. Build this repository once before, for the submodules and the GMP archive.
 - Each image gives four linker warnings, two for `_gettimeofday` and two for a segment with RWX permissions, with and without the fix. The simulators give none.
@@ -89,6 +116,15 @@ bash $H/build.sh TPUTKnoguard dmcp5r47
 | PDG   | PUTK of the digit 7, code 52                            | 7 in number entry                                  |
 | PFN   | PUTK of the softkey F1, code 11, with 8 in X and 3 in Y | The function of F1. With the STK menu: DROP, X = 3 |
 | PEX   | 5000 times PUTK of R/S, count in R07                    | EXIT stops the program before R07 is 0             |
+
+`PUTK2.txt` is for the DM42, which has no `--remote`. The result is on the screen:
+
+| Label | Case                                       | Correct result                                                              |
+|-------|--------------------------------------------|-----------------------------------------------------------------------------|
+| DWN   | PUTK of the down arrow of the C47, code 61 | X = DOWN OK. 61: the key ran no step. DOWN FAULT: it ran more than one step |
+| CNT   | PUTK of R/S, repeated                      | X counts down from 5000. EXIT stops the count                               |
+
+With a menu of more than one page open, the down arrow turns the page of the menu and runs no step. PDC then gives X = 61. DWN closes the menus first, with EXITALL.
 
 <a id="test-1"></a>
 
@@ -243,12 +279,41 @@ GIT_CEILING_DIRECTORIES=$PWD/$D make -C $D/TPUTKfix repeattest
 - **Test Tool used:** testSuite.
 - **Test Hardware, Software, Firmware, Version numbers:** cb6488ddbe + `putk.diff`.
 
+<a id="test-9"></a>
+
+## Test 9: six PUTK cases and EXIT, on the DM42n
+
+- **Expected Outcome:** digit 7: 7. Softkey F1: 3. Down arrow: 11. R/S: 4711, from both starts. 300 times R/S: 0 4711. Every EXIT stops PEX, and without EXIT the count continues.
+- **Test Method:** the calculator procedure for the DM42n. EXIT is sent as in test 7. `dm42n.py` also sends the serial EXIT, which is test 6 of `../../SCON/2026-12-28/testLog.md`. `rehearse42n.py` runs the same script against the simulator P.
+```
+python3 $H/rehearse42n.py
+python3 $H/dm42n.py
+```
+- **Measured Outcome:** all six correct. The 300 repeats took 41 seconds. EXIT stopped 12 of 12, with R07 between 4993 and 4980. The control continued, 4994 and 4976.
+- Rehearsal: all six correct, EXIT stopped 12 of 12, serial EXIT 12 of 12. Control, `NOCLEAR=1 PARTS=3`, without the fix of the serial EXIT: 3 of 12.
+- Void: a rehearsal with N. It ended PEX before the first reading of R07. P processes one key event per cycle, as the calculator does.
+- The calculator run used an earlier copy of `dm42n.py`, with other paths. The rehearsal used the file in this folder.
+- **Test Tool used:** t47 DSL over `--remote`, `dm42n.py`.
+- **Test Hardware, Software, Firmware, Version numbers:** DM42n with L, client N.
+
+<a id="test-10"></a>
+
+## Test 10: down arrow, R/S and EXIT, on the DM42
+
+- **Expected Outcome:** DWN: X = DOWN OK. CNT: X counts down from 5000, and EXIT stops the count. A second start gives the same.
+- **Test Method:** the calculator procedure for the DM42, by keys. DWN and CNT are each started twice with XEQ. EXIT is pressed during CNT.
+- **Measured Outcome:** as expected.
+- An earlier round used `PUTK.p47`. PEX stopped at EXIT: R07 was 4893 in two readings. No deviation was reported for PDG, PRS and PLP, and their values were not noted.
+- Void: PDC in that round gave X = 61. The I/O menu was still open after READP.
+- **Test Tool used:** keys and screen of the calculator.
+- **Test Hardware, Software, Firmware, Version numbers:** DM42 with M, DMCP 3.25, IFC 3.16.
+
 ## Open
 
-- No DM42 or DM42n calculator was tested.
+- PFN was not run on the DM42.
 - The version without the fix was not loaded on a calculator. The overflow is measured on the emulated R47 and DM42.
-- The DMCP version of the R47 was not noted.
-- An EXIT sent as a request over the serial console takes another route and is not part of this log.
+- The DMCP versions of the R47 and the DM42n were not noted.
+- An EXIT sent as a request over the serial console takes another route and is not part of this log. It is in `../../SCON/2026-12-28/testLog.md`.
 
 ## Files
 
@@ -258,10 +323,11 @@ The folder contains no binary files. The scripts build every program, simulator 
 |----------------------------------|---------------------------------------------------------|
 | `putk.diff`                      | The fix, for cb6488ddbe                                 |
 | `noguard.diff`                   | Test only: PUTK adds its key while an EXIT or R/S waits |
-| `build.sh`, `programs.sh`        | Builds of the versions, encoding of the program         |
-| `PUTK.txt`                       | Program listing                                         |
+| `build.sh`, `programs.sh`        | Builds of the versions, encoding of the programs        |
+| `PUTK.txt`, `PUTK2.txt`          | Program listings                                        |
 | `emu.sh`                         | Tests 1 and 2                                           |
 | `exitphase.sh`, `exitphase.py`   | Test 5                                                  |
 | `r47.sh`, `rehearse.sh`          | Tests 6 and 4                                           |
 | `exitkey.py`                     | Test 7                                                  |
+| `dm42n.py`, `rehearse42n.py`     | Test 9 and its rehearsal                                |
 | `../../tree.sh`, `../../make.sh` | Shared scripts                                          |

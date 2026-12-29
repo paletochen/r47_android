@@ -18,6 +18,7 @@
 | [Test 3](#test-3) | EXIT at 12 moments, over `--remote`       | R47 simulator | 12 of 12 stopped with the fix. **5 of 12 without it.** |
 | [Test 4](#test-4) | Serial EXIT with the fix                  | R47           | Stopped 12 of 12 times.                                |
 | [Test 5](#test-5) | Test suite                                | Simulator     | 94,517 passed, 0 failed.                               |
+| [Test 6](#test-6) | Serial EXIT with the fix                  | DM42n         | Stopped 12 of 12 times.                                |
 
 ## Calculator procedure
 
@@ -28,7 +29,7 @@
 5. Connect the USB cable and run test 4. The script finds the port, loads the program and needs no key on the calculator.
 6. At the end, delete the program with the labels PRS to PEX, load the normal firmware again and check the programs and the state.
 
-The test changes the stack, R05 and R07.
+The test changes the stack, R05 and R07. The procedure for the DM42n is in `../../PUTK/2026-12-28/testLog.md`.
 
 ## Solution
 
@@ -45,7 +46,7 @@ Run every command from the repository root, in bash, after these lines:
 H=tools/debug-sessions/SCON/2026-12-28
 D=build.sim.debug
 bash tools/debug-sessions/PUTK/2026-12-28/programs.sh
-bash $H/build.sh TSEREXIT t47r47 dmcp5r47 dmcp
+bash $H/build.sh TSEREXIT t47r47 dmcp5r47 dmcp t47 dmcp5
 bash $H/build.sh TSERprobe t47r47
 ```
 
@@ -58,6 +59,8 @@ bash $H/build.sh TSERprobe t47r47
 | D   | DM42 image, `C47_qspi.bin`           | TSEREXIT  | as C                                          |     1739204 | 4bb12b95ea1c3952              |
 | K   | R47 image on the calculator, test 4  | TSEREXIT  | 8489b1a19f + `putk.diff` + `serial-exit.diff` |     1187244 | 08ad7aec34d83f3f              |
 | L   | R47 image on the calculator, test 1  | TPUTKfix  | 8489b1a19f + `putk.diff`                      |     1187188 | 2ace4c14f1f4f79f              |
+| M   | DM42n image, `C47_TSEREXIT.pg5`      | TSEREXIT  | as C                                          |     1185972 | a4d21687af7d04cf              |
+| N   | C47 simulator `$D/TSEREXIT/t47`      | TSEREXIT  | as C                                          |     3867776 | a21637f2f3160256              |
 
 - K and L were built before 8489b1a19f was merged into master. cb6488ddbe contains that commit, and the three changed files are identical in both. K had another text in the comment of the fix. `build.sh` builds C, which was not loaded on a calculator.
 - `putk.diff`, `PUTK.txt` and `programs.sh` are in `../../PUTK/2026-12-28/`. The program is PEX: 5000 times PUTK of R/S, count in R07.
@@ -148,10 +151,25 @@ GIT_CEILING_DIRECTORIES=$PWD/$D make -C $D/TSEREXIT repeattest
 - **Test Tool used:** testSuite.
 - **Test Hardware, Software, Firmware, Version numbers:** cb6488ddbe + `putk.diff` + `serial-exit.diff`.
 
+<a id="test-6"></a>
+
+## Test 6: serial EXIT with the fix, on the DM42n
+
+- **Expected Outcome:** 12 of 12 stopped. The control without EXIT continues.
+- **Test Method:** as test 4, with `dm42n.py` of the PUTK log. `PARTS=3` runs this test alone.
+```
+PARTS=3 python3 tools/debug-sessions/PUTK/2026-12-28/dm42n.py
+```
+- **Measured Outcome:** 12 of 12 stopped. R07 was between 4993 and 4980. The control continued, 4994 and 4975.
+- The measured run was the full script, without `PARTS`.
+- **Test Tool used:** t47 DSL over `--remote`, `dm42n.py`.
+- **Test Hardware, Software, Firmware, Version numbers:** DM42n with M, client N.
+
 ## Open
 
-- No DM42 or DM42n calculator was tested.
-- The DMCP version of the R47 was not noted.
+- The version without the fix was not loaded on a DM42n.
+- The DM42 has no serial console, so this test does not apply to it.
+- The DMCP versions of the R47 and the DM42n were not noted.
 
 ## Files
 
@@ -166,4 +184,5 @@ The folder contains no binary files. The scripts build every program, simulator 
 | `exitlink.py`                    | Test 3                                   |
 | `exitserial.py`                  | Tests 1 and 4                            |
 | `../../PUTK/2026-12-28/`         | `putk.diff`, `PUTK.txt`, `programs.sh`   |
+| `../../PUTK/2026-12-28/dm42n.py` | Test 6                                   |
 | `../../tree.sh`, `../../make.sh` | Shared scripts                           |

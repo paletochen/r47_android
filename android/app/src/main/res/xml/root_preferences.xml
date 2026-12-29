@@ -133,7 +133,7 @@
         <Preference
             app:key="about_version"
             app:title="Version"
-            app:summary="R47 Android Port (48164661)" />
+            app:summary="R47 Android Port (f0a48592)" />
         <Preference
             app:key="view_gpl_license"
             app:title="@string/about_gpl_license_title"

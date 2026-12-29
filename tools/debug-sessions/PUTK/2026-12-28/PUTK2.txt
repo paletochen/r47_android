@@ -1,0 +1,28 @@
+@ Two PUTK tests for the DM42, with the result on the screen. R05 contains the key code, R07 the count.
+@ DWN: down arrow of the C47, code 61. X = DOWN OK is correct. X = 61: the key ran no step. X = DOWN FAULT: it ran more than one step.
+@ CNT: repeats PUTK of R/S, code 84, and displays the count in X, from 5000 down. EXIT stops it.
+
+LBL 'DWN'
+  EXITALL
+  CLSTK
+  61
+  STO 05
+  PUTK 05
+  'DOWN OK'
+  'DOWN FAULT'
+  RTN
+
+LBL 'CNT'
+  EXITALL
+  84
+  STO 05
+  5000
+  STO 07
+  LBL 02
+    PUTK 05
+    CLSTK
+    RCL 07
+    DSE 07
+    GTO 02
+  RTN
+END
