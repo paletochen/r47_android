@@ -484,8 +484,32 @@ typedef enum {
 } trailingZeros_t;
 
 static bool_t hp35Round10 = false;  // HP35 profile on the real34 route: roundBcdAt rounds a value kept with 10 digits or more to 10 digits
-static bool_t polarTieWatch = false;  // a polar line computed to POLAR_DISPLAY_COMPUTE_DIGITS is being formatted
-static bool_t polarNearTie  = false;  // set under polarTieWatch: the dropped digits are a tie, or zero under UP, DOWN, CEIL and FLOOR; the exact value may round either way
+static uint8_t polarTieDigits = 0;  // the digits a polar value is computed to while it is being formatted, 0 for 39 digits and for any other value
+static bool_t polarNearTie  = false;  // set under polarTieDigits: within 100 units of the last computed digit from a rounding boundary; the exact value may round either way
+
+/********************************************//**
+ * \brief Starts the test for a polar value near a rounding boundary, before the value is formatted
+ *
+ * \param[in] digits uint8_t The digits the value is computed to; 39 digits need no test
+ * \return void
+ ***********************************************/
+void polarTieStart(uint8_t digits) {
+  polarTieDigits = (digits < 39 ? digits : 0);
+  polarNearTie = false;
+}
+
+/********************************************//**
+ * \brief Ends the test started by polarTieStart
+ *
+ * \return bool_t True when the value is to be computed again at 39 digits and formatted again
+ ***********************************************/
+bool_t polarTieEnd(void) {
+  const bool_t nearTie = polarNearTie;
+
+  polarTieDigits = 0;
+  polarNearTie = false;
+  return nearTie;
+}
 
 /********************************************//**
  * \brief True when the kept digit d[kept] goes up by one under DRM, d[kept+1] to d[last] being dropped
@@ -515,8 +539,20 @@ static bool_t roundUpDrm(const uint8_t *d, int16_t kept, int16_t last, bool_t si
   if(next == 10) {
     next = 0;
   }
-  if(polarTieWatch && (m >= RM_UP ? !(next | tail) : (next == 5 && !tail))) {
-    polarNearTie = true;
+  if(polarTieDigits != 0) {
+    int16_t first = 0;
+    while(first < last && d[first] == zero) {
+      first++;
+    }
+    const int16_t end = first + polarTieDigits - 3;  // the last two computed digits are not tested
+    const uint8_t run = (next == 5 || next == 0) ? 0 : 9;
+    bool_t nearTie = (m >= RM_UP ? (next == 0 || next == 9) : (next == 4 || next == 5));
+    for(int16_t i = kept + 2; nearTie && i <= end; i++) {
+      nearTie = ((i <= last ? d[i] - zero : 0) == run);
+    }
+    if(nearTie || kept >= end) {
+      polarNearTie = true;
+    }
   }
   if(m >= RM_UP) {  // UP, DOWN, CEIL and FLOOR test only for a non-zero dropped digit: UP goes up, CEIL for a positive and FLOOR for a negative value, DOWN never
     return (next | tail) && (m == RM_UP || (m == RM_CEIL && !sign) || (m == RM_FLOOR && sign));
@@ -868,13 +904,16 @@ overRange:
       c.digits = (SHOWMODE ? 39 : NUMBER_OF_DISPLAY_REAL_CONTEXT_DIGITS);
       if(forceSigZeroes && !(checkHP && displayFormatDigits >= 9)) {
         uint8_t savedRoundingMode = roundingMode;
-        if(polarTieWatch) {
-          real_t away, toward;
-          roundingMode = (displayRoundingMode >= RM_UP ? RM_UP : RM_HALF_UP);
-          roundToSignificantDigits(&tmp1, &away, displayFormatDigits+1, &c);
-          roundingMode = (displayRoundingMode >= RM_UP ? RM_DOWN : RM_HALF_DOWN);
-          roundToSignificantDigits(&tmp1, &toward, displayFormatDigits+1, &c);
-          if(realCompareEqual(&away, &toward) == (displayRoundingMode >= RM_UP)) {  // UP equal to DOWN: nothing dropped; HALF_UP unequal to HALF_DOWN: a tie
+        if(polarTieDigits != 0 && !realIsZero(&tmp1)) {
+          real_t above, below, units;
+          realCopy(const_1, &units);
+          units.exponent = tmp1.exponent + tmp1.digits - polarTieDigits + 2;        // 100 units of the last computed digit
+          realAdd(&tmp1, &units, &above, &ctxtReal39);
+          realSubtract(&tmp1, &units, &below, &ctxtReal39);
+          roundingMode = (displayRoundingMode >= RM_UP ? RM_DOWN : RM_HALF_UP);
+          roundToSignificantDigits(&above, &above, displayFormatDigits+1, &c);
+          roundToSignificantDigits(&below, &below, displayFormatDigits+1, &c);
+          if(!realCompareEqual(&above, &below)) {                                   // a rounding boundary is between the two
             polarNearTie = true;
           }
         }
@@ -1854,11 +1893,28 @@ static void irfracNoteMiss(irfracMiss_t *miss, const real34_t *value, irfracOpti
 }
 
 
+/********************************************//**
+ * \brief Rounds a polar magnitude or angle computed at 39 digits to POLAR_DISPLAY_KEPT_DIGITS, by RM
+ *
+ * \param[in,out] value real_t* The magnitude or the angle
+ * \return void
+ ***********************************************/
+void polarRound(real_t *value) {
+  realContext_t c = ctxtReal39;
+
+  if(!realIsZero(value)) {  // realPlus clears the sign of -0
+    c.digits = POLAR_DISPLAY_KEPT_DIGITS;
+    c.round = ctxtReal34.round;  // RM, the mode of a result written into a register
+    realPlus(value, value, &c);
+  }
+}
+
+
 static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, rectToPolarCache_t *cache, irfracMiss_t *miss) {
   int16_t imagOffset = 100;
   real34_t real34, imag34, absimag34;
   cplx_t z;
-  bool_t polarAt39 = false;
+  bool_t polarAt39 = POLAR_DISPLAY_AT_39 || (cache->valid && cache->digits == 39);  // the width reduction lowers displayFormatDigits; a value computed at 39 digits is not computed again at fewer
   size_t valueXLength = strlen(displayValueX);
 
 polarFormat:
@@ -1876,13 +1932,16 @@ polarFormat:
     if(polarAt39) {
       c.digits = 39;
     }
-    polarTieWatch = (c.digits < 39);  // a value within one unit of its last computed digit from a rounding boundary is computed again at 39 digits
-    polarNearTie = false;
+    polarTieStart(c.digits);  // a value near a rounding boundary is computed again at 39 digits
     realRectangularToPolarCached(&z, &z.Mag, &z.Arg, &c, cache);             // imagIc in radian
     // convertAngleFromTo runs at the same c.digits; radian->grad (x 200/pi) is
     // the worst case for the conversion and stays inside that precision.
     convertAngleFromTo(&z.Arg, amRadian, tagAngle == amNone ? currentAngularMode : tagAngle, &c);
 
+    if(c.digits == 39 && !SHOWMODE) {
+      polarRound(&z.Mag);
+      polarRound(&z.Arg);
+    }
     realToReal34(&z.Mag, &real34);
     realToReal34(&z.Arg, &imag34);
   }
@@ -1945,9 +2004,7 @@ polarFormat:
       displayString[kk] = STD_NOCHAR;    //0x01 is the new 'no char' character
       displayString[kk+1] = STD_NOCHAR;  //0x01 is the new 'no char' character
     }
-    polarTieWatch = false;
-    if(polarNearTie) {
-      polarNearTie = false;
+    if(polarTieEnd()) {
       polarAt39 = true;
       displayValueX[valueXLength] = 0;  // the first formatting appended to displayValueX
       goto polarFormat;

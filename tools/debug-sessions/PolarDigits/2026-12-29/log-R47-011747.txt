@@ -1,0 +1,15 @@
+2026-12-29 01:17:47
+7d429c1969432c1c9675ca6567462e17a1f671bdade94ea9d781b40bc321b8ff  build.sim.debug/T118/t47r47
+72df4a1568c43d08413ea81315605a987377ce85a81e6ce9b0062970b39aefd0  build.sim.debug/T118/R47_T118.pg5
+Activated: --remote
+Remote: <port> answers OK R47 T118 3616
+us, round 1 / round 2 | long number | entered number | screen, long | screen, entered | wrong of 99
+RESULT up to 19 (master) | 3629 / 3629 | 1619 / 1621 | 360500 / 360500 | 351500 / 345500 | 26
+RESULT 39 | 2298 / 2298 | 1498 / 1498 | 355500 / 355500 | 350500 / 346500 | 17
+RESULT 39 to 32 | 2287 / 2287 | 1295 / 1295 | 355500 / 355500 | 344500 / 338500 | 0
+RESULT 41 to 34 | 10216 / 10216 | 8692 / 8692 | 387000 / 387000 | 380500 / 376500 | 17
+RESULT 42 to 34 | 10183 / 10183 | 8721 / 8721 | 387000 / 387000 | 380750 / 377000 | 17
+RESULT 21 to 19, 2nd at 39 | 10175 / 10175 | 771 / 771 | 386250 / 386250 | 342500 / 336500 | 0
+RESULT 21 to 19, by width | 3878 / 3878 | 766 / 766 | 361750 / 361750 | 342750 / 336750 | 0
+RESULT 21 to 19, fixed | 1750 / 1750 | 766 / 766 | 353250 / 353250 | 342500 / 336500 | 0
+ALL OK

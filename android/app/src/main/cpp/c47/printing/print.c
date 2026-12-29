@@ -936,18 +936,25 @@ static void _complex34ToPrintString(const real34_t *registReal34, const real34_t
   int16_t max_len = 17;
   cplx_t z;
   real34_t real34, imag34;
+  bool_t polarAt39 = POLAR_DISPLAY_AT_39;
 
+polarFormat:
   if(tagPolar) {  // polar mode
     temporaryFlagPolar = true;
     real34ToReal(registReal34, &z.Real);
     real34ToReal(registImag34, &z.Imag);
 
     realContext_t c = ctxtReal39;
-    c.digits = PRINTER_POLAR_COMPUTE_DIGITS;
+    c.digits = polarAt39 ? 39 : PRINTER_POLAR_COMPUTE_DIGITS;
+    polarTieStart(c.digits);
     realRectangularToPolar(&z, &z.Mag, &z.Arg, &c);             // imagIc in radian
     tagAngle = tagAngle == amNone ? currentAngularMode : tagAngle;
     convertAngleFromTo(&z.Arg, amRadian, tagAngle, &c);
 
+    if(c.digits == 39) {
+      polarRound(&z.Mag);
+      polarRound(&z.Arg);
+    }
     realToReal34(&z.Mag, &real34);
     realToReal34(&z.Arg, &imag34);
   }
@@ -973,6 +980,10 @@ static void _complex34ToPrintString(const real34_t *registReal34, const real34_t
   // Imaginary part
   char * imaginaryPart = realString + strlen(realString);
   _real34ToPrintString(&imag34, tagAngle, imaginaryPart, max_len * 9);
+  if(tagPolar && polarTieEnd()) {
+    polarAt39 = true;
+    goto polarFormat;
+  }
   _realStringToPrint(imaginaryPart, max_len + (tagPolar ? 1 : 0));             // Adjust the imaginary part length
 }
 

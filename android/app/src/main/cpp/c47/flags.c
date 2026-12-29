@@ -273,6 +273,9 @@ doInteractionFlags:
                   #endif // (EXTRA_INFO_ON_CALC_ERROR == 1)
                 }
               #endif // SERIAL_CONSOLE_AVAILABLE
+              if(!getSystemFlag(FLAG_SERCON)) {
+                _clearSystemFlag(FLAG_T47);  // T47 needs the serial console
+              }
               break;
 
     case FLAG_T47:

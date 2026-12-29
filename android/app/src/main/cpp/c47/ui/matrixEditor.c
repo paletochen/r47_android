@@ -1028,12 +1028,19 @@ static void extractVectorElement34(const real34Matrix_t *matrix, int j, int ii, 
   }
 
   decContext c = ctxtReal39;
-  if(showPage || !getSystemFlag(FLAG_IRFRAC)) {
+  if((showPage || !getSystemFlag(FLAG_IRFRAC)) && !POLAR_DISPLAY_AT_39) {
     c.digits = digits + 3; //NUMBER_OF_DISPLAY_REAL_CONTEXT_DIGITS; //speedup for display purposes (FIX max 19); for vector element, at least two elements in vector, so no mor ethan 10+5 digits possible
   }
+  const bool_t round32 = (c.digits == 39 && !showPage);
+  polarTieStart(c.digits);
 
   if((isMatrix3dVectorSPH(rows, cols, matrix->header.mtag))) {
     convert3DtoSPH(matrix, aa, bb, cc, *toBeAngle, &c);
+    if(round32) {
+      polarRound(aa);
+      polarRound(bb);
+      polarRound(cc);
+    }
     if(getSystemFlag(FLAG_3DPHYS)) {
       switch(j) {
         case 0: realToReal34(aa, element); break;
@@ -1057,6 +1064,10 @@ static void extractVectorElement34(const real34Matrix_t *matrix, int j, int ii, 
   }
   else if((isMatrix3dVectorCYL(rows, cols, matrix->header.mtag))) {
     convert3DtoCYL(matrix, aa, bb, cc, *toBeAngle, &c);
+    if(round32) {
+      polarRound(aa);
+      polarRound(bb);
+    }
     switch(j) {
       case 0: realToReal34(aa, element); break;
       case 1: realToReal34(bb, element); break;
@@ -1069,6 +1080,10 @@ static void extractVectorElement34(const real34Matrix_t *matrix, int j, int ii, 
   }
   else if((isMatrix2dVectorPOL(rows, cols, matrix->header.mtag))) {
     convert2DtoPOL(matrix, aa, bb, *toBeAngle, &c);
+    if(round32) {
+      polarRound(aa);
+      polarRound(bb);
+    }
     switch(j) {
       case 0: realToReal34(aa, element); break;
       case 1: realToReal34(bb, element); break;
@@ -1079,6 +1094,7 @@ static void extractVectorElement34(const real34Matrix_t *matrix, int j, int ii, 
   }
   else {
 noPolarVector:
+    polarTieStart(39);
 #endif //OPTION_VECTOR
 
     real34Copy(&matrix->matrixElements[ii], element);
@@ -1094,6 +1110,7 @@ noPolarVector:
 
 #define NUMERIC_FONT_HEIGHT_ (NUMERIC_FONT_HEIGHT - 4)        // reduce font spacing to easily bind the matrix lines without any complicated pixel manipulation
 #define STANDARD_FONT_HEIGHT_ (STANDARD_FONT_HEIGHT - 2)      // reduce font spacing to easily bind the matrix lines without any complicated pixel manipulation
+#define VECTOR_DIGITS_FOR_39  36                              // extractVectorElement34 computes with 3 digits more
 #define UNSHRUNK_WIDTH        9999                            // above any rendered string, so real34ToDisplayString keeps the requested digit count
 
 void getRealMatrixIntegerColumns(const real34Matrix_t *matrix, uint16_t dispFormat, uint16_t cols, uint16_t sRow, uint16_t sCol, uint16_t maxRows, uint16_t maxCols, bool_t *allElementsInColAreIntegers) {
@@ -1691,12 +1708,18 @@ real_t aa, bb, cc;
         if(displayFormat != DF_ALL) {
           digits = fixPage ? 33 : (showPage ? 34 : 15);   // SHOW opens to 34 digits; the FIX page window is 33 so e33 up takes the sci form
         }
-        extractVectorElement34(matrix, j, (i+sRow)*cols+j+sCol, rows, cols, &element, &toBeAngle, digits, &aa, &bb, &cc, showPage);
+        uint16_t computeDigits = digits;
+polarElement:
+        extractVectorElement34(matrix, j, (i+sRow)*cols+j+sCol, rows, cols, &element, &toBeAngle, computeDigits, &aa, &bb, &cc, showPage);
         if(displayFormat == DF_SF && verticalVector) {
           sigFitReal34(&element, toBeAngle, elem, font, maxWidth - 4, FRONTSPACE);   // same budget as measured
         }
         else {
           real34ToDisplayString(&element, toBeAngle, elem, font, colWidth[j], digits, LIMITEXP, FRONTSPACE, showPage ? NOIRFRAC : (cols*rows > 3 ? LIMITIRFRAC : LIGHTIRFRAC));
+        }
+        if(polarTieEnd()) {
+          computeDigits = VECTOR_DIGITS_FOR_39;
+          goto polarElement;
         }
 
         #if STRIP_INTEGER_MATRIX_RADIX
@@ -1831,7 +1854,9 @@ int16_t getRealMatrixColumnWidths(const real34Matrix_t *matrix, int16_t prefixWi
         uint8_t toBeAngle = amNone;
         displayVectorAngle(matrix, j, rows, cols, &toBeAngle);
         uint16_t calcDigits = (displayFormat == DF_ALL && !allElementsInColAreIntegers[j]) ? k : (fixPage ? 33 : (showPage ? 34 : 15));   // integer columns at 15 digits, SHOW at 34; the FIX page window is 33
-        extractVectorElement34(matrix, j, (i+sRow)*actualCols+j+sCol, rows, cols, &r34Val, &toBeAngle, calcDigits, &aa, &bb, &cc, showPage);   // a row steps by the matrix width, not by the count of columns on screen
+        uint16_t computeDigits = calcDigits;
+polarElement:
+        extractVectorElement34(matrix, j, (i+sRow)*actualCols+j+sCol, rows, cols, &r34Val, &toBeAngle, computeDigits, &aa, &bb, &cc, showPage);   // a row steps by the matrix width, not by the count of columns on screen
 
         bool_t r34sign = real34IsNegative(&r34Val);
 
@@ -1853,6 +1878,10 @@ int16_t getRealMatrixColumnWidths(const real34Matrix_t *matrix, int16_t prefixWi
         else {
           // no internal shrink under SHOW: it hides shed digits and flips SIG to sci; the k countdown does the fitting
           real34ToDisplayString(&r34Val, toBeAngle, tmpString, font, showPage ? UNSHRUNK_WIDTH : maxWidth, calcDigits, LIMITEXP, FRONTSPACE, showPage ? NOIRFRAC : (cols*rows > 3 ? LIMITIRFRAC : LIGHTIRFRAC));
+        }
+        if(polarTieEnd()) {
+          computeDigits = VECTOR_DIGITS_FOR_39;
+          goto polarElement;
         }
         if(r34sign) {                                                    // the signed value rounds as the cell does; its sign is measured as the front space
           char *minusSign = strchr(tmpString, '-');
@@ -2152,6 +2181,10 @@ smallFont:
         real34ToReal(VARIABLE_IMAG34_DATA(&matrix->matrixElements[(i+sRow)*cols+j+sCol]), &z.Imag);
         realRectangularToPolar(&z, &z.Mag, &z.Arg, &ctxtReal39);
         convertAngleFromTo(&z.Arg, amRadian, angleMode, &ctxtReal39);
+        if(!showPage) {
+          polarRound(&z.Mag);
+          polarRound(&z.Arg);
+        }
         realToReal34(&z.Mag, &re);
         realToReal34(&z.Arg, &im);
       }
@@ -2317,6 +2350,10 @@ int16_t getComplexMatrixColumnWidths(const complex34Matrix_t *matrix, int16_t pr
           real34ToReal(VARIABLE_IMAG34_DATA(&c34Val), &z.Imag);
           realRectangularToPolar(&z, &z.Mag, &z.Arg, &ctxtReal39);
           convertAngleFromTo(&z.Arg, amRadian, angleMode, &ctxtReal39);
+          if(!showPage) {
+            polarRound(&z.Mag);
+            polarRound(&z.Arg);
+          }
           realToReal34(&z.Mag, VARIABLE_REAL34_DATA(&c34Val));
           realToReal34(&z.Arg, VARIABLE_IMAG34_DATA(&c34Val));
         }

@@ -1791,6 +1791,8 @@ static inline uint8_t regCtoKS(const int16_t regC) {
 // conditioned, so this fixed width reproduces the display exactly for every
 // operand magnitude (MR !1615). polar_display_cov gates any narrowing of it.
 #define POLAR_DISPLAY_COMPUTE_DIGITS              (17 + 2)
+#define POLAR_DISPLAY_AT_39                       (displayFormat == DF_ALL || displayFormatDigits >= 14)  // ALL displays an error in the last computed digit; from 14 digits on, a second computation is frequent
+#define POLAR_DISPLAY_KEPT_DIGITS                 32  // a polar value computed at 39 digits is rounded to this; the 34 digit rounding of the stored parts is an error below half a unit of digit 32
 #define NUMBER_OF_DATA_TYPES_FOR_CALCULATIONS     10
 
 #if (defined(DMCP_BUILD) && defined(OLD_HW)) || defined(SIM_DM42_RAM) // The old HW has about 64Kb for user usable RAM. SIM_DM42_RAM: the simulator of make t47dm42

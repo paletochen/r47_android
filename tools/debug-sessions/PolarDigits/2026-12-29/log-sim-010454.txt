@@ -1,0 +1,5 @@
+2026-12-29 01:04:54
+7d429c1969432c1c9675ca6567462e17a1f671bdade94ea9d781b40bc321b8ff  build.sim.debug/T118/t47r47
+72df4a1568c43d08413ea81315605a987377ce85a81e6ce9b0062970b39aefd0  build.sim.debug/T118/R47_T118.pg5
+Activated: --remote
+error opening file res/c47_pre.css!

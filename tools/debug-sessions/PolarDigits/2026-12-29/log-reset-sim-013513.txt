@@ -1,0 +1,38 @@
+2026-12-29 01:35:13
+7d429c1969432c1c9675ca6567462e17a1f671bdade94ea9d781b40bc321b8ff  build.sim.debug/T118/t47r47
+72df4a1568c43d08413ea81315605a987377ce85a81e6ce9b0062970b39aefd0  build.sim.debug/T118/R47_T118.pg5
+109621d6db9cca0a464ba7853088ca59a34e51162fe55afd4b5451bb39b5dbda  build.sim.debug/polt.p47
+PART 1: RESET, load, run for every value. us: long number | entered number | screen, long | screen, entered | wrong of 99 | MEM# before the run
+RESULT round 1 | up to 19 (master) | 68 | 29 | 663 | 461 | 26 | 258508
+RESULT round 1 | 39 | 46 | 29 | 581 | 462 | 17 | 258508
+RESULT round 1 | 39 to 32 | 47 | 25 | 552 | 415 | 0 | 258508
+RESULT round 1 | 41 to 34 | 240 | 179 | 1206 | 1064 | 17 | 258508
+RESULT round 1 | 42 to 34 | 225 | 188 | 1271 | 1103 | 17 | 258508
+RESULT round 1 | 21 to 19, 2nd at 39 | 210 | 14 | 1230 | 386 | 0 | 258508
+RESULT round 1 | 21 to 19, by width | 74 | 14 | 645 | 366 | 0 | 258508
+RESULT round 1 | 21 to 19, fixed | 32 | 14 | 495 | 376 | 0 | 258508
+RESULT round 2 | 21 to 19, fixed | 32 | 13 | 480 | 362 | 0 | 258508
+RESULT round 2 | 21 to 19, by width | 71 | 13 | 636 | 362 | 0 | 258508
+RESULT round 2 | 21 to 19, 2nd at 39 | 204 | 14 | 1176 | 360 | 0 | 258508
+RESULT round 2 | 42 to 34 | 220 | 185 | 1235 | 1049 | 17 | 258508
+RESULT round 2 | 41 to 34 | 223 | 185 | 1244 | 1047 | 17 | 258508
+RESULT round 2 | 39 to 32 | 45 | 25 | 529 | 402 | 0 | 258508
+RESULT round 2 | 39 | 45 | 28 | 530 | 421 | 17 | 258508
+RESULT round 2 | up to 19 (master) | 66 | 28 | 610 | 421 | 26 | 258508
+RESULT round 3 | up to 19 (master) | 64 | 27 | 617 | 444 | 26 | 258508
+RESULT round 3 | 39 | 44 | 28 | 541 | 430 | 17 | 258508
+RESULT round 3 | 39 to 32 | 45 | 25 | 566 | 433 | 0 | 258508
+RESULT round 3 | 41 to 34 | 226 | 189 | 1287 | 1097 | 17 | 258508
+RESULT round 3 | 42 to 34 | 224 | 186 | 1252 | 996 | 17 | 258508
+RESULT round 3 | 21 to 19, 2nd at 39 | 195 | 13 | 1114 | 339 | 0 | 258508
+RESULT round 3 | 21 to 19, by width | 71 | 13 | 633 | 360 | 0 | 258508
+RESULT round 3 | 21 to 19, fixed | 32 | 13 | 476 | 360 | 0 | 258508
+PART 2: way 39 to 32, no RESET between the runs. Test 3 four times, test 2, test 3 twice. Value and MEM# before each run
+SERIES test 3: 415 MEM# 258508
+SERIES test 3: 407 MEM# 258392
+SERIES test 3: 412 MEM# 258312
+SERIES test 3: 412 MEM# 258312
+SERIES test 2: 541 MEM# 258312
+SERIES test 3: 423 MEM# 258312
+SERIES test 3: 404 MEM# 258312
+ALL OK

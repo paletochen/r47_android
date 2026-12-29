@@ -1,0 +1,545 @@
+--- a/src/c47/defines.h
++++ b/src/c47/defines.h
+@@ -1791,6 +1791,7 @@
+ // conditioned, so this fixed width reproduces the display exactly for every
+ // operand magnitude (MR !1615). polar_display_cov gates any narrowing of it.
+ #define POLAR_DISPLAY_COMPUTE_DIGITS              (17 + 2)
++#define POLAR_DISPLAY_AT_39                       (displayFormat == DF_ALL && getSystemFlag(FLAG_SIGZEROS))  // ALL with TRL0 set displays an error in the last computed digit as trailing zeros
+ #define NUMBER_OF_DATA_TYPES_FOR_CALCULATIONS     10
+ 
+ #if (defined(DMCP_BUILD) && defined(OLD_HW)) || defined(SIM_DM42_RAM) // The old HW has about 64Kb for user usable RAM. SIM_DM42_RAM: the simulator of make t47dm42
+--- a/src/c47/display.c
++++ b/src/c47/display.c
+@@ -15,7 +15,7 @@
+ 
+ static bool_t irfracFound;                                                         // the last real34ToDisplayString2() call wrote an IRFRAC form
+ 
+-static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, rectToPolarCache_t *cache, irfracMiss_t *miss);
++static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, const bool_t allDigits, rectToPolarCache_t *cache, irfracMiss_t *miss);
+ static void insertSepsIntoIntegerText(char *displayString);
+ static int32_t appendRadixMark(char *displayString, int32_t charIndex);           // defined below, used before its definition by emitSciDigits
+ 
+@@ -484,10 +484,34 @@
+ } trailingZeros_t;
+ 
+ static bool_t hp35Round10 = false;  // HP35 profile on the real34 route: roundBcdAt rounds a value kept with 10 digits or more to 10 digits
+-static bool_t polarTieWatch = false;  // a polar line computed to POLAR_DISPLAY_COMPUTE_DIGITS is being formatted
+-static bool_t polarNearTie  = false;  // set under polarTieWatch: the dropped digits are a tie, or zero under UP, DOWN, CEIL and FLOOR; the exact value may round either way
++static uint8_t polarTieDigits = 0;  // the digits a polar value is computed to while it is being formatted, 0 for 39 digits and for any other value
++static bool_t polarNearTie  = false;  // set under polarTieDigits: within 100 units of the last computed digit from a rounding boundary; the exact value may round either way
+ 
+ /********************************************//**
++ * \brief Starts the test for a polar value near a rounding boundary, before the value is formatted
++ *
++ * \param[in] digits uint8_t The digits the value is computed to; 39 digits need no test
++ * \return void
++ ***********************************************/
++void polarTieStart(uint8_t digits) {
++  polarTieDigits = (digits < 39 ? digits : 0);
++  polarNearTie = false;
++}
++
++/********************************************//**
++ * \brief Ends the test started by polarTieStart
++ *
++ * \return bool_t True when the value is to be computed again at 39 digits and formatted again
++ ***********************************************/
++bool_t polarTieEnd(void) {
++  const bool_t nearTie = polarNearTie;
++
++  polarTieDigits = 0;
++  polarNearTie = false;
++  return nearTie;
++}
++
++/********************************************//**
+  * \brief True when the kept digit d[kept] goes up by one under DRM, d[kept+1] to d[last] being dropped
+  *
+  * \param[in] d const uint8_t* Digits, one per byte, MSD first; a byte that is not a digit is skipped
+@@ -515,8 +539,20 @@
+   if(next == 10) {
+     next = 0;
+   }
+-  if(polarTieWatch && (m >= RM_UP ? !(next | tail) : (next == 5 && !tail))) {
+-    polarNearTie = true;
++  if(polarTieDigits != 0) {
++    int16_t first = 0;
++    while(first < last && d[first] == zero) {
++      first++;
++    }
++    const int16_t end = first + polarTieDigits - 3;  // the last two computed digits are not tested
++    const uint8_t run = (next == 5 || next == 0) ? 0 : 9;
++    bool_t nearTie = (m >= RM_UP ? (next == 0 || next == 9) : (next == 4 || next == 5));
++    for(int16_t i = kept + 2; nearTie && i <= end; i++) {
++      nearTie = ((i <= last ? d[i] - zero : 0) == run);
++    }
++    if(nearTie || kept >= end) {
++      polarNearTie = true;
++    }
+   }
+   if(m >= RM_UP) {  // UP, DOWN, CEIL and FLOOR test only for a non-zero dropped digit: UP goes up, CEIL for a positive and FLOOR for a negative value, DOWN never
+     return (next | tail) && (m == RM_UP || (m == RM_CEIL && !sign) || (m == RM_FLOOR && sign));
+@@ -868,13 +904,16 @@
+       c.digits = (SHOWMODE ? 39 : NUMBER_OF_DISPLAY_REAL_CONTEXT_DIGITS);
+       if(forceSigZeroes && !(checkHP && displayFormatDigits >= 9)) {
+         uint8_t savedRoundingMode = roundingMode;
+-        if(polarTieWatch) {
+-          real_t away, toward;
+-          roundingMode = (displayRoundingMode >= RM_UP ? RM_UP : RM_HALF_UP);
+-          roundToSignificantDigits(&tmp1, &away, displayFormatDigits+1, &c);
+-          roundingMode = (displayRoundingMode >= RM_UP ? RM_DOWN : RM_HALF_DOWN);
+-          roundToSignificantDigits(&tmp1, &toward, displayFormatDigits+1, &c);
+-          if(realCompareEqual(&away, &toward) == (displayRoundingMode >= RM_UP)) {  // UP equal to DOWN: nothing dropped; HALF_UP unequal to HALF_DOWN: a tie
++        if(polarTieDigits != 0 && !realIsZero(&tmp1)) {
++          real_t above, below, units;
++          realCopy(const_1, &units);
++          units.exponent = tmp1.exponent + tmp1.digits - polarTieDigits + 2;        // 100 units of the last computed digit
++          realAdd(&tmp1, &units, &above, &ctxtReal39);
++          realSubtract(&tmp1, &units, &below, &ctxtReal39);
++          roundingMode = (displayRoundingMode >= RM_UP ? RM_DOWN : RM_HALF_UP);
++          roundToSignificantDigits(&above, &above, displayFormatDigits+1, &c);
++          roundToSignificantDigits(&below, &below, displayFormatDigits+1, &c);
++          if(!realCompareEqual(&above, &below)) {                                   // a rounding boundary is between the two
+             polarNearTie = true;
+           }
+         }
+@@ -1728,12 +1767,13 @@
+   }
+ 
+   int16_t digitWidth = stringWidth("0", font, false, false);
++  const bool_t allDigits = (displayHasNDigits > NUMBER_OF_DISPLAY_DIGITS);  // the register browser and SHOW request 34 digits and more
+ 
+   if(updateDisplayValueX) {
+     displayValueX[0] = 0;
+   }
+ 
+-  complex34ToDisplayString2(complex34, displayString, displayHasNDigits, limitExponent, frontSpace, tagAngle, tagPolar, expStep, limitIrfrac, &cache, miss);
++  complex34ToDisplayString2(complex34, displayString, displayHasNDigits, limitExponent, frontSpace, tagAngle, tagPolar, expStep, limitIrfrac, allDigits, &cache, miss);
+   bool noFix = false;
+   // bool overflown = false;
+   int16_t overflow = stringWidth(displayString, font, true, true) - maxWidth;
+@@ -1782,7 +1822,7 @@
+       displayValueX[0] = 0;
+     }
+ 
+-    complex34ToDisplayString2(complex34, displayString, displayHasNDigits, limitExponent, frontSpace, tagAngle, tagPolar, expStep, limitIrfrac, &cache, miss);
++    complex34ToDisplayString2(complex34, displayString, displayHasNDigits, limitExponent, frontSpace, tagAngle, tagPolar, expStep, limitIrfrac, allDigits, &cache, miss);
+     overflow = stringWidth(displayString, font, true, true) - maxWidth;
+   }
+   // if(overflown && overflow < -3 * digitWidth) {
+@@ -1854,11 +1894,11 @@
+ }
+ 
+ 
+-static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, rectToPolarCache_t *cache, irfracMiss_t *miss) {
++static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, const bool_t allDigits, rectToPolarCache_t *cache, irfracMiss_t *miss) {
+   int16_t imagOffset = 100;
+   real34_t real34, imag34, absimag34;
+   cplx_t z;
+-  bool_t polarAt39 = false;
++  bool_t polarAt39 = allDigits || POLAR_DISPLAY_AT_39;
+   size_t valueXLength = strlen(displayValueX);
+ 
+ polarFormat:
+@@ -1876,8 +1916,7 @@
+     if(polarAt39) {
+       c.digits = 39;
+     }
+-    polarTieWatch = (c.digits < 39);  // a value within one unit of its last computed digit from a rounding boundary is computed again at 39 digits
+-    polarNearTie = false;
++    polarTieStart(c.digits);  // a value near a rounding boundary is computed again at 39 digits
+     realRectangularToPolarCached(&z, &z.Mag, &z.Arg, &c, cache);             // imagIc in radian
+     // convertAngleFromTo runs at the same c.digits; radian->grad (x 200/pi) is
+     // the worst case for the conversion and stays inside that precision.
+@@ -1945,9 +1984,7 @@
+       displayString[kk] = STD_NOCHAR;    //0x01 is the new 'no char' character
+       displayString[kk+1] = STD_NOCHAR;  //0x01 is the new 'no char' character
+     }
+-    polarTieWatch = false;
+-    if(polarNearTie) {
+-      polarNearTie = false;
++    if(polarTieEnd()) {
+       polarAt39 = true;
+       displayValueX[valueXLength] = 0;  // the first formatting appended to displayValueX
+       goto polarFormat;
+--- a/src/c47/display.h
++++ b/src/c47/display.h
+@@ -36,6 +36,8 @@
+ const font_t *dmsToScreenLine          (calcRegister_t regist, char *displayString, int16_t maxWidth);
+ void dateToDisplayString               (calcRegister_t regist, char *displayString);
+ void complex34ToDisplayString          (const complex34_t *complex34, char *displayString, const font_t *font, int16_t maxWidth, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, irfracOption_t limitIrfrac, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep);
++void polarTieStart                     (uint8_t digits);
++bool_t polarTieEnd                     (void);
+ void angle34ToDisplayString2           (const real34_t *angle34, uint8_t modeIn, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, irfracOption_t limitIrfrac);
+ void _numerator                        (uint64_t numer, char *displayString, int16_t *endingZero);
+ void _denominator                      (uint64_t denom, char *displayString, int16_t *endingZero);
+--- a/src/c47/printing/print.c
++++ b/src/c47/printing/print.c
+@@ -922,6 +922,38 @@
+   realString[j] = 0;
+ }
+ 
++/********************************************//**
++ * \brief Formats a real for printing with as many digits as fit in max_len characters, rounded
++ *
++ * \param[in]  real34     const real34_t* The number
++ * \param[in]  amMode     uint16_t        The angular mode of the number, amNone for a number without one
++ * \param[out] realString char*           The text
++ * \param[in]  max_len    int16_t         The field on paper, in characters
++ * \param[in]  maxWidth   int16_t         The width given to _real34ToPrintString, in pixels
++ * \return void
++ ***********************************************/
++static void _real34ToPrintFit(const real34_t *real34, uint16_t amMode, char *realString, int16_t max_len, int16_t maxWidth) {
++  const uint8_t savedDisplayFormat       = displayFormat;
++  const uint8_t savedDisplayFormatDigits = displayFormatDigits;
++
++  _real34ToPrintString(real34, amMode, realString, maxWidth);
++  while(stringGlyphLength(realString) > max_len && (displayFormat == DF_ALL ? maxWidth > 36 : displayFormat == DF_FIX || displayFormatDigits > 0)) {
++    if(displayFormat == DF_ALL) {
++      maxWidth -= 4;                                       // half a digit
++    }
++    else if(displayFormatDigits > 0) {
++      displayFormatDigits--;
++    }
++    else {                                                 // the integer part in FIX is longer than max_len
++      displayFormat = DF_SCI;
++      displayFormatDigits = max_len;
++    }
++    _real34ToPrintString(real34, amMode, realString, maxWidth);
++  }
++  displayFormat       = savedDisplayFormat;
++  displayFormatDigits = savedDisplayFormatDigits;
++}
++
+ //
+ // Fit a complex in a string for printing
+ //
+@@ -930,14 +962,17 @@
+   int16_t max_len = 17;
+   cplx_t z;
+   real34_t real34, imag34;
++  bool_t polarAt39 = POLAR_DISPLAY_AT_39;
+ 
++polarFormat:
+   if(tagPolar) {  // polar mode
+     temporaryFlagPolar = true;
+     real34ToReal(registReal34, &z.Real);
+     real34ToReal(registImag34, &z.Imag);
+ 
+     realContext_t c = ctxtReal39;
+-    c.digits = PRINTER_POLAR_COMPUTE_DIGITS;
++    c.digits = polarAt39 ? 39 : PRINTER_POLAR_COMPUTE_DIGITS;
++    polarTieStart(c.digits);
+     realRectangularToPolar(&z, &z.Mag, &z.Arg, &c);             // imagIc in radian
+     tagAngle = tagAngle == amNone ? currentAngularMode : tagAngle;
+     convertAngleFromTo(&z.Arg, amRadian, tagAngle, &c);
+@@ -951,7 +986,7 @@
+   }
+ 
+   // Real part
+-  _real34ToPrintString(&real34, amNone, realString, max_len * 9);
++  _real34ToPrintFit(&real34, amNone, realString, max_len, max_len * 9);
+   _realStringToPrint(realString, max_len);                 // Adjust the real part lenght (same as a standard real)
+ 
+   // Separator
+@@ -966,14 +1001,18 @@
+ 
+   // Imaginary part
+   char * imaginaryPart = realString + strlen(realString);
+-  _real34ToPrintString(&imag34, tagAngle, imaginaryPart, max_len * 9);
++  _real34ToPrintFit(&imag34, tagAngle, imaginaryPart, max_len + (tagPolar ? 1 : 0), max_len * 9);
++  if(tagPolar && polarTieEnd()) {
++    polarAt39 = true;
++    goto polarFormat;
++  }
+   _realStringToPrint(imaginaryPart, max_len + (tagPolar ? 1 : 0));             // Adjust the imaginary part length
+ }
+ 
+ #if defined(TESTSUITE_BUILD)
+-void printerReal34ToStringForTest(const real34_t *real34, char *realString) {
+-  _real34ToPrintString(real34, amNone, realString, 17 * 9);
+-  _realStringToPrint(realString, 17);
++void printerReal34ToStringForTest(const real34_t *real34, char *realString, int16_t max_len) {
++  _real34ToPrintFit(real34, amNone, realString, max_len, max_len * 9);
++  _realStringToPrint(realString, max_len);
+ }
+ 
+ void printerComplex34ToStringForTest(const real34_t *real34, const real34_t *imag34, uint16_t tagAngle, uint16_t tagPolar, char *realString) {
+@@ -1066,7 +1105,7 @@
+       break;
+ 
+     case dtReal34:
+-      _real34ToPrintString(REGISTER_REAL34_DATA(regist), getRegisterAngularMode(regist), tmpString, max_len * 9);
++      _real34ToPrintFit(REGISTER_REAL34_DATA(regist), getRegisterAngularMode(regist), tmpString, max_len, max_len * 9);
+       _realStringToPrint(tmpString, max_len);             // Fit the number on a single line
+       break;
+ 
+@@ -1077,10 +1116,10 @@
+       if(displayFormat == DF_UN && getSystemFlag(FLAG_2TO10)) {
+         displayFormat = DF_ENG;
+       }
+-      _real34ToPrintString(REGISTER_REAL34_DATA(regist), amNone, tmpString, max_len * 9);
++      _real34ToPrintFit(REGISTER_REAL34_DATA(regist), amNone, tmpString, max_len, max_len * 9);
+       if(displayFormat == DF_UN && !unitDisplayMovePrefix(tmpString, &shown)) {
+         displayFormat = DF_ENG;
+-        _real34ToPrintString(REGISTER_REAL34_DATA(regist), amNone, tmpString, max_len * 9);
++        _real34ToPrintFit(REGISTER_REAL34_DATA(regist), amNone, tmpString, max_len, max_len * 9);
+       }
+       displayFormat = savedFormat;
+       _realStringToPrint(tmpString, max_len);
+@@ -1115,7 +1154,7 @@
+           sprintf(tmpString, "%" PRIu16 ":%" PRIu16 "=", i, j);  //Matrix element
+           printLine(tmpString, 0);
+           real34Reduce(real34++, &reduced);
+-          _real34ToPrintString(&reduced, amNone, tmpString, max_len * 9);
++          _real34ToPrintFit(&reduced, amNone, tmpString, max_len, max_len * 9);
+           _realStringToPrint(tmpString, max_len);             // Fit the number on a single line
+           printJustified(tmpString);
+         }
+--- a/src/c47/printing/print.h
++++ b/src/c47/printing/print.h
+@@ -58,7 +58,7 @@
+ void nameAlias                (uint16_t op, char *nameOp);
+ 
+ #if defined(TESTSUITE_BUILD)
+-void printerReal34ToStringForTest(const real34_t *real34, char *realString);
++void printerReal34ToStringForTest(const real34_t *real34, char *realString, int16_t max_len);
+ void printerComplex34ToStringForTest(const real34_t *real34, const real34_t *imag34, uint16_t tagAngle, uint16_t tagPolar, char *realString);
+ #endif // TESTSUITE_BUILD
+ 
+--- a/src/c47/ui/matrixEditor.c
++++ b/src/c47/ui/matrixEditor.c
+@@ -1028,9 +1028,10 @@
+   }
+ 
+   decContext c = ctxtReal39;
+-  if(showPage || !getSystemFlag(FLAG_IRFRAC)) {
++  if((showPage || !getSystemFlag(FLAG_IRFRAC)) && !POLAR_DISPLAY_AT_39) {
+     c.digits = digits + 3; //NUMBER_OF_DISPLAY_REAL_CONTEXT_DIGITS; //speedup for display purposes (FIX max 19); for vector element, at least two elements in vector, so no mor ethan 10+5 digits possible
+   }
++  polarTieStart(c.digits);
+ 
+   if((isMatrix3dVectorSPH(rows, cols, matrix->header.mtag))) {
+     convert3DtoSPH(matrix, aa, bb, cc, *toBeAngle, &c);
+@@ -1079,6 +1080,7 @@
+   }
+   else {
+ noPolarVector:
++    polarTieStart(39);
+ #endif //OPTION_VECTOR
+ 
+     real34Copy(&matrix->matrixElements[ii], element);
+@@ -1094,6 +1096,7 @@
+ 
+ #define NUMERIC_FONT_HEIGHT_ (NUMERIC_FONT_HEIGHT - 4)        // reduce font spacing to easily bind the matrix lines without any complicated pixel manipulation
+ #define STANDARD_FONT_HEIGHT_ (STANDARD_FONT_HEIGHT - 2)      // reduce font spacing to easily bind the matrix lines without any complicated pixel manipulation
++#define VECTOR_DIGITS_FOR_39  36                              // extractVectorElement34 computes with 3 digits more
+ #define UNSHRUNK_WIDTH        9999                            // above any rendered string, so real34ToDisplayString keeps the requested digit count
+ 
+ void getRealMatrixIntegerColumns(const real34Matrix_t *matrix, uint16_t dispFormat, uint16_t cols, uint16_t sRow, uint16_t sCol, uint16_t maxRows, uint16_t maxCols, bool_t *allElementsInColAreIntegers) {
+@@ -1691,13 +1694,19 @@
+         if(displayFormat != DF_ALL) {
+           digits = fixPage ? 33 : (showPage ? 34 : 15);   // SHOW opens to 34 digits; the FIX page window is 33 so e33 up takes the sci form
+         }
+-        extractVectorElement34(matrix, j, (i+sRow)*cols+j+sCol, rows, cols, &element, &toBeAngle, digits, &aa, &bb, &cc, showPage);
++        uint16_t computeDigits = digits;
++polarElement:
++        extractVectorElement34(matrix, j, (i+sRow)*cols+j+sCol, rows, cols, &element, &toBeAngle, computeDigits, &aa, &bb, &cc, showPage);
+         if(displayFormat == DF_SF && verticalVector) {
+           sigFitReal34(&element, toBeAngle, elem, font, maxWidth - 4, FRONTSPACE);   // same budget as measured
+         }
+         else {
+           real34ToDisplayString(&element, toBeAngle, elem, font, colWidth[j], digits, LIMITEXP, FRONTSPACE, showPage ? NOIRFRAC : (cols*rows > 3 ? LIMITIRFRAC : LIGHTIRFRAC));
+         }
++        if(polarTieEnd()) {
++          computeDigits = VECTOR_DIGITS_FOR_39;
++          goto polarElement;
++        }
+ 
+         #if STRIP_INTEGER_MATRIX_RADIX
+           if(allElementsInColAreIntegers[j]) {
+@@ -1831,7 +1840,9 @@
+         uint8_t toBeAngle = amNone;
+         displayVectorAngle(matrix, j, rows, cols, &toBeAngle);
+         uint16_t calcDigits = (displayFormat == DF_ALL && !allElementsInColAreIntegers[j]) ? k : (fixPage ? 33 : (showPage ? 34 : 15));   // integer columns at 15 digits, SHOW at 34; the FIX page window is 33
+-        extractVectorElement34(matrix, j, (i+sRow)*actualCols+j+sCol, rows, cols, &r34Val, &toBeAngle, calcDigits, &aa, &bb, &cc, showPage);   // a row steps by the matrix width, not by the count of columns on screen
++        uint16_t computeDigits = calcDigits;
++polarElement:
++        extractVectorElement34(matrix, j, (i+sRow)*actualCols+j+sCol, rows, cols, &r34Val, &toBeAngle, computeDigits, &aa, &bb, &cc, showPage);   // a row steps by the matrix width, not by the count of columns on screen
+ 
+         bool_t r34sign = real34IsNegative(&r34Val);
+ 
+@@ -1853,6 +1864,10 @@
+         else {
+           // no internal shrink under SHOW: it hides shed digits and flips SIG to sci; the k countdown does the fitting
+           real34ToDisplayString(&r34Val, toBeAngle, tmpString, font, showPage ? UNSHRUNK_WIDTH : maxWidth, calcDigits, LIMITEXP, FRONTSPACE, showPage ? NOIRFRAC : (cols*rows > 3 ? LIMITIRFRAC : LIGHTIRFRAC));
++        }
++        if(polarTieEnd()) {
++          computeDigits = VECTOR_DIGITS_FOR_39;
++          goto polarElement;
+         }
+         if(r34sign) {                                                    // the signed value rounds as the cell does; its sign is measured as the front space
+           char *minusSign = strchr(tmpString, '-');
+--- a/src/testSuite/testSuite.c
++++ b/src/testSuite/testSuite.c
+@@ -123,6 +123,7 @@
+ void covDecimalDisplay(uint16_t which);
+ void covScreenFma(uint16_t unusedButMandatoryParameter);
+ void covPrinterNumber(uint16_t unusedButMandatoryParameter);
++void covScreenPolar(uint16_t options);
+ void covExpFixedTag(uint16_t which);
+ void covExpFixedKey(uint16_t which);
+ void covBinaryPrefix(uint16_t which);
+@@ -437,6 +438,7 @@
+   {"fnDecimalDisplayCov",        covDecimalDisplay,           1 },
+   {"fnScreenFmaCov",             covScreenFma,                1 },
+   {"fnPrinterNumberCov",         covPrinterNumber,            1 },
++  {"fnScreenPolarCov",           covScreenPolar,              1 },
+   {"fnExpFixedTagCov",           covExpFixedTag,              1 },
+   {"fnExpFixedKeyCov",           covExpFixedKey,              1 },
+   {"fnBinaryPrefixCov",          covBinaryPrefix,             1 },
+@@ -3413,20 +3415,20 @@
+   const uint8_t savedDisplayFormatDigits = displayFormatDigits;
+   const bool_t savedTemporaryFlagPolar = temporaryFlagPolar;
+   const uint16_t savedTemporaryInformation = temporaryInformation;
+-  displayFormat = DF_ALL;
+-  displayFormatDigits = 0;
++  displayFormat = (unusedButMandatoryParameter >> 4) & 15;                           // FARG: 1 for polar, 2 for a real in 11 characters, 16 times the display format, 256 times its digits
++  displayFormatDigits = unusedButMandatoryParameter >> 8;
+   temporaryInformation = TI_NO_INFO;
+   if(dataType == dtReal34) {
+-    printerReal34ToStringForTest(REGISTER_REAL34_DATA(REGISTER_X), formatted);
++    printerReal34ToStringForTest(REGISTER_REAL34_DATA(REGISTER_X), formatted, (unusedButMandatoryParameter & 2) != 0 ? 11 : 17);
+   }
+   else if(dataType == dtComplex34) {
+     printerComplex34ToStringForTest(REGISTER_REAL34_DATA(REGISTER_X), REGISTER_IMAG34_DATA(REGISTER_X),
+-                                   currentAngularMode, unusedButMandatoryParameter != 0, formatted);
++                                   currentAngularMode, (unusedButMandatoryParameter & 1) != 0, formatted);
+   }
+   else {
+     const complex34_t *element = REGISTER_COMPLEX34_MATRIX_ELEMENTS(REGISTER_X);
+     printerComplex34ToStringForTest(VARIABLE_REAL34_DATA(element), VARIABLE_IMAG34_DATA(element),
+-                                   currentAngularMode, unusedButMandatoryParameter != 0, formatted);
++                                   currentAngularMode, (unusedButMandatoryParameter & 1) != 0, formatted);
+   }
+   displayFormat = savedDisplayFormat;
+   displayFormatDigits = savedDisplayFormatDigits;
+@@ -3435,6 +3437,38 @@
+ 
+   reallocateRegister(REGISTER_X, dtString, TO_BLOCKS(stringByteLength(formatted) + 1), amNone);
+   strcpy(REGISTER_STRING_DATA(REGISTER_X), formatted);
++}
++
++void covScreenPolar(uint16_t options) {
++  const dataType_t dataType = getRegisterDataType(REGISTER_X);
++  if(dataType != dtComplex34 && dataType != dtReal34Matrix) {
++    abortTest();
++    return;
++  }
++
++  const uint8_t savedDisplayFormat = displayFormat;
++  const uint8_t savedDisplayFormatDigits = displayFormatDigits;
++  const uint16_t savedTemporaryInformation = temporaryInformation;
++  displayFormat = (options >> 4) & 15;                                               // FARG: 1 for the stack line, 16 times the display format, 256 times its digits
++  displayFormatDigits = options >> 8;
++  temporaryInformation = TI_NO_INFO;
++  if(dataType == dtComplex34 && (options & 1)) {
++    complex34ToDisplayString(REGISTER_COMPLEX34_DATA(REGISTER_X), tmpString, &numericFont, SCREEN_WIDTH, NUMBER_OF_DISPLAY_DIGITS, LIMITEXP, FRONTSPACE, FULLIRFRAC, currentAngularMode, true, EXP_STEP_OFF);
++  }
++  else if(dataType == dtComplex34) {                                                 // the format of the register browser
++    complex34ToDisplayString(REGISTER_COMPLEX34_DATA(REGISTER_X), tmpString, &standardFont, SCREEN_WIDTH, 34, !LIMITEXP, !FRONTSPACE, LIMITIRFRAC, currentAngularMode, true, EXP_STEP_OFF);
++  }
++  else {
++    setVectorRegisterPolarMode(REGISTER_X, amPolar);
++    setVectorRegisterAngularMode(REGISTER_X, currentAngularMode);
++    vectorToDisplayString(REGISTER_X, tmpString);
++  }
++  displayFormat = savedDisplayFormat;
++  displayFormatDigits = savedDisplayFormatDigits;
++  temporaryInformation = savedTemporaryInformation;
++
++  reallocateRegister(REGISTER_X, dtString, TO_BLOCKS(stringByteLength(tmpString) + 1), amNone);
++  strcpy(REGISTER_STRING_DATA(REGISTER_X), tmpString);
+ }
+ 
+ void covRegParam(uint16_t options) {
+--- a/src/testSuite/tests/polar_display_cov.txt
++++ b/src/testSuite/tests/polar_display_cov.txt
+@@ -68,3 +68,77 @@
+ Func: fnPrinterNumberCov
+ In:  FARG=1 AM=RAD RX=CxMa:"M1,1[3i4]":RAD
+ Out: EC=0 RX=Stri:"5.\xa2\x219.27295218002E-1\x82\xb3"
++
++; ALL with TRL0 set: the stored parts of 5.42 at 89 grad give an angle of exactly 89 at 34 digits, printed without zeros. The parts of 5.42 at 13 grad give an angle
++; that differs from 13 in the 34th digit, printed with zeros. Both angles are computed independently at 60 digits.
++Func: fnPrinterNumberCov
++In:  FL_TRL0=1 FARG=1 AM=GRAD RX=Cplx:"0.9318557235143997426221080049156090 i 5.339292547758874635701360217176914"
++Out: EC=0 RX=Stri:"5.42\xa2\x2189.\x9d\x4d"
++
++Func: fnPrinterNumberCov
++In:  FL_TRL0=1 FARG=1 AM=GRAD RX=Cplx:"5.307387633569970532247535213415587 i 1.099107140832297660231932450331505"
++Out: EC=0 RX=Stri:"5.42\xa2\x2113.00000000000000\x9d\x4d"
++
++Func: fnPrinterNumberCov
++In:  FL_TRL0=0 FARG=1 AM=GRAD RX=Cplx:"5.307387633569970532247535213415587 i 1.099107140832297660231932450331505"
++Out: EC=0 RX=Stri:"5.42\xa2\x2113.\x9d\x4d"
++
++; Screen: a complex number joined to a string has the digits of the stack line, fnScreenPolarCov gives the text of the register browser and of a polar vector.
++Func: fnAdd
++In:  FL_TRL0=1 FL_POLAR=1 AM=GRAD RY=Stri:"A" RX=Cplx:"0.9318557235143997426221080049156090 i 5.339292547758874635701360217176914"
++Out: EC=0 RX=Stri:"A5.42\xa0\x05\xa2\x21\xa0\x0589.\x9d\x4d"
++
++Func: fnScreenPolarCov
++In:  FL_POLAR=0 FL_TRL0=0 FARG=0 AM=GRAD RX=Cplx:"0.9318557235143997426221080049156090 i 5.339292547758874635701360217176914"
++Out: EC=0 RX=Stri:"5.42\xa0\x05\xa2\x21\xa0\x0589.\x9d\x4d"
++
++Func: fnScreenPolarCov
++In:  FL_TRL0=1 FARG=0 AM=GRAD RX=ReMa:"M1,2[0.9318557235143997426221080049156090,5.339292547758874635701360217176914]"
++Out: EC=0 RX=Stri:"[ 5.42  89.\x9d\x4d]\xa0\x0a\xa4\x91"
++
++; FARG is 1 for the stack line or for polar on the printer, plus 16 times the display format, plus 256 times its digits. A value at a rounding boundary, or closer to
++; one than the last computed digits allow, rounds as the exact value does: 69.5 in SIG 1 on the stack line, 71.5 in FIX 0 in a polar vector, 63.15 in FIX 1 and
++; 9.5600445908632164959 in SIG 15 on the printer. The angle and the magnitude of the stored parts are computed independently at 60 digits.
++Func: fnScreenPolarCov
++In:  FL_TRL0=0 FARG=321 AM=GRAD RX=Cplx:"2.498481109982205922761034344429067 i 4.809780883061315115703452422758420"
++Out: EC=0 RX=Stri:" 5.4\xa0\x05\xa2\x21\xa0\x0570.\x9d\x4d"
++
++Func: fnScreenPolarCov
++In:  FL_TRL0=1 FARG=321 AM=GRAD RX=Cplx:"2.498481109982205922761034344429067 i 4.809780883061315115703452422758420"
++Out: EC=0 RX=Stri:" 5.4\xa0\x05\xa2\x21\xa0\x0570.\x9d\x4d"
++
++Func: fnScreenPolarCov
++In:  FL_TRL0=0 FARG=16 AM=GRAD RX=ReMa:"M1,2[2.346169391840643564104792580985922,4.885886734748371622407491218468988]"
++Out: EC=0 RX=Stri:"[ 5.  72.\x9d\x4d]\xa0\x0a\xa4\x91"
++
++Func: fnPrinterNumberCov
++In:  FL_TRL0=0 FARG=273 AM=GRAD RX=Cplx:"2.965021683521036586519352252182745 i 4.537074654030951467940645552850003"
++Out: EC=0 RX=Stri:"5.4\xa2\x2163.2\x9d\x4d"
++
++Func: fnPrinterNumberCov
++In:  FL_TRL0=0 FARG=3905 AM=GRAD RX=Cplx:"9.344052567707173851589983715854743 i 2.020676666668375152892346553973841"
++Out: EC=0 RX=Stri:"9.560044590863216\xa2\x2113.55829569994947\x9d\x4d"
++
++; The printer gives a number 17 characters, and a polar angle 18 with its unit. A longer number is rounded to the digits that fit, with its sign and its unit.
++; Print xy gives a number 11 characters, FARG 2 added. A number in FIX with a longer integer part prints in SCI.
++; Flag 0x8044 is CPXmul, the notation i×y of the rectangular case.
++; The expected digits are the decimal rounding of the stored real, and of the angle and the magnitude computed independently at 60 digits.
++Func: fnPrinterNumberCov
++In:  FL_TRL0=1 FARG=0 RX=Real:"-50.46007012200895424721722606342087"
++Out: EC=0 RX=Stri:"-50.4600701220090"
++
++Func: fnPrinterNumberCov
++In:  FL_TRL0=1 FARG=1 AM=GRAD RX=Cplx:"0.2493052111229560906716093777507069 i -9.946572398885764060436507736850214"
++Out: EC=0 RX=Stri:"9.949696255392381\xa2\x21-98.4046825668070\x9d\x4d"
++
++Func: fnPrinterNumberCov
++In:  FL_TRL0=0 FARG=4161 AM=GRAD RX=Cplx:"5.692839077470483754539677062446266 i 4.433527609477865784476124131508816"
++Out: EC=0 RX=Stri:"7.215579243967702\xa2\x2142.12345678901235\x9d\x4d"
++
++Func: fnPrinterNumberCov
++In:  FL_TRL0=0 FL_0x8044=1 FARG=3904 AM=GRAD RX=Cplx:"0.4862796617431209005631028689738340 i 0.6984605744584852626487063347211790"
++Out: EC=0 RX=Stri:"0.486279661743121+i\x80\xd70.698460574458485"
++
++Func: fnPrinterNumberCov
++In:  FL_TRL0=0 FL_0x8044=0 FARG=530 RX=Real:"9260404952723.854489699730487071279"
++Out: EC=0 RX=Stri:"9.26040E12"

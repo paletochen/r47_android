@@ -1,0 +1,4 @@
+LBL 'POLT'
+  TICKS#
+  STO 00
+RTN

@@ -35,7 +35,10 @@ typedef enum {
 void real34ToDisplayString             (const real34_t *real34, uint32_t tag, char *displayString, const font_t *font, int16_t maxWidth, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, irfracOption_t limitIrfrac);
 const font_t *dmsToScreenLine          (calcRegister_t regist, char *displayString, int16_t maxWidth);
 void dateToDisplayString               (calcRegister_t regist, char *displayString);
+void polarRound                        (real_t *value);
 void complex34ToDisplayString          (const complex34_t *complex34, char *displayString, const font_t *font, int16_t maxWidth, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, irfracOption_t limitIrfrac, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep);
+void polarTieStart                     (uint8_t digits);
+bool_t polarTieEnd                     (void);
 void angle34ToDisplayString2           (const real34_t *angle34, uint8_t modeIn, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, irfracOption_t limitIrfrac);
 void _numerator                        (uint64_t numer, char *displayString, int16_t *endingZero);
 void _denominator                      (uint64_t denom, char *displayString, int16_t *endingZero);

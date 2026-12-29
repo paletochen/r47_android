@@ -1,0 +1,20 @@
+# timing.t47 : two rounds of every test with every way of computing; T118 only, where TICKS# takes 10 * test + way from X
+set names {"up to 19 (master)" "39" "39 to 32" "41 to 34" "42 to 34" "21 to 19, 2nd at 39" "21 to 19, by width" "21 to 19, fixed"}
+puts "us, round 1 / round 2 | long number | entered number | screen, long | screen, entered | wrong of 99"
+for {set w 0} {$w < 8} {incr w} {
+  set line "[lindex $names $w]"
+  for {set t 0} {$t < 4} {incr t} {
+    set code [expr {10 * $t + $w}]
+    nim $code
+    xeq TICKS#
+    set r1 [reg X]
+    nim $code
+    xeq TICKS#
+    set line "$line | $r1 / [reg X]"
+  }
+  nim [expr {40 + $w}]
+  xeq TICKS#
+  puts "RESULT $line | [reg X]"
+  stdout flush
+}
+puts "ALL OK"

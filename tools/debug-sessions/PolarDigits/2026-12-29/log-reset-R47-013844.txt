@@ -1,0 +1,32 @@
+2026-12-29 01:38:44
+7d429c1969432c1c9675ca6567462e17a1f671bdade94ea9d781b40bc321b8ff  build.sim.debug/T118/t47r47
+72df4a1568c43d08413ea81315605a987377ce85a81e6ce9b0062970b39aefd0  build.sim.debug/T118/R47_T118.pg5
+109621d6db9cca0a464ba7853088ca59a34e51162fe55afd4b5451bb39b5dbda  build.sim.debug/polt.p47
+State of the calculator saved on its disk as T118013844.sav
+PART 1: RESET, load, run for every value. us: long number | entered number | screen, long | screen, entered | wrong of 99 in round 1 | MEM# before the run
+RESULT round 1 | up to 19 (master) | 3629 | 1621 | 357500 | 348500 | 26 | 258524
+RESULT round 1 | 39 | 2298 | 1500 | 352500 | 348000 | 17 | 258524
+RESULT round 1 | 39 to 32 | 2287 | 1296 | 352250 | 342000 | 0 | 258524
+RESULT round 1 | 41 to 34 | 10216 | 8692 | 384250 | 377750 | 17 | 258524
+RESULT round 1 | 42 to 34 | 10183 | 8721 | 384000 | 377750 | 17 | 258524
+RESULT round 1 | 21 to 19, 2nd at 39 | 10175 | 771 | 383250 | 339750 | 0 | 258524
+RESULT round 1 | 21 to 19, by width | 3878 | 767 | 358750 | 339750 | 0 | 258524
+RESULT round 1 | 21 to 19, fixed | 1750 | 767 | 350250 | 339750 | 0 | 258524
+RESULT round 2 | 21 to 19, fixed | 1750 | 767 | 350250 | 339750 | 258524
+RESULT round 2 | 21 to 19, by width | 3878 | 767 | 358750 | 339750 | 258524
+RESULT round 2 | 21 to 19, 2nd at 39 | 10175 | 771 | 383250 | 339750 | 258524
+RESULT round 2 | 42 to 34 | 10183 | 8714 | 384000 | 377750 | 258524
+RESULT round 2 | 41 to 34 | 10216 | 8700 | 384250 | 377250 | 258524
+RESULT round 2 | 39 to 32 | 2287 | 1296 | 352250 | 342000 | 258524
+RESULT round 2 | 39 | 2298 | 1498 | 352500 | 348000 | 258524
+RESULT round 2 | up to 19 (master) | 3629 | 1621 | 357500 | 348500 | 258524
+PART 2: way 39 to 32, no RESET between the runs. Test 3 four times, test 2, test 3 twice. Value and MEM# before each run
+SERIES test 3: 342000 MEM# 258524
+SERIES test 3: 339750 MEM# 258420
+SERIES test 3: 340000 MEM# 258340
+SERIES test 3: 339750 MEM# 258340
+SERIES test 2: 352250 MEM# 258340
+SERIES test 3: 341750 MEM# 258340
+SERIES test 3: 340000 MEM# 258340
+State of the calculator loaded again from T118013844.sav
+ALL OK

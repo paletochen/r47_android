@@ -1,0 +1,213 @@
+--- a/src/c47/display.c
++++ b/src/c47/display.c
+@@ -1894,11 +1894,22 @@
+ }
+ 
+ 
++// T118: 0 = up to 19 digits, 1 = 39, 2 = 39 rounded to 32, 3 = 41 rounded to 34, 4 = 42 rounded to 34, 5 = two guard digits above the digits of patch 03 with
++// the second computation at 39, 6 = as 5 without the second computation, 7 = 21 rounded to 19 at every width
++uint8_t polarTestWay = 1;
++
++static void polarTestRound(real_t *value, int32_t digits) {
++  realContext_t c = ctxtReal39;
++  c.digits = digits;
++  realPlus(value, value, &c);
++}
++
++
+ static void complex34ToDisplayString2(const complex34_t *complex34, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep, irfracOption_t limitIrfrac, const bool_t allDigits, rectToPolarCache_t *cache, irfracMiss_t *miss) {
+   int16_t imagOffset = 100;
+   real34_t real34, imag34, absimag34;
+   cplx_t z;
+-  bool_t polarAt39 = allDigits || POLAR_DISPLAY_AT_39;
++  bool_t polarAt39 = allDigits || (POLAR_DISPLAY_AT_39 && polarTestWay >= 1 && polarTestWay <= 4);
+   size_t valueXLength = strlen(displayValueX);
+ 
+ polarFormat:
+@@ -1916,12 +1927,30 @@
+     if(polarAt39) {
+       c.digits = 39;
+     }
+-    polarTieStart(c.digits);  // a value near a rounding boundary is computed again at 39 digits
++    int32_t keptDigits = c.digits;
++    if(polarAt39) {
++      keptDigits = (polarTestWay == 3 || polarTestWay == 4) ? 34 : 32;
++      if(polarTestWay == 3) {
++        c.digits = 41;
++      }
++      if(polarTestWay == 4) {
++        c.digits = 42;
++      }
++    }
++    else if(polarTestWay >= 5) {
++      keptDigits = (polarTestWay == 7) ? POLAR_DISPLAY_COMPUTE_DIGITS : c.digits;
++      c.digits = keptDigits + 2;
++    }
++    polarTieStart(polarTestWay == 5 && !polarAt39 ? keptDigits : 39);  // a value near a rounding boundary is computed again at 39 digits
+     realRectangularToPolarCached(&z, &z.Mag, &z.Arg, &c, cache);             // imagIc in radian
+     // convertAngleFromTo runs at the same c.digits; radian->grad (x 200/pi) is
+     // the worst case for the conversion and stays inside that precision.
+     convertAngleFromTo(&z.Arg, amRadian, tagAngle == amNone ? currentAngularMode : tagAngle, &c);
+ 
++    if(polarTestWay >= 2) {
++      polarTestRound(&z.Mag, keptDigits);
++      polarTestRound(&z.Arg, keptDigits);
++    }
+     realToReal34(&z.Mag, &real34);
+     realToReal34(&z.Arg, &imag34);
+   }
+--- a/src/c47/display.h
++++ b/src/c47/display.h
+@@ -38,6 +38,7 @@
+ void complex34ToDisplayString          (const complex34_t *complex34, char *displayString, const font_t *font, int16_t maxWidth, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, irfracOption_t limitIrfrac, const uint16_t tagAngle, const bool_t tagPolar, const int16_t expStep);
+ void polarTieStart                     (uint8_t digits);
+ bool_t polarTieEnd                     (void);
++extern uint8_t polarTestWay;
+ void angle34ToDisplayString2           (const real34_t *angle34, uint8_t modeIn, char *displayString, int16_t displayHasNDigits, bool_t limitExponent, bool_t frontSpace, irfracOption_t limitIrfrac);
+ void _numerator                        (uint64_t numer, char *displayString, int16_t *endingZero);
+ void _denominator                      (uint64_t denom, char *displayString, int16_t *endingZero);
+--- a/src/c47/timer.c
++++ b/src/c47/timer.c
+@@ -13,15 +13,139 @@
+ }
+ 
+ 
++#define POLAR_TEST_NUMBERS 20
++#define POLAR_TEST_MS      1200
++
++static void polarTestLong(int32_t k, complex34_t *z34) {       // square roots, 34 digits in both parts, in all four quadrants
++  real_t re, im;
++
++  int32ToReal(k + 2, &re);
++  realSquareRoot(&re, &re, &ctxtReal39);
++  int32ToReal(7 * k + 5, &im);
++  realSquareRoot(&im, &im, &ctxtReal39);
++  if((k & 1) != 0) {
++    realChangeSign(&re);
++  }
++  if((k & 2) != 0) {
++    realChangeSign(&im);
++  }
++  realToReal34(&re, VARIABLE_REAL34_DATA(z34));
++  realToReal34(&im, VARIABLE_IMAG34_DATA(z34));
++}
++
++
++static void polarTestEntered(int32_t grad, complex34_t *z34) { // 5.42 at a whole number of grad, stored as after entry
++  real_t mag, theta;
++  cplx_t z;
++
++  int32ToReal(542, &mag);
++  mag.exponent -= 2;
++  int32ToReal(grad, &theta);
++  convertAngleFromTo(&theta, amGrad, amRadian, &ctxtReal39);
++  realPolarToRectangular(&mag, &theta, &z, &ctxtReal39);
++  realToReal34(&z.Real, VARIABLE_REAL34_DATA(z34));
++  realToReal34(&z.Imag, VARIABLE_IMAG34_DATA(z34));
++}
++
++
++static void polarTestText(const complex34_t *z34) {
++  complex34ToDisplayString(z34, tmpString, &numericFont, SCREEN_WIDTH, NUMBER_OF_DISPLAY_DIGITS, LIMITEXP, FRONTSPACE, NOIRFRAC, amGrad, true, EXP_STEP_OFF);
++}
++
++
++static bool_t polarTestDigitsAre(const char *wanted) {         // compares the digits of tmpString and skips every other glyph
++  for(const char *c = tmpString; *c != 0; c++) {
++    if((*c & 0x80) != 0) {
++      c++;
++    }
++    else if(*c >= '0' && *c <= '9') {
++      if(*c != *wanted) {
++        return false;
++      }
++      wanted++;
++    }
++  }
++  return *wanted == 0;
++}
++
++
++// T118: X = 10 * test + way. Tests 0 and 1: us per text of a long and of an entered number. Tests 2 and 3: us per screen with four of them. Test 4: wrong texts of 99.
+ void fnTicks(uint16_t unusedButMandatoryParameter) {
+-  uint32_t tim;
++  static complex34_t numbers[POLAR_TEST_NUMBERS];
++  const uint8_t savedFormat = displayFormat;
++  const uint8_t savedDigits = displayFormatDigits;
++  const uint8_t savedWay    = polarTestWay;
++  const bool_t  savedZeros  = getSystemFlag(FLAG_SIGZEROS);
++  const bool_t  savedIrfrac = getSystemFlag(FLAG_IRFRAC);
++  uint32_t code, test, start, elapsed, count = 0, result = 0;
+   longInteger_t lgInt;
+ 
+-  tim = getUptimeMs() / 100;
++  if(!getRegisterAsUint32Param(REGISTER_X, &code) || code > 47 || code % 10 > 7) {
++    displayCalcErrorMessage(ERROR_OUT_OF_RANGE, ERR_REGISTER_LINE);
++    return;
++  }
++  test = code / 10;
++  polarTestWay = code % 10;
++  displayFormat = DF_ALL;
++  displayFormatDigits = 0;
++  setSystemFlag(FLAG_SIGZEROS);
++  clearSystemFlag(FLAG_IRFRAC);
+ 
++  if(test == 4) {
++    for(int32_t grad = 1; grad < 100; grad++) {
++      char wanted[8];
++      polarTestEntered(grad, &numbers[0]);
++      polarTestText(&numbers[0]);
++      sprintf(wanted, "542%d", (int)grad);
++      if(!polarTestDigitsAre(wanted)) {
++        result++;
++      }
++    }
++  }
++  else {
++    for(int32_t k = 0; k < POLAR_TEST_NUMBERS; k++) {
++      if((test & 1) == 0) {
++        polarTestLong(k, &numbers[k]);
++      }
++      else {
++        polarTestEntered(4 * k + 13, &numbers[k]);
++      }
++    }
++    start = getUptimeMs();
++    do {
++      if(test < 2) {
++        for(int32_t k = 0; k < POLAR_TEST_NUMBERS; k++) {
++          polarTestText(&numbers[k]);
++        }
++        count += POLAR_TEST_NUMBERS;
++      }
++      else {
++        for(int32_t k = 0; k < 4; k++) {
++          reallocateRegister(REGISTER_X + k, dtComplex34, 0, amGrad | amPolar);
++          complex34Copy(&numbers[(4 * count + k) % POLAR_TEST_NUMBERS], REGISTER_COMPLEX34_DATA(REGISTER_X + k));
++        }
++        temporaryInformation = TI_NO_INFO;
++        screenUpdatingMode = SCRUPD_AUTO;
++        refreshScreen(118);
++        count++;
++      }
++      elapsed = getUptimeMs() - start;
++    } while(elapsed < POLAR_TEST_MS);
++    result = (uint32_t)((uint64_t)elapsed * 1000 / count);
++  }
++
++  displayFormat = savedFormat;
++  displayFormatDigits = savedDigits;
++  polarTestWay = savedWay;
++  if(!savedZeros) {
++    clearSystemFlag(FLAG_SIGZEROS);
++  }
++  if(savedIrfrac) {
++    setSystemFlag(FLAG_IRFRAC);
++  }
+   liftStack();
+   longIntegerInit(lgInt);
+-  uInt32ToLongInteger(tim, lgInt);
++  uInt32ToLongInteger(result, lgInt);
+   convertLongIntegerToLongIntegerRegister(lgInt, REGISTER_X);
+   longIntegerFree(lgInt);
+ }
