@@ -844,13 +844,13 @@
 #define STD_KNIGHT_BLACK              "\xa6\x5e"  // 265E Black Knight
 #define STD_PAWN_BLACK                "\xa6\x5f"  // 265F Black Pawn
 #define STD_SPADE_BLACK               "\xa6\x60"  // 2660 Black Spade
-#define STD_SPADE_WHITE               "\xa6\x61"  // 2661 White Spade
-#define STD_CLUB_WHITE                "\xa6\x62"  // 2662 White Club
+#define STD_SPADE_WHITE               "\xa6\x64"  // 2664 White Spade
+#define STD_CLUB_WHITE                "\xa6\x67"  // 2667 White Club
 #define STD_CLUB_BLACK                "\xa6\x63"  // 2663 Black Club
-#define STD_HEART_WHITE               "\xa6\x64"  // 2664 White Heart
+#define STD_HEART_WHITE               "\xa6\x61"  // 2661 White Heart
 #define STD_HEART_BLACK               "\xa6\x65"  // 2665 Black Heart
 #define STD_DIAMOND_BLACK             "\xa6\x66"  // 2666 Black Diamond
-#define STD_DIAMOND_WHITE             "\xa6\x67"  // 2667 White Diamond
+#define STD_DIAMOND_WHITE             "\xa6\x62"  // 2662 White Diamond
 #define STD_DIE_FACE_1                "\xa6\x80"  // 2680 Die Face 1
 #define STD_DIE_FACE_2                "\xa6\x81"  // 2681 Die Face 2
 #define STD_DIE_FACE_3                "\xa6\x82"  // 2682 Die Face 3

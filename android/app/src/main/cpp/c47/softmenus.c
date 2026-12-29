@@ -958,28 +958,32 @@ TO_QSPI const int16_t menu_alphaMisc[]    ={ ITM_CR,                        ITM_
                                              ITM_DATE_D,                    ITM_TIME_T,                   ITM_SECTION,                  ITM_CHECK_MARK,               ITM_BULLET,                   ITM_ASTERISK,
                                              ITM_SUP_ASTERISK,              ITM_TILDE,                    ITM_HOURGLASS,                ITM_WATCH,                    ITM_TIMER_SYMBOL,             ITM_NEG_EXCLAMATION_MARK,
 
-                                             ITM_USER_MODE,                 ITM_BATTERY,                  ITM_PRINTER,                  ITM_HAMBURGER,                ITM_BST_SIGN,                 ITM_SST_SIGN,
-                                             ITM_CYCLIC,                    ITM_USB_SYMBOL,               ITM_SUB_SUN,                  ITM_SUB_EARTH,                ITM_US,                       ITM_UK,
-                                             ITM_litre,                     ITM_LEFT_DOUBLE_QUOTE,        ITM_RIGHT_DOUBLE_QUOTE,       ITM_DIRECT_CURRENT,           ITM_ALTERN_CURRENT,           ITM_POWER_SYMBOL,
+                                             ITM_USER_MODE,                 ITM_BATTERY,                  ITM_PRINTER,                  ITM_HAMBURGER,                ITM_BST_SIGN,                 ITM_SST_SIGN,              
+                                             ITM_CYCLIC,                    ITM_USB_SYMBOL,               ITM_SUB_SUN,                  ITM_SUB_EARTH,                ITM_US,                       ITM_UK,                    
+                                             ITM_litre,                     ITM_LEFT_DOUBLE_QUOTE,        ITM_RIGHT_DOUBLE_QUOTE,       ITM_DIRECT_CURRENT,           ITM_ALTERN_CURRENT,           ITM_POWER_SYMBOL,          
 
-                                             ITM_CB_OFF,                    ITM_CB_ON,                    ITM_RB_OFF,                   ITM_RB_ON,                    ITM_DIA_OFF,                  ITM_DIA_ON,
-                                             ITM_LF_PIC,                    ITM_SMALL_SQUARE,             ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,
+                                             ITM_CB_OFF,                    ITM_CB_ON,                    ITM_RB_OFF,                   ITM_RB_ON,                    ITM_DIA_OFF,                  ITM_DIA_ON,                
+                                             ITM_LF_PIC,                    ITM_SMALL_SQUARE,             ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                  
+                                             ITM_FULLY_DARK_MOON,           ITM_ENCRESCENT_MOON,          ITM_MOON_FIRST_WEEK,          ITM_WAXING_GIBBOUS_MOON,      ITM_MOON,                     ITM_WANING_GIBBOUS_MOON,   
 
-                                             ITM_FULLY_DARK_MOON,           ITM_ENCRESCENT_MOON,          ITM_MOON_FIRST_WEEK,          ITM_WAXING_GIBBOUS_MOON,      ITM_MOON,                     ITM_WANING_GIBBOUS_MOON,
-                                             ITM_MOON_LAST_WEEK,            ITM_DECRESCENT_MOON,          ITM_WAXING_MOON,              ITM_WANING_MOON,              ITM_MERCURY,                  ITM_VENUS,
-                                             ITM_EARTH,                     ITM_MARS,                     ITM_JUPITER,                  ITM_SATURN,                   ITM_NEPTUNE,                  ITM_PLUTO,
-                                             ITM_CERES,                     ITM_URANUS,                   ITM_ARIES,                    ITM_TAURUS,                   ITM_GEMINI,                   ITM_CANCER,
-                                             ITM_LEO,                       ITM_VIRGO,                    ITM_LIBRA,                    ITM_SCORPIO,                  ITM_SAGITARIUS,               ITM_CAPRICORN,
-                                             ITM_ACQUARIUS,                 ITM_PISCES,                   ITM_OPHIUCHUS,                ITM_QUADRATURE,               ITM_COMET,                    ITM_STAR,
-                                             ITM_VARIABLE_STAR,             ITM_ASCENDING_NODE,           ITM_DESCENDING_NODE,          ITM_CONJUNCTION,              ITM_OPPOSITION,               ITM_OCCULTATION,
-                                             ITM_PLANETARY_RINGS,           ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,
-                                             ITM_KING_WHITE,                ITM_QUEEN_WHITE,              ITM_ROOK_WHITE,               ITM_BISHOP_WHITE,             ITM_KNIGHT_WHITE,             ITM_PAWN_WHITE,
-                                             ITM_KING_BLACK,                ITM_QUEEN_BLACK,              ITM_ROOK_BLACK,               ITM_BISHOP_BLACK,             ITM_KNIGHT_BLACK,             ITM_PAWN_BLACK,
-                                             ITM_SPADE_BLACK,               ITM_SPADE_WHITE,              ITM_CLUB_BLACK,               ITM_CLUB_WHITE,               ITM_HEAR_BLACK,               ITM_HEAR_WHITE,
-                                             ITM_DIAMOND_BLACK,             ITM_DIAMOND_WHITE,            ITM_DRAUGHTS_KING_BLACK,      ITM_DRAUGHTS_KING_WHITE,      ITM_DRAUGHTS_MAN_BLACK,       ITM_DRAUGHTS_MAN_WHITE,
-                                             ITM_DIE_FACE_1,                ITM_DIE_FACE_2,               ITM_DIE_FACE_3,               ITM_DIE_FACE_4,               ITM_DIE_FACE_5,               ITM_DIE_FACE_6,
-                                             ITM_MEDIUM_BLACK_CIRCLE,       ITM_MEDIUM_WHITE_CIRCLE,      ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL                  };
+                                             ITM_MOON_LAST_WEEK,            ITM_DECRESCENT_MOON,          ITM_WAXING_MOON,              ITM_WANING_MOON,              ITM_MERCURY,                  ITM_VENUS,                 
+                                             ITM_EARTH,                     ITM_MARS,                     ITM_JUPITER,                  ITM_SATURN,                   ITM_NEPTUNE,                  ITM_PLUTO,                 
+                                             ITM_CERES,                     ITM_URANUS,                   ITM_ARIES,                    ITM_TAURUS,                   ITM_GEMINI,                   ITM_CANCER,                
 
+                                             ITM_LEO,                       ITM_VIRGO,                    ITM_LIBRA,                    ITM_SCORPIO,                  ITM_SAGITARIUS,               ITM_CAPRICORN,             
+                                             ITM_ACQUARIUS,                 ITM_PISCES,                   ITM_OPHIUCHUS,                ITM_QUADRATURE,               ITM_COMET,                    ITM_STAR,                  
+                                             ITM_VARIABLE_STAR,             ITM_ASCENDING_NODE,           ITM_DESCENDING_NODE,          ITM_CONJUNCTION,              ITM_OPPOSITION,               ITM_OCCULTATION,           
+
+                                             ITM_PLANETARY_RINGS,           ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                  
+                                             ITM_KING_WHITE,                ITM_QUEEN_WHITE,              ITM_ROOK_WHITE,               ITM_BISHOP_WHITE,             ITM_KNIGHT_WHITE,             ITM_PAWN_WHITE,            
+                                             ITM_KING_BLACK,                ITM_QUEEN_BLACK,              ITM_ROOK_BLACK,               ITM_BISHOP_BLACK,             ITM_KNIGHT_BLACK,             ITM_PAWN_BLACK,            
+
+                                             ITM_CLUB_WHITE,                ITM_DIAMOND_WHITE,            ITM_HEART_WHITE,              ITM_SPADE_WHITE,              ITM_DRAUGHTS_MAN_WHITE,       ITM_DRAUGHTS_KING_WHITE,   
+                                             ITM_CLUB_BLACK,                ITM_DIAMOND_BLACK,            ITM_HEART_BLACK,              ITM_SPADE_BLACK,              ITM_DRAUGHTS_MAN_BLACK,       ITM_DRAUGHTS_KING_BLACK,   
+                                             ITM_DIE_FACE_1,                ITM_DIE_FACE_2,               ITM_DIE_FACE_3,               ITM_DIE_FACE_4,               ITM_DIE_FACE_5,               ITM_DIE_FACE_6,            
+
+                                             ITM_MEDIUM_WHITE_CIRCLE,       ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                  
+                                             ITM_MEDIUM_BLACK_CIRCLE,       ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL,                     ITM_NULL                  };
 
 
 TO_QSPI const int16_t menu_EQN[]         = { ITM_EQ_NEW,                    ITM_EQ_EDI,                  -MNU_2NDDERIV,                -MNU_1STDERIV,                -MNU_Sf,                      -MNU_Solver,

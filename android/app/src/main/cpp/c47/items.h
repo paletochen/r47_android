@@ -3726,8 +3726,8 @@
 #define ITM_SPADE_WHITE             3594 // 2661 White Spade
 #define ITM_CLUB_WHITE              3595 // 2662 White Club
 #define ITM_CLUB_BLACK              3596 // 2663 Black Club
-#define ITM_HEAR_WHITE              3597 // 2664 White Heart
-#define ITM_HEAR_BLACK              3598 // 2665 Black Heart
+#define ITM_HEART_WHITE             3597 // 2664 White Heart
+#define ITM_HEART_BLACK             3598 // 2665 Black Heart
 #define ITM_DIAMOND_BLACK           3599 // 2666 Black Diamond
 #define ITM_DIAMOND_WHITE           3600 // 2667 White Diamond
 #define ITM_DIE_FACE_1              3601 // 2680 Die Face 1
