@@ -1454,10 +1454,18 @@ endReturnTrue:
                 #endif // OPTION_UNIT_ALGEBRA
 
                 {
+                  #if defined(OPTION_UNIT_ALGEBRA)
+                  const bool_t xWasUnit = (getRegisterDataType(REGISTER_X) == dtUnitReal34);  // a unit value: the conversion item gives the final unit too
+                  #else
+                  const bool_t xWasUnit = false;
+                  #endif // OPTION_UNIT_ALGEBRA
+                  uint8_t convType = UT_NOT_CONFIGURABLE;
+                  conversionPartner(item, NULL, NULL, &convType);
+                  const bool_t xWasAngle = registerIsAngle(REGISTER_X) && convType == UT_ANGLE;  // a tagged angle: the item gives the final unit of a custom pair too
                   runFunction(item);
 
                   // Double execution when a custom conversion: additional to the runfunction which operated the 'normal' conversion
-                  if(keyLive && calcMode != CM_PEM && isItemConversion(item)) {
+                  if(keyLive && calcMode != CM_PEM && !xWasUnit && !xWasAngle && isItemConversion(item)) {
                     int16_t itemNrPair;
                     executionConversionPartner(item, &itemNrPair, NULL);
                     if(itemNrPair != 0) {                                    // non-zero = custom non-standard pair needing the round-trip via SI

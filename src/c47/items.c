@@ -592,6 +592,11 @@ bool_t isFunctionOldParam16(uint16_t func) {
           expandAbbreviations(errorMessage);
         }
       }
+      #if defined(OPTION_UNIT_ALGEBRA)
+      if(temporaryInformation == TI_CONV_MENU_STR && getRegisterDataType(REGISTER_X) == dtUnitReal34) {  // X is displayed with its unit
+        temporaryInformation = TI_NO_INFO;
+      }
+      #endif // OPTION_UNIT_ALGEBRA
     }
 
 
