@@ -1460,6 +1460,11 @@ void fnMultiplySI(uint16_t multiplier) {
 
   adjustResult(REGISTER_X, false, false, REGISTER_X, REGISTER_Y, -1);
   copySourceRegisterToDestRegister(TEMP_REGISTER_1, REGISTER_L); // STO TMP
+  #if defined(OPTION_UNIT_ALGEBRA)
+    if(lastErrorCode == ERROR_NONE) {
+      unitPfxForm();                                                               // a unit value in X takes the SI prefix PFX shows
+    }
+  #endif // OPTION_UNIT_ALGEBRA
 }
 
 

@@ -1309,6 +1309,67 @@ bool_t unitEngStep(int16_t direction) {
   return true;
 }
 
+// The unit value in X after an SI multiplier .k .M .m and the others: the leading unit's prefix is the one PFX shows on a plain real, a multiple of three with
+// the number from 1 to below 1000, so 0.5 m with .k is 500 m and again 500 km. One prefix step of a square is 10^6 and of a cube 10^9, so there the number is from
+// 1 to below 10^6 and 10^9: 1.2 km^2 with .k is 1200 km^2 and again 1.2 Mm^2. On a leading negative power the prefix steps the other way: 5 /s with .k is 5 /ms.
+// The quantity is unchanged. The prefix ends at Q and q, and the number takes what is beyond. X stays as it is for a zero, a half power, a unit that takes no
+// prefix and a prefix that spells another unit.
+void unitPfxForm(void) {
+  REAL_T_PTR(v, 34);
+  unitBlob_t blob;
+  if(getRegisterDataType(REGISTER_X) != dtUnitReal34 || real34IsSpecial(REGISTER_REAL34_DATA(REGISTER_X)) || real34IsZero(REGISTER_REAL34_DATA(REGISTER_X)) || !unitReadUnited(REGISTER_X, v, &blob)) {
+    return;
+  }
+  unitBlobNormalize(&blob);
+  const int lead = unitLeadTerm(&blob);
+  if(lead < 0 || (blob.term[lead].exp2 & 1) != 0) {
+    return;
+  }
+  const int32_t power = blob.term[lead].exp2 / 2;
+  const int32_t step = 3 * abs(power);
+  int8_t had;
+  unitPrefixSplit(blob.term[lead].idx, blob.term[lead].pfx, &had);
+  const int32_t size = realGetExponent(v) + had * power;                         // the power of ten of the number on the unit without a prefix
+  int32_t wanted = (size - modulo(size, step)) / power;
+  wanted = min(max(wanted, -30), 30);
+  if(!unitTermMovePrefix(&blob.term[lead], (int8_t)(wanted - had))) {
+    return;
+  }
+  realAdjustExponent(v, (had - wanted) * power);
+  unitWriteX(v, &blob);
+}
+
+// CLENG on a unit value in X: the leading unit without its prefix, the number adjusted, so 5 km is 5000 m and 5 kN is 5000 N. A mass goes to kg, the SI base unit.
+void unitEngClear(void) {
+  REAL_T_PTR(v, 34);
+  unitBlob_t blob;
+  if(getRegisterDataType(REGISTER_X) != dtUnitReal34 || !unitReadUnited(REGISTER_X, v, &blob)) {
+    return;
+  }
+  unitBlobNormalize(&blob);
+  const int lead = unitLeadTerm(&blob);
+  if(lead < 0) {
+    return;
+  }
+  int8_t had, pfx;
+  const uint8_t base = unitPrefixSplit(blob.term[lead].idx, blob.term[lead].pfx, &had);
+  const uint8_t kilo = unitPrefixApply(base, 3, &pfx);
+  const int8_t wanted = (pfx == 0 && (masterUnits[kilo].flagsGroup & UF_SIBASE)) ? 3 : 0;
+  unitBlob_t target = blob;
+  if(had == wanted || !unitTermMovePrefix(&target.term[lead], (int8_t)(wanted - had))) {
+    return;
+  }
+  const int32_t halves = (had - wanted) * blob.term[lead].exp2;
+  if((halves & 1) != 0) {                                                        // kilo on m^0.5 is 10^1.5
+    unitWriteXAs(v, &blob, &target);
+  }
+  else {
+    realAdjustExponent(v, halves / 2);
+    unitWriteX(v, &target);
+  }
+  adjustResult(REGISTER_X, false, false, REGISTER_X, -1, -1);
+}
+
 static int8_t unitDisplayPrefixOf(char *number) {                                // exponentToUnitDisplayString writes one space and one SI letter after the digits
   char *space = NULL;
   for(char *p = number; *p != 0; p += (*p & 0x80) ? 2 : 1) {

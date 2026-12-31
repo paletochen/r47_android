@@ -188,6 +188,8 @@
   bool_t  unitDisplayMovePrefix(char *number, unitBlob_t *blob);              // the SI letter a PFX number ends in goes onto the leading unit's prefix; false when that unit takes none
   void    unitValueToDisplayString(const real34_t *real34, const unitBlob_t *blob, char *out, const font_t *font, int16_t maxWidth, int16_t digits, bool_t limitExponent, bool_t frontSpace, int limitIrfrac);  // the number, an underscore and the unit
   bool_t  unitEngStep       (int16_t direction);                               // ←ENG (+1) and ENG→ (-1) on a unit value in X: the leading prefix steps by three
+  void    unitPfxForm       (void);                                            // the unit value in X with the prefix PFX shows: the SI multipliers end with it
+  void    unitEngClear      (void);                                            // CLENG on a unit value in X: the leading unit without its prefix
 
   #define UNIT_OP_ATTACH  0
   #define UNIT_OP_CONVERT 1

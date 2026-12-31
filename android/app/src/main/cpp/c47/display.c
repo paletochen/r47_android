@@ -197,6 +197,9 @@ void fnEngExpClear(uint16_t unusedButMandatoryParameter) {
   for(regist = REGISTER_X; regist <= (getSystemFlag(FLAG_SSIZE8) ? REGISTER_D : REGISTER_T); regist++) {
     clearRegisterExpFixed(regist);                             // .d clears the fixed-exponent nibble; the angle bits and the Polar bit are kept
   }
+  #if defined(OPTION_UNIT_ALGEBRA)
+    unitEngClear();                                            // the prefix ←ENG and ENG→ step on a unit value
+  #endif // OPTION_UNIT_ALGEBRA
 }
 
 

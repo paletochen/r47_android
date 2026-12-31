@@ -2753,14 +2753,14 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         free(regErr);
     }
 
-    // Test 22: Parse full res/PROGRAMS/TRI∠.p47u end-to-end (verify CF F00, KEY 01 XEQ 11, y⇄ Z, cos(𝑥), cos⁻¹(𝑥), sin(𝑥), sin⁻¹(𝑥), ShortInt?, LongInt?, ℝ?)
+    // Test 22: Parse full res/PROGRAMS/TRIANG.p47u end-to-end (verify CF F00, KEY 01 XEQ 11, y⇄ Z, cos(𝑥), cos⁻¹(𝑥), sin(𝑥), sin⁻¹(𝑥), ShortInt?, LongInt?, ℝ?)
     memset(mock_prog, 0, sizeof(mock_prog));
     mock_program_list[0].instructionPointer = mock_prog;
     firstFreeProgramByte = mock_prog;
     freeProgramBytes = 65000;
     endOfCurrentProgram = mock_prog;
-    FILE *fTriAngle = fopen("../../res/PROGRAMS/TRI∠.p47u", "rb");
-    TEST_ASSERT(fTriAngle != NULL, "res/PROGRAMS/TRI∠.p47u must exist");
+    FILE *fTriAngle = fopen("../../res/PROGRAMS/TRIANG.p47u", "rb");
+    TEST_ASSERT(fTriAngle != NULL, "res/PROGRAMS/TRIANG.p47u must exist");
     if(fTriAngle) {
         fseek(fTriAngle, 0, SEEK_END);
         long sz = ftell(fTriAngle);
@@ -2772,12 +2772,12 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
 
         char *triErr = parseAndPasteProgram(buf);
         if(triErr) {
-            printf("Error parsing TRI∠.p47u: '%s'\n", triErr);
+            printf("Error parsing TRIANG.p47u: '%s'\n", triErr);
         }
-        TEST_ASSERT(triErr == NULL, "parseAndPasteProgram must succeed on TRI∠.p47u");
+        TEST_ASSERT(triErr == NULL, "parseAndPasteProgram must succeed on TRIANG.p47u");
         if(triErr == NULL) {
             size_t triBytes = (size_t)(endOfCurrentProgram - mock_program_list[0].instructionPointer);
-            TEST_ASSERT(triBytes > 2000, "TRI∠.p47u compiled bytecode must exceed 2000 bytes");
+            TEST_ASSERT(triBytes > 2000, "TRIANG.p47u compiled bytecode must exceed 2000 bytes");
             // Verify KEY 01 XEQ 11 encoded as [0x85, 0xd9, 0x01, 0x03, 0x0b]
             bool foundKey01Xeq11 = false;
             // Verify CF F00 encoded as [110, 0]
@@ -2797,12 +2797,12 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
                     foundYexZ = true;
                 }
             }
-            TEST_ASSERT(foundCfF00, "CF F00 in TRI∠.p47u must encode as [110, 0]");
-            TEST_ASSERT(foundKey01Xeq11, "KEY 01 XEQ 11 in TRI∠.p47u must encode key number 1 followed by XEQ 11");
-            TEST_ASSERT(foundYexZ, "𝑦⇄ Z in TRI∠.p47u must encode as [0x86, 0x72, REGISTER_Z_IN_KS_CODE]");
+            TEST_ASSERT(foundCfF00, "CF F00 in TRIANG.p47u must encode as [110, 0]");
+            TEST_ASSERT(foundKey01Xeq11, "KEY 01 XEQ 11 in TRIANG.p47u must encode key number 1 followed by XEQ 11");
+            TEST_ASSERT(foundYexZ, "𝑦⇄ Z in TRIANG.p47u must encode as [0x86, 0x72, REGISTER_Z_IN_KS_CODE]");
 
-            // Compare against res/PROGRAMS/TRI∠.p47 with REM comment steps (134, 18, 253, len, ...) stripped
-            FILE *fp47 = fopen("../../res/PROGRAMS/TRI∠.p47", "r");
+            // Compare against res/PROGRAMS/TRIANG.p47 with REM comment steps (134, 18, 253, len, ...) stripped
+            FILE *fp47 = fopen("../../res/PROGRAMS/TRIANG.p47", "r");
             if(fp47) {
                 char line[64];
                 for(int skip = 0; skip < 6; skip++) {
@@ -2829,7 +2829,7 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
                     }
                 }
                 if(cleanLen != triBytes || memcmp(cleanP47, mock_prog, triBytes) != 0) {
-                    printf("TRI∠.p47u vs TRI∠.p47 mismatch: cleanLen=%zu, triBytes=%zu\n", cleanLen, triBytes);
+                    printf("TRIANG.p47u vs TRIANG.p47 mismatch: cleanLen=%zu, triBytes=%zu\n", cleanLen, triBytes);
                     size_t minL = (cleanLen < triBytes) ? cleanLen : triBytes;
                     for(size_t mi = 0; mi < minL; mi++) {
                         if(cleanP47[mi] != mock_prog[mi]) {
@@ -2840,7 +2840,7 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
                     }
                 }
                 TEST_ASSERT(cleanLen == triBytes && memcmp(cleanP47, mock_prog, triBytes) == 0,
-                            "Compiled TRI∠.p47u must match TRI∠.p47 byte-for-byte (excluding REM comment steps)");
+                            "Compiled TRIANG.p47u must match TRIANG.p47 byte-for-byte (excluding REM comment steps)");
             }
         }
         if(triErr) {
@@ -2849,14 +2849,14 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         free(buf);
     }
 
-    // Test 23: Parse full res/PROGRAMS/TRI∡.p47u end-to-end (verify →RECT_(HP), →POL_(HP), KEY 01 XEQ A, STOCFG K)
+    // Test 23: Parse full res/PROGRAMS/TRI42S.p47u end-to-end (verify →RECT_(HP), →POL_(HP), KEY 01 XEQ A, STOCFG K)
     memset(mock_prog, 0, sizeof(mock_prog));
     mock_program_list[0].instructionPointer = mock_prog;
     firstFreeProgramByte = mock_prog;
     freeProgramBytes = 65000;
     endOfCurrentProgram = mock_prog;
-    FILE *fTriMeas = fopen("../../res/PROGRAMS/TRI∡.p47u", "rb");
-    TEST_ASSERT(fTriMeas != NULL, "res/PROGRAMS/TRI∡.p47u must exist");
+    FILE *fTriMeas = fopen("../../res/PROGRAMS/TRI42S.p47u", "rb");
+    TEST_ASSERT(fTriMeas != NULL, "res/PROGRAMS/TRI42S.p47u must exist");
     if(fTriMeas) {
         fseek(fTriMeas, 0, SEEK_END);
         long sz = ftell(fTriMeas);
@@ -2868,12 +2868,12 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
 
         char *triMeasErr = parseAndPasteProgram(buf);
         if(triMeasErr) {
-            printf("Error parsing TRI∡.p47u: '%s'\n", triMeasErr);
+            printf("Error parsing TRI42S.p47u: '%s'\n", triMeasErr);
         }
-        TEST_ASSERT(triMeasErr == NULL, "parseAndPasteProgram must succeed on TRI∡.p47u");
+        TEST_ASSERT(triMeasErr == NULL, "parseAndPasteProgram must succeed on TRI42S.p47u");
         if(!triMeasErr) {
             size_t triMeasBytes = (size_t)(endOfCurrentProgram - mock_prog);
-            FILE *fp47m = fopen("../../res/PROGRAMS/TRI∡.p47", "rb");
+            FILE *fp47m = fopen("../../res/PROGRAMS/TRI42S.p47", "rb");
             if(fp47m) {
                 char line[64];
                 for(int skip = 0; skip < 6; skip++) {
@@ -2900,7 +2900,7 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
                     }
                 }
                 TEST_ASSERT(cleanLen == triMeasBytes && memcmp(cleanP47, mock_prog, triMeasBytes) == 0,
-                            "Compiled TRI∡.p47u must match TRI∡.p47 byte-for-byte (excluding REM comment steps)");
+                            "Compiled TRI42S.p47u must match TRI42S.p47 byte-for-byte (excluding REM comment steps)");
             }
         }
         if(triMeasErr) {
@@ -3013,6 +3013,7 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
                 // Skip plain-text documentation / README files
                 if(strcmp(fname, "Example programs.txt") == 0 ||
                    strcmp(fname, "Example-programs.txt") == 0 ||
+                   strcmp(fname, "EXAMPLES.txt") == 0 ||
                    strcmp(fname, "PAYSWISS.txt") == 0 ||
                    strcmp(fname, "AllOp's.txt") == 0) {
                     continue;
