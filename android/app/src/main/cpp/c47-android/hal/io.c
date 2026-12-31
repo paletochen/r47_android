@@ -102,21 +102,42 @@ int create_dir(char * dir) {
 }
 
 /**
- * Returns true when stem is a non-empty single filename component free of path separators, dot-traversal, and control bytes.
+ * Returns true when stem is a non-empty relative path of 1 to 4 slash-separated components free of empty segments, dot-traversal, backslashes, and control bytes.
  */
 static bool_t isSafeProgramFileStem(const char *stem) {
-  if(stem == NULL || stem[0] == '\0') {
+  if(stem == NULL || stem[0] == '\0' || stem[0] == '/') {
     return false;
   }
-  if(strcmp(stem, ".") == 0 || strcmp(stem, "..") == 0) {
-    return false;
-  }
-  for(const uint8_t *p = (const uint8_t *)stem; *p != 0u; p++) {
-    if(*p == '/' || *p == '\\' || *p < 0x20u || *p == 0x7fu) {
+  enum { MAX_STEM_SEGMENTS = 4 };
+  size_t segments = 0u;
+  const uint8_t *p = (const uint8_t *)stem;
+  while(*p != 0u) {
+    const uint8_t *segStart = p;
+    while(*p != 0u && *p != '/') {
+      if(*p == '\\' || *p < 0x20u || *p == 0x7fu) {
+        return false;
+      }
+      p++;
+    }
+    const size_t segLen = (size_t)(p - segStart);
+    if(segLen == 0u) {
       return false;
     }
+    if((segLen == 1u && segStart[0] == '.') || (segLen == 2u && segStart[0] == '.' && segStart[1] == '.')) {
+      return false;
+    }
+    segments++;
+    if(segments > MAX_STEM_SEGMENTS) {
+      return false;
+    }
+    if(*p == '/') {
+      p++;
+      if(*p == 0u) {
+        return false;
+      }
+    }
   }
-  return true;
+  return (segments > 0u);
 }
 
 /**

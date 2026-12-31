@@ -5051,6 +5051,18 @@ static void verifyProgrammableReadpAndImportrPaths(const char *tmpDir) {
   TEST_ASSERT(writeHostFixtureFile(fixturePath, glyphDataPayload), "Must create UTF-8 measured-angle data fixture");
   verifyProgrammableReadSuccess(ioPathRegImport, glyphStem, 5u, ANDROID_DIR_DATA, "TRI\xe2\x88\xa1.d47", -1, glyphDataPayload);
 
+  // 1e-ii. Relative subfolder stems (e.g. ALMA47/ALMA47 for INST47/DEL47) resolve via both SAF and local storage fallback.
+  char subDirPath[512];
+  snprintf(subDirPath, sizeof(subDirPath), "%s/%s/ALMA47", tmpDir, PROGRAMS_DIR);
+  TEST_ASSERT(mkdir(subDirPath, 0775) == 0, "Must create PROGRAMS/ALMA47 fixture subdirectory");
+  const char *subProgPayload = "ALMA47_SUBFOLDER_PROG";
+  snprintf(fixturePath, sizeof(fixturePath), "%s/ALMA47.p47", subDirPath);
+  TEST_ASSERT(writeHostFixtureFile(fixturePath, subProgPayload), "Must create PROGRAMS/ALMA47/ALMA47.p47 fixture");
+  verifyProgrammableReadSuccess(ioPathLoadProgram, "ALMA47/ALMA47", 13u, ANDROID_DIR_PROGRAMS, "ALMA47/ALMA47.p47", -1, subProgPayload);
+  int subSafFd = open(fixturePath, O_RDONLY);
+  TEST_ASSERT(subSafFd >= 0, "Must open PROGRAMS/ALMA47/ALMA47.p47 SAF mock fd");
+  verifyProgrammableReadSuccess(ioPathLoadProgram, "ALMA47/ALMA47", 13u, ANDROID_DIR_PROGRAMS, "ALMA47/ALMA47.p47", subSafFd, subProgPayload);
+
   // 1f. Failed fdopen(directFd, "rb") closes directFd without falling back to the matching local file under PROGRAMS_DIR.
   snprintf(fixturePath, sizeof(fixturePath), "%s/wronly_probe.p47", tmpDir);
   int wronlyFd = open(fixturePath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -5113,13 +5125,20 @@ static void verifyProgrammableRejectionsAndInteractiveMode(const char *tmpDir) {
     verifyProgrammableReadRejected(progReadPaths[p], "NULL REGISTER_X data pointer must be refused before stringToUtf8 and SAF", 0);
   }
 
-  // 2b. Empty, dot-traversal, separator, and control-byte stems are refused before SAF or filesystem access.
+  // 2b. Empty, dot-traversal, absolute, trailing/double-slash, over-deep, backslash, and control-byte stems are refused before SAF or filesystem access.
   static const char *const unsafeStems[] = {
     "",
     ".",
     "..",
     "../evil",
-    "sub/file",
+    "/abs",
+    "sub/",
+    "sub//file",
+    "sub/.",
+    "sub/..",
+    "a/../b",
+    "a/./b",
+    "a/b/c/d/e",
     "sub\\file",
     "a\nb",
     "a\rb",
@@ -5144,9 +5163,10 @@ static void verifyProgrammableRejectionsAndInteractiveMode(const char *tmpDir) {
     verifyProgrammableReadRejected(progReadPaths[p], "Lone trailing high-bit byte must be refused before stringToUtf8 and SAF", 0);
   }
 
-  // 2b-iii. Two-byte C47 encodings of ASCII path separators and control bytes decode via stringToUtf8 and fail isSafeProgramFileStem.
+  // 2b-iii. Two-byte C47 encodings of unsafe path separators and control bytes decode via stringToUtf8 and fail isSafeProgramFileStem.
   static const char *const craftedTwoByteStems[] = {
-    "sub\x80\x2f" "file",
+    "\x80\x2f" "abs",
+    "a\x80\x2f\x80\x2f" "b",
     "sub\x80\x5c" "file",
     "a\x80\x01" "b"
   };

@@ -55,6 +55,10 @@
             app:key="work_directory"
             app:title="Work Directory"
             app:summary="Select a folder for organized storage (STATE, PROGRAMS, etc.)" />
+        <Preference
+            app:key="install_bundled_programs"
+            app:title="Install / Update Bundled Programs"
+            app:summary="Set a Work Directory above first to install bundled programs &amp; data" />
         <SwitchPreferenceCompat
             app:key="export_tsv_data"
             app:title="Export TSV to Work Directory"

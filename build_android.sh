@@ -193,6 +193,111 @@ mkdir -p "$ASSETS_FONTS_DIR"
 cp -v res/fonts/*.ttf "$ASSETS_FONTS_DIR/"
 cp -v res/testPgms/testPgms.bin "$ANDROID_PROJECT_DIR/app/src/main/assets/"
 
+# Build offline upstream SwissMicros programs & data bundle (.p47, .p47u, .txt, .d47; no .rtf)
+echo "--- Packaging Upstream Programs & Data Bundle ---"
+BUNDLE_ZIP="$ANDROID_PROJECT_DIR/app/src/main/assets/upstream_programs_bundle.zip"
+python3 - "$PROJECT_ROOT" "$BUNDLE_ZIP" "$COMMIT_HASH" "${R47_UPSTREAM_SOURCE_COMMIT:-}" <<'PYEOF'
+import os
+import subprocess
+import sys
+import zipfile
+
+project_root, bundle_zip, commit_hash, env_commit = sys.argv[1:5]
+
+PROGRAM_EXTS = (".p47", ".p47u", ".txt")
+DATA_EXTS = (".d47", ".txt")
+
+
+def is_included(rel_path: str) -> bool:
+    lower = rel_path.lower()
+    if lower.startswith("res/programs/"):
+        return lower.endswith(PROGRAM_EXTS)
+    if lower.startswith("res/data/"):
+        return lower.endswith(DATA_EXTS)
+    return False
+
+
+def git_ref_has_tree(ref: str) -> bool:
+    if not ref:
+        return False
+    res = subprocess.run(
+        ["git", "--git-dir", os.path.join(project_root, ".git"), "cat-file", "-e", f"{ref}:res/PROGRAMS"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return res.returncode == 0
+
+
+def collect_from_git(ref: str):
+    git_dir = os.path.join(project_root, ".git")
+    out = subprocess.check_output(
+        ["git", "--git-dir", git_dir, "ls-tree", "-r", "--name-only", ref, "--", "res/PROGRAMS", "res/DATA"],
+        text=True,
+    )
+    items = []
+    for rel_path in sorted(line.strip() for line in out.splitlines() if line.strip()):
+        if not is_included(rel_path):
+            continue
+        blob = subprocess.check_output(["git", "--git-dir", git_dir, "cat-file", "blob", f"{ref}:{rel_path}"])
+        items.append((rel_path[len("res/"):], blob))
+    return items
+
+
+def collect_from_disk():
+    items = []
+    for top in ("PROGRAMS", "DATA"):
+        base = os.path.join(project_root, "res", top)
+        if not os.path.isdir(base):
+            continue
+        for root, dirs, files in os.walk(base):
+            dirs.sort()
+            for fname in sorted(files):
+                full = os.path.join(root, fname)
+                rel = os.path.relpath(full, project_root).replace(os.sep, "/")
+                if not is_included(rel):
+                    continue
+                with open(full, "rb") as f:
+                    items.append((rel[len("res/"):], f.read()))
+    return items
+
+
+chosen_ref = None
+for candidate in (env_commit, "upstream/master", "origin/master"):
+    if git_ref_has_tree(candidate):
+        chosen_ref = candidate
+        break
+
+entries = collect_from_git(chosen_ref) if chosen_ref else collect_from_disk()
+if not entries:
+    print("WARNING: No upstream res/PROGRAMS or res/DATA entries found for bundle.", file=sys.stderr)
+    sys.exit(0)
+
+program_count = sum(1 for name, _ in entries if name.lower().startswith("programs/") and name.lower().endswith(".p47"))
+data_count = sum(1 for name, _ in entries if name.lower().startswith("data/") and name.lower().endswith(".d47"))
+
+tmp_zip = bundle_zip + ".tmp"
+with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+    for arcname, payload in entries:
+        info = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        zf.writestr(info, payload)
+    meta = (
+        f"version={commit_hash}\n"
+        f"programCount={program_count}\n"
+        f"dataCount={data_count}\n"
+        f"fileCount={len(entries)}\n"
+    ).encode("utf-8")
+    meta_info = zipfile.ZipInfo("BUNDLE_META.properties", date_time=(2026, 1, 1, 0, 0, 0))
+    meta_info.compress_type = zipfile.ZIP_DEFLATED
+    zf.writestr(meta_info, meta)
+
+os.replace(tmp_zip, bundle_zip)
+print(
+    f"Packaged {len(entries)} files ({program_count} .p47, {data_count} .d47) "
+    f"from {chosen_ref or 'disk'} into {os.path.basename(bundle_zip)} ({os.path.getsize(bundle_zip)} bytes)"
+)
+PYEOF
+
 # Copy GMP (mini-gmp)
 echo "--- Setting up GMP ---"
 GMP_SRC_DIR="$PROJECT_ROOT/subprojects/gmp-6.2.1/mini-gmp"

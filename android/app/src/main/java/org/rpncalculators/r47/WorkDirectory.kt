@@ -272,6 +272,79 @@ object WorkDirectory {
         }
     }
 
+    fun clearDocumentUriCache() {
+        documentUriCache.clear()
+    }
+
+    fun parseSafeRelativeSegments(fileName: String, maxSegments: Int = 4): List<String>? {
+        if (fileName.isEmpty() || fileName.startsWith("/") || fileName.endsWith("/")) {
+            return null
+        }
+        val segments = fileName.split('/')
+        if (segments.isEmpty() || segments.size > maxSegments) {
+            return null
+        }
+        for (segment in segments) {
+            if (segment.isEmpty() || segment == "." || segment == "..") {
+                return null
+            }
+            for (ch in segment) {
+                if (ch == '\\' || ch.code < 0x20 || ch.code == 0x7f) {
+                    return null
+                }
+            }
+        }
+        return segments
+    }
+
+    private fun resolveNestedParentFolder(
+        contentResolver: ContentResolver,
+        treeUri: Uri,
+        baseFolderUri: Uri,
+        parentSegments: List<String>,
+        createMissing: Boolean,
+    ): Uri? {
+        var currentUri = baseFolderUri
+        for (segment in parentSegments) {
+            val folderDocId = DocumentsContract.getDocumentId(currentUri)
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, folderDocId)
+            var nextUri: Uri? = null
+            contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(0).equals(segment, ignoreCase = true) &&
+                        cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR
+                    ) {
+                        nextUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(1))
+                        break
+                    }
+                }
+            }
+            if (nextUri == null) {
+                if (!createMissing) {
+                    return null
+                }
+                nextUri = DocumentsContract.createDocument(
+                    contentResolver,
+                    currentUri,
+                    DocumentsContract.Document.MIME_TYPE_DIR,
+                    segment,
+                ) ?: return null
+            }
+            currentUri = nextUri!!
+        }
+        return currentUri
+    }
+
     fun openDirectDocumentFd(
         contentResolver: ContentResolver,
         treeUriString: String?,
@@ -282,6 +355,8 @@ object WorkDirectory {
         if (treeUriString.isNullOrEmpty()) {
             return -1
         }
+        val pathSegments = parseSafeRelativeSegments(fileName) ?: return -1
+        val leafName = pathSegments.last()
 
         return try {
             val cacheKey = "$treeUriString|$fileType|$fileName"
@@ -307,8 +382,15 @@ object WorkDirectory {
                 docUri = null
             }
 
-            val folderUri = resolveSubfolder(contentResolver, treeUriString, fileType) ?: return -1
+            val baseFolderUri = resolveSubfolder(contentResolver, treeUriString, fileType) ?: return -1
             val treeUri = Uri.parse(treeUriString)
+            val folderUri = resolveNestedParentFolder(
+                contentResolver = contentResolver,
+                treeUri = treeUri,
+                baseFolderUri = baseFolderUri,
+                parentSegments = pathSegments.dropLast(1),
+                createMissing = mode.contains("w"),
+            ) ?: return -1
             val folderDocId = DocumentsContract.getDocumentId(folderUri)
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, folderDocId)
 
@@ -323,7 +405,7 @@ object WorkDirectory {
                 null,
             )?.use { cursor ->
                 while (cursor.moveToNext()) {
-                    if (cursor.getString(0).equals(fileName, ignoreCase = true)) {
+                    if (cursor.getString(0).equals(leafName, ignoreCase = true)) {
                         docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(1))
                         break
                     }
@@ -335,22 +417,22 @@ object WorkDirectory {
                     return -1
                 }
                 val mimeType = when {
-                    fileName.endsWith(".txt", ignoreCase = true) -> "text/plain"
-                    fileName.endsWith(".sav", ignoreCase = true) -> "application/octet-stream"
-                    fileName.endsWith(".tsv", ignoreCase = true) -> "text/tab-separated-values"
-                    fileName.endsWith(".csv", ignoreCase = true) -> "text/comma-separated-values"
+                    leafName.endsWith(".txt", ignoreCase = true) -> "text/plain"
+                    leafName.endsWith(".sav", ignoreCase = true) -> "application/octet-stream"
+                    leafName.endsWith(".tsv", ignoreCase = true) -> "text/tab-separated-values"
+                    leafName.endsWith(".csv", ignoreCase = true) -> "text/comma-separated-values"
                     else -> "application/octet-stream"
                 }
                 docUri = DocumentsContract.createDocument(
                     contentResolver,
                     folderUri,
                     mimeType,
-                    fileName,
+                    leafName,
                 ) ?: DocumentsContract.createDocument(
                     contentResolver,
                     folderUri,
                     "text/plain",
-                    fileName,
+                    leafName,
                 ) ?: return -1
             }
 

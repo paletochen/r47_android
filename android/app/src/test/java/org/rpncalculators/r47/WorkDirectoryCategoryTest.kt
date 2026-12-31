@@ -74,4 +74,30 @@ class WorkDirectoryCategoryTest {
             WorkDirectory.resolvePendingInitAction(pendingAutoLoad = true, pendingLoadTestPgms = true),
         )
     }
+
+    @Test
+    fun testParseSafeRelativeSegments() {
+        assertEquals(listOf("POL.p47"), WorkDirectory.parseSafeRelativeSegments("POL.p47"))
+        assertEquals(listOf("ALMA47", "ALMA47.p47"), WorkDirectory.parseSafeRelativeSegments("ALMA47/ALMA47.p47"))
+        assertEquals(listOf("a", "b", "c", "d"), WorkDirectory.parseSafeRelativeSegments("a/b/c/d"))
+
+        val invalidPaths = listOf(
+            "",
+            ".",
+            "..",
+            "/abs.p47",
+            "sub/",
+            "sub//file.p47",
+            "sub/./file.p47",
+            "sub/../file.p47",
+            "../evil.p47",
+            "sub\\file.p47",
+            "a/b/c/d/e",
+            "bad\nname.p47",
+            "bad\u007fname.p47",
+        )
+        for (invalid in invalidPaths) {
+            assertEquals("Expected invalid path to be rejected: $invalid", null, WorkDirectory.parseSafeRelativeSegments(invalid))
+        }
+    }
 }

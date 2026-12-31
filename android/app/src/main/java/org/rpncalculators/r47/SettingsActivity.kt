@@ -44,6 +44,14 @@ class SettingsActivity : AppCompatActivity() {
 
 class SettingsFragment : PreferenceFragmentCompat() {
 
+    private var activeProgressDialog: androidx.appcompat.app.AlertDialog? = null
+
+    override fun onDestroyView() {
+        activeProgressDialog?.dismiss()
+        activeProgressDialog = null
+        super.onDestroyView()
+    }
+
     private fun openUrl(url: String) {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
@@ -104,6 +112,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             
             // Ensure all subfolders (STATE, PROGRAMS, SAVFILES, SCREENS, DATA, PRINT) exist
             WorkDirectory.ensureAllSubfolders(requireContext(), uri.toString())
+            refreshBundledProgramsPreference()
 
             // Check if R47auto.sav (or C47auto.sav) exists in SAVFILES
             val autoFile = WorkDirectory.findAutoSaveFile(contentResolver, uri.toString())
@@ -200,6 +209,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>("work_directory")?.setOnPreferenceClickListener {
             treeLauncher.launch(null)
+            true
+        }
+
+        refreshBundledProgramsPreference()
+        findPreference<Preference>("install_bundled_programs")?.setOnPreferenceClickListener {
+            handleInstallBundledProgramsClick()
             true
         }
 
@@ -325,6 +340,126 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         }
 
+    }
+
+    private fun refreshBundledProgramsPreference() {
+        val pref = findPreference<Preference>("install_bundled_programs") ?: return
+        val context = requireContext()
+        val meta = BundledProgramsManager.readBundleMetadata(context)
+        val workDirUri = WorkDirectory.readTreeUriString(context)
+        val installedVersion = BundledProgramsManager.readInstalledVersion(context)
+        val installedTreeUri = BundledProgramsManager.readInstalledTreeUri(context)
+        val status = BundledProgramsManager.resolveStatus(meta, workDirUri, installedVersion, installedTreeUri)
+        pref.summary = BundledProgramsManager.formatPreferenceSummary(status, meta, installedVersion)
+        pref.isEnabled = status != BundledProgramsManager.BundleStatus.UNAVAILABLE &&
+            status != BundledProgramsManager.BundleStatus.WORK_DIR_NOT_SET
+    }
+
+    private fun handleInstallBundledProgramsClick() {
+        val context = requireContext()
+        val workDirUri = WorkDirectory.readTreeUriString(context)
+        val meta = BundledProgramsManager.readBundleMetadata(context)
+        if (workDirUri.isNullOrEmpty() || meta == null) {
+            refreshBundledProgramsPreference()
+            return
+        }
+        val installedVersion = BundledProgramsManager.readInstalledVersion(context)
+        val installedTreeUri = BundledProgramsManager.readInstalledTreeUri(context)
+        val status = BundledProgramsManager.resolveStatus(meta, workDirUri, installedVersion, installedTreeUri)
+        val actionLabel = when (status) {
+            BundledProgramsManager.BundleStatus.UPDATE_AVAILABLE -> "Update"
+            BundledProgramsManager.BundleStatus.UP_TO_DATE -> "Reinstall"
+            else -> "Install"
+        }
+
+        MaterialAlertDialogBuilder(context)
+            .setTitle("$actionLabel Bundled Programs (${meta.version})")
+            .setMessage(
+                "Extract ${meta.programCount} SwissMicros programs (.p47, .p47u, .txt) into PROGRAMS/ (including PROGRAMS/ALMA47/ and PROGRAMS/tvm/) " +
+                    "and ${meta.dataCount} data tables (.d47) into DATA/?\n\n" +
+                    "Your own custom programs and files will NOT be removed or modified."
+            )
+            .setPositiveButton(actionLabel) { _, _ ->
+                runBundledProgramsInstall(workDirUri, meta)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun runBundledProgramsInstall(
+        workDirUri: String,
+        meta: BundledProgramsManager.BundleMetadata,
+    ) {
+        val appContext = requireContext().applicationContext
+        val dialogContext = requireContext()
+        val density = resources.displayMetrics.density
+        val pad = (24 * density).toInt()
+        val statusView = TextView(dialogContext).apply {
+            text = "Preparing extraction (0 / ${meta.fileCount})..."
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val progressDialog = MaterialAlertDialogBuilder(dialogContext)
+            .setTitle("Installing Bundled Programs")
+            .setView(statusView)
+            .setCancelable(false)
+            .create()
+        activeProgressDialog = progressDialog
+        progressDialog.show()
+
+        Thread {
+            val result = try {
+                BundledProgramsManager.installOrUpdate(appContext, workDirUri) { progress ->
+                    activity?.runOnUiThread {
+                        if (isAdded && progressDialog.isShowing) {
+                            statusView.text =
+                                "Extracting ${progress.processedFiles} / ${progress.totalFiles}\n${progress.currentPath}"
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+
+            activity?.runOnUiThread {
+                if (progressDialog.isShowing) {
+                    progressDialog.dismiss()
+                }
+                if (activeProgressDialog === progressDialog) {
+                    activeProgressDialog = null
+                }
+                if (!isAdded) {
+                    return@runOnUiThread
+                }
+                refreshBundledProgramsPreference()
+                if (result == null) {
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle("Installation Failed")
+                        .setMessage("Could not access the Work Directory. Try selecting your Work Directory again.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                } else {
+                    val title = if (result.failedFiles == 0) {
+                        "Bundled Programs Installed"
+                    } else {
+                        "Installed with Warnings"
+                    }
+                    val details = buildString {
+                        append("SwissMicros bundle ${result.version} synced to PROGRAMS/ and DATA/.\n\n")
+                        append("• Created: ${result.createdFiles}\n")
+                        append("• Updated: ${result.updatedFiles}\n")
+                        append("• Already up to date: ${result.unchangedFiles}")
+                        if (result.failedFiles > 0) {
+                            append("\n• Failed: ${result.failedFiles}")
+                        }
+                    }
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(title)
+                        .setMessage(details)
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }.start()
     }
 
 }
