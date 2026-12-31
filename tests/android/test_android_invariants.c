@@ -2984,9 +2984,10 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         }
     }
 
-    // Test 25: Scan all RPN program files (.p47u, .txt, and .rtf) in res/PROGRAMS, res/PROGRAMS/tvm, and PROGRAMS
+    // Test 25: Scan all RPN program files (.p47u, .txt, and .rtf) in res/PROGRAMS, res/PROGRAMS/ALMA47, res/PROGRAMS/tvm, and PROGRAMS
     const char *progDirs[] = {
         "../../res/PROGRAMS",
+        "../../res/PROGRAMS/ALMA47",
         "../../res/PROGRAMS/tvm",
         "../../PROGRAMS"
     };
@@ -3056,7 +3057,7 @@ static void test_c47_character_set_conversion_and_math_ops(void) {
         }
     }
     TEST_ASSERT(scanFailures == 0, "Every RPN program in res/PROGRAMS and PROGRAMS must paste without error");
-    printf("  Verified %d RPN program files (.p47u/.txt) and %d .rtf files across res/PROGRAMS, res/PROGRAMS/tvm, and PROGRAMS\n", totalScanned, totalRtfScanned);
+    printf("  Verified %d RPN program files (.p47u/.txt) and %d .rtf files across res/PROGRAMS, res/PROGRAMS/ALMA47, res/PROGRAMS/tvm, and PROGRAMS\n", totalScanned, totalRtfScanned);
     const int minExpectedPgm = hasPrivatePrograms ? 95 : 65;
     const int minExpectedRtf = hasPrivatePrograms ? 74 : 65;
     TEST_ASSERT(totalScanned >= minExpectedPgm, "Must scan at least expected count of RPN program files");

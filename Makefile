@@ -244,6 +244,7 @@ dist_install_PC: sim simr47
 	cp $(BUILD_PC)/src/c47-gtk/c47$(EXE) $(DIST_DIR_PC)/
 	cp $(BUILD_PC)/src/c47-gtk/r47$(EXE) $(DIST_DIR_PC)/
 	cp -r res/PROGRAMS $(DIST_DIR_PC)/res/
+	cp -r res/DATA $(DIST_DIR_PC)/
 	cp -r res/SCRIPTS $(DIST_DIR_PC)/res/
 	cp -r res/STATE $(DIST_DIR_PC)/res/
 	cp res/c47_pre.css $(DIST_DIR_PC)/res/
@@ -305,6 +306,7 @@ dist_install_DM$(PKG): build.rel/wiki
 	cp -r res/offimg/HP\ related/. $(_DIST_DIR_DM)/offimg
 	cp -r res/offimg/C47/. $(_DIST_DIR_DM)/offimg
 	cp -r res/PROGRAMS $(_DIST_DIR_DM)
+	cp -r res/DATA $(_DIST_DIR_DM)
 	cp -r res/STATE $(_DIST_DIR_DM)
 	cp res/keymaps/keymap_DM42.bin $(_DIST_DIR_DM)/resources
 	mkdir -p $(_DIST_DIR_DM)/47view
