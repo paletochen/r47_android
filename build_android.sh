@@ -204,17 +204,24 @@ import zipfile
 
 project_root, bundle_zip, commit_hash, env_commit = sys.argv[1:5]
 
-PROGRAM_EXTS = (".p47", ".p47u", ".txt")
+PROGRAM_EXTS = (".p47", ".p47u", ".txt", ".d47")
 DATA_EXTS = (".d47", ".txt")
 
 
-def is_included(rel_path: str) -> bool:
+def map_bundle_arcname(rel_path: str):
     lower = rel_path.lower()
     if lower.startswith("res/programs/"):
-        return lower.endswith(PROGRAM_EXTS)
+        if not lower.endswith(PROGRAM_EXTS):
+            return None
+        # Optional data tables placed under res/PROGRAMS/ (e.g. CHESS.d47) are loaded by IMPORTr from DATA/.
+        if lower.endswith(".d47"):
+            return "DATA/" + os.path.basename(rel_path)
+        return rel_path[len("res/"):]
     if lower.startswith("res/data/"):
-        return lower.endswith(DATA_EXTS)
-    return False
+        if not lower.endswith(DATA_EXTS):
+            return None
+        return rel_path[len("res/"):]
+    return None
 
 
 def git_ref_has_tree(ref: str) -> bool:
@@ -234,17 +241,18 @@ def collect_from_git(ref: str):
         ["git", "--git-dir", git_dir, "ls-tree", "-r", "--name-only", ref, "--", "res/PROGRAMS", "res/DATA"],
         text=True,
     )
-    items = []
+    items = {}
     for rel_path in sorted(line.strip() for line in out.splitlines() if line.strip()):
-        if not is_included(rel_path):
+        arcname = map_bundle_arcname(rel_path)
+        if not arcname:
             continue
         blob = subprocess.check_output(["git", "--git-dir", git_dir, "cat-file", "blob", f"{ref}:{rel_path}"])
-        items.append((rel_path[len("res/"):], blob))
-    return items
+        items[arcname] = blob
+    return sorted(items.items())
 
 
 def collect_from_disk():
-    items = []
+    items = {}
     for top in ("PROGRAMS", "DATA"):
         base = os.path.join(project_root, "res", top)
         if not os.path.isdir(base):
@@ -254,11 +262,12 @@ def collect_from_disk():
             for fname in sorted(files):
                 full = os.path.join(root, fname)
                 rel = os.path.relpath(full, project_root).replace(os.sep, "/")
-                if not is_included(rel):
+                arcname = map_bundle_arcname(rel)
+                if not arcname:
                     continue
                 with open(full, "rb") as f:
-                    items.append((rel[len("res/"):], f.read()))
-    return items
+                    items[arcname] = f.read()
+    return sorted(items.items())
 
 
 chosen_ref = None

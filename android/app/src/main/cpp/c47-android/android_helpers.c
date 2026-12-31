@@ -3508,7 +3508,15 @@ static bool isValidRealNumericLiteral(const char *s, size_t len) {
       i++;
     }
     else if(c == '.' || c == ',') {
-      if(hasDot || hasExponent) {
+      if(hasDot) {
+        return false;
+      }
+      if(hasExponent) {
+        // C47 _decodeNumeral appends a trailing radix mark when exporting uppercase-'E' scientific literals (e.g. "1E5.").
+        if(i + 1 == len) {
+          i++;
+          break;
+        }
         return false;
       }
       hasDot = true;
@@ -3596,6 +3604,9 @@ static void normalizeRealTokenString(const char *start, size_t rawLen, bool stri
   }
   if(ni >= 2 && (normNum[ni - 2] == 'e' || normNum[ni - 2] == 'E') && normNum[ni - 1] == '.') {
     normNum[ni - 1] = '0';
+  }
+  else if(ni >= 3 && normNum[ni - 1] == '.' && (memchr(normNum, 'e', ni) != NULL || memchr(normNum, 'E', ni) != NULL)) {
+    ni--;
   }
   if(stripTrailingDot && ni > 1 && normNum[ni - 1] == '.') {
     ni--;

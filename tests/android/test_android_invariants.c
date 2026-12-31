@@ -4266,6 +4266,29 @@ static void test_program_long_literals_and_glyph_clamping(void) {
               memcmp(&litStep[3], real255, 255u) == 0,
               "Decoded '1.e' + 253 '5's must strip the synthetic radix dot before 'e' and retain all 253 exponent digits");
 
+  // 3c. Exported uppercase-'E' scientific literals with a trailing radix mark from C47 _decodeNumeral (e.g. CHESS47.rtf "1E5.") normalize without trailing dot,
+  // while mid-exponent dots ("1E5.2") and double-dot forms ("1.5E2.") remain rejected.
+  TEST_ASSERT(runPemLiteralCase(litProgBuf, sizeof(litProgBuf), "LBL 'XPLIT'\n1E5.\nEND\n", "Exported '1E5.' literal"),
+              "Exported '1E5.' scientific literal must compile cleanly");
+  TEST_ASSERT(litStep[0] == (uint8_t)ITM_LITERAL && litStep[1] == (uint8_t)STRING_REAL34 && litStep[2] == 3u &&
+              memcmp(&litStep[3], "1E5", 3u) == 0,
+              "Exported '1E5.' must normalize to 3-byte STRING_REAL34 '1E5'");
+  TEST_ASSERT(runPemLiteralCase(litProgBuf, sizeof(litProgBuf), "LBL 'XPLIT'\n-1E-5.\nEND\n", "Exported '-1E-5.' literal"),
+              "Exported '-1E-5.' scientific literal must compile cleanly");
+  TEST_ASSERT(litStep[0] == (uint8_t)ITM_LITERAL && litStep[1] == (uint8_t)STRING_REAL34 && litStep[2] == 5u &&
+              memcmp(&litStep[3], "-1E-5", 5u) == 0,
+              "Exported '-1E-5.' must normalize to 5-byte STRING_REAL34 '-1E-5'");
+  resetPemLiteralBuffer(litProgBuf, sizeof(litProgBuf));
+  badExpErr = runPasteInPem("LBL 'XPLIT'\n1E5.2\nEND\n");
+  bool rejectedMidExpDot = (badExpErr != NULL);
+  free(badExpErr);
+  TEST_ASSERT(rejectedMidExpDot, "Malformed scientific literal '1E5.2' with fractional exponent must be rejected");
+  resetPemLiteralBuffer(litProgBuf, sizeof(litProgBuf));
+  badExpErr = runPasteInPem("LBL 'XPLIT'\n1.5E2.\nEND\n");
+  bool rejectedDoubleDotExp = (badExpErr != NULL);
+  free(badExpErr);
+  TEST_ASSERT(rejectedDoubleDotExp, "Malformed scientific literal '1.5E2.' with both mantissa and trailing dots must be rejected");
+
   // 3c. Exact fnPExport RTF output for covExportLongLiteral's 255-char 1e555...5 (>5000 bytes on a single RTF line).
   pos = (size_t)snprintf(listingBuf, sizeof(listingBuf),
                          "{\\rtf1\\ansi\\deff0\n0001:  LBL \\u8216?XPLIT\\u8217?\\par\n0002:    1.\\u215?\\u9341?");
