@@ -21,6 +21,10 @@ void setLineDelay(uint16_t delay) {
   android_ir_line_delay = delay;
 }
 
+void printerModelSelected(uint16_t model) {
+  (void)model;
+}
+
 #include "jni_bridge.h"
 #include <unistd.h>
 

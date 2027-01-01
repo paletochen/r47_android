@@ -855,6 +855,14 @@ void test_menu_item_availability_android(void) {
     // Auto-save must NOT be struck out on Android
     TEST_ASSERT(!itemNotAvail(ITM_SAVEAUT), "ITM_SAVEAUT must be available on Android");
 
+    // Printer LCD must be available for both Martel and HP 82240 on Android
+    printerModel_t savedModel = printerState.printer_model;
+    printerState.printer_model = PRINTER_MARTEL;
+    TEST_ASSERT(!itemNotAvail(ITM_PRINTERLCD), "ITM_PRINTERLCD must be available for Martel");
+    printerState.printer_model = PRINTER_HP;
+    TEST_ASSERT(!itemNotAvail(ITM_PRINTERLCD), "ITM_PRINTERLCD must be available for HP 82240");
+    printerState.printer_model = savedModel;
+
     // PC-only USB activation must remain struck out
     TEST_ASSERT(itemNotAvail(ITM_ACTUSB), "ITM_ACTUSB should be unavailable");
 }
@@ -1363,6 +1371,10 @@ void test_copy_x_register_conversions(void) {
 // TEST 5: Virtual Thermal IR Printer Output & Flushing
 // --------------------------------------------------------------------------
 void test_printer_ir_virtual_output(void) {
+    // Verify printerModelSelected HAL hook links and runs cleanly for both printer models
+    printerModelSelected(PRINTER_HP);
+    printerModelSelected(PRINTER_MARTEL);
+
     // Send characters through sendByteIR
     sendByteIR('H');
     sendByteIR('e');

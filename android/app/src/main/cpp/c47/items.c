@@ -97,11 +97,7 @@ bool_t isFunctionOldParam16(uint16_t func) {
         #if defined(PC_BUILD) && (VERBOSE_LEVEL >= 0)
           printf("Item %i Printer softkey item not available, not executing and/or struck through.\n", itemNr);
         #endif
-        #if defined( DMCP_BUILD) || defined(ANDROID_BUILD)  //Only supported for Martel printer on HW and Android - not supported on simulator
-          return (printerState.printer_model != PRINTER_MARTEL);
-        #else
-          return true;
-        #endif
+        return (printerState.printer_model != PRINTER_MARTEL && printerState.printer_model != PRINTER_HP);
       }
     #endif //OPTION_IR_PRINTING
     if(itemERRTIVal(itemNr) != _TO_ITM_NONE) {

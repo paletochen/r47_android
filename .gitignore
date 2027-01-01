@@ -28,6 +28,11 @@ wp43.sav
 wp43.dat
 c47.sav
 c47.dat
+/c47-dmcp*/
+/r47-dmcp*/
+/c47-windows*/
+/c47-macos*/
+/c47-linux*/
 # testSuite coverage-corpus artefacts (written to the repo root by 'make test')
 c47Test.sav
 c47autoTest.sav

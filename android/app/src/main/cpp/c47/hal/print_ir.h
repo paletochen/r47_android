@@ -27,4 +27,10 @@
    */
   void     sendByteIR( uint8_t byte );
 
+  /**
+   * Printer model selected, or printing turned on: the simulator shows the print-out window of the model and hides that of the other model, the calculator does nothing.
+   * Input : model, a printerModel_t value
+   */
+  void     printerModelSelected(uint16_t model);
+
 #endif // !PRINT_IR_H

@@ -196,7 +196,7 @@ void fnPause(uint16_t dur) {
         int key = key_pop();
         key = convertKeyCode(key);
         if(key > 0) {
-          if(key == 28 || key == 11) {   // f key on C47 and R47. These keys will not work to continue the 'press any key!'
+          if(key == (CALCMODEL == USER_R47 ? 11 : 28)) {   // f key on R47 and on C47. This key will not work to continue the 'press any key!'
             wait_for_key_release(0);
             continue;
           }

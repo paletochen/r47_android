@@ -8,6 +8,7 @@ c47_gtk_src = files(
   'hal/keys.c',
   'hal/print_ir.c',
   'hal/printerWindow.c',
+  'hal/martelWindow.c',
   'hal/tport.c') + usbcon_src                    # usbcon_src: the serial console for S.CON and S.MOD, over a pseudo-terminal and a TCP port
 
 override_opts = ['b_coverage=false']
